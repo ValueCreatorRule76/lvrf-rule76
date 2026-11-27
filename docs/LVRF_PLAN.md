@@ -7624,3 +7624,40 @@ nothing on the record has changed. Neither the route nor `lvrf_story_record_guar
 **Gate B (Brad's pastes):** `pg_dump -Fc` first; merge and push; deploy; `ownership.sql` then `hardening.sql`; drift, TOC
 and index checks. **Gate C** read-only: the index, the guard's new md5, the three story rows unchanged, Curia's page
 showing "Issued as fb473904…". No act on prod.
+
+## 37. W6's full-text confirmation: S4's confirmation on W6's "Add evidence" (planned 26 Nov 2026, from S7a's accepted departure (§33); **approved by Brad, 27 Nov 2026, with D1–D4 as recommended and two changes**; branch `w6-confirm`)
+
+**Value spine stage:** `attach`, and `measure` through it. W6 records the evidence that attaches an outcome to its sources
+and the evidence a measured actual rests on; since S7a it also records a published figure's class, fixed once recorded.
+
+**What the code holds (read 27 Nov 2026, `2091444`):**
+- `AddEvidenceCard` (W6 on the account page, and "Add evidence" on the run page) passes no `confirm`: one press of
+  Submit records. Nothing is shown in full before it is recorded, the class and its two lines included.
+- S4's repeated-field rule is the server's alone on this route (`evidenceRepeat`, and `0052`'s nine CHECKs): the form
+  does not say a repeated pair before the request, nor warn when the summary repeats the quote.
+- Its labels are not S4's: "Provenance (required)", "Summary", "Source reference (optional)".
+
+**Brad's rulings (27 Nov 2026):**
+- **D1:** W6's three fields take S4's labels: "What it states", "Where it came from", "Citation, export ID or URL".
+- **D2:** the run page's "Add evidence", the same card, gets the confirmation too.
+- **D3, changed:** the lead reads "Record this evidence on {metric}. It supports {the baseline | the actual | the basis for
+  the impact}, and is recorded unverified; a person verifies it by opening the source."
+- **Added:** when a class is chosen, the confirmation adds under its two lines "The class is fixed once recorded."
+- **D4:** the checks live in `verify_s4_form_confirmation`, as a `w6` part.
+
+**What it builds (client only; no route, migration, guard or hardening):**
+- `AddEvidenceCard`'s confirmation, by the shared `ConfirmFields`: every field as it will be sent, in full, with its
+  character count; the class with its two lines and the fixed line; the located cell's parts, or a person's statement;
+  supports, AI-sourced (with the query and the tool when yes) and simulated.
+- The client's repeated-field check (`repeatedPairs`) as unmet lines, and the summary-equals-quote warning.
+- The metric's name passed by both callers, for the lead.
+
+**Gate A:** through the page at 1280 and 390, every act on W6: the full text and counts; nothing sent before Confirm;
+Back keeps every value; the row read back byte for byte; the warning; a refused pair said at the form; a located cell, a
+person's statement, AI-sourced yes; the run page's card once. Breaks: B1 W6's confirm removed; B2 "What it states" cut
+to 80 characters in the confirmation; B3 the class's lines or the fixed line dropped; B4 the client's repeated-field
+check removed (the server's 422 the positive control). Equivalence against `c8a143e`; one full regression with
+`run_regression.sh`.
+
+**Gate B:** a client-only redeploy (S7b.1's shape): backup TOC 990, no migration pending (57, newest `0056`), the new
+bundle. Brad's look on an open W6: Submit, read the confirmation, Back (records nothing). **Gate C** read-only.
