@@ -7786,3 +7786,201 @@ Each source is read completely, not sampled:
   database, routes and pages (about 1½ days); matching proofs to logs (half a day); the two closing tables and the gap
   list (half a day).
 - **Gate:** docs only. Every quoted PASS line is checked against the cited log before committing; then Brad's read.
+
+## 39. Story and print: eight items from 3.1 (planned 7 Dec 2026, from 3.1; **approved by Brad, 7 Dec 2026, with D1–D5 as recommended and one addition to D1**; branch `story-print`)
+
+**Value spine stage:** `return`, the printed record that goes to the CFO. The W6 item serves `attach`.
+
+**Database and sealed payloads: nothing changes.** There is no migration, no route change and no change to any composer.
+Every item is a change to the page, in three source files:
+- `client/src/pages/StoryPage.tsx`;
+- `client/src/pages/ValueCasePage.tsx`;
+- `client/src/lib/workspaceStatus.ts`, plus `OutsideInWalk.tsx`.
+
+No story's payload or hash changes, and no run's payload or hash changes. Nothing can be orphaned.
+
+### 1. The items
+
+**1 and 2. The "Issued stories" list, and "(UTC)" on the withdrawal line.** These are one item, as 3.1 suspected.
+- **File:** `StoryPage.tsx`, lines 276–278 and 369.
+- **The list:** each entry reads like "Story of record, for your company · `76926be7` · **current** · issued 2026-11-26
+  (UTC) by Brad Piver", and adds "· withdrawn 2026-11-26 (UTC)" when withdrawn.
+  - "Current" means not withdrawn. The database already allows only one per account and audience
+    (`story_records_one_current`).
+  - The list route already returns every field this needs.
+- **The withdrawal line:** it becomes "Withdrawn 2026-11-26 (UTC) by …: …". This line prints, but it comes from the row,
+  not the sealed payload.
+- **Checks:**
+  - On a fixture with one current and one withdrawn story, each entry shows its short id, exactly one per audience is
+    marked current, and every date carries "(UTC)".
+  - The withdrawn note carries "(UTC)", at 1280 and 390.
+- **Breaks:**
+  - **L1:** the current mark taken off is caught.
+  - **L2:** the list's "(UTC)" dropped is caught.
+  - **L3:** the withdrawal line's "(UTC)" dropped is caught.
+
+**3. A draft that matches the current story says so.**
+- **File:** `StoryPage.tsx`. `Banners` and `StoryBody` receive the current story when `current.same` is true.
+- **The banner:** "DRAFT — on screen only …" is replaced by a banner with its own testid. Wording: D2.
+- **The stage line:** " · a draft, not issued" becomes " · issued as `76926be7` on 2026-11-26 (UTC), unchanged".
+- Nothing changes when the record has changed, or when no story is current.
+- The draft still offers no Print.
+- **Checks:** the "same", "changed" and "none" cases each show the right banner and stage line. They run in the
+  existing `current` walk mode, and on Curia's real record.
+- **Breaks:**
+  - **D1:** the matching banner shown when the record has changed is caught.
+  - **D2:** "a draft, not issued" kept when the draft matches is caught.
+
+**4. Run hashes in the ledger stay on one line.**
+- **File:** `StoryPage.tsx:201`. The hash goes in its own span, which keeps it on one line in print only
+  (`print:whitespace-nowrap print:[overflow-wrap:normal]`). On screen at 390 px it still wraps, so the existing "no
+  sideways scroll" check holds.
+- **Check:** new in `story_pdf_check.py`. On every page of both forms, at 100, 95, 90 and 85%, each full run hash
+  appears whole on one line of the PDF's text.
+- **Break:** **HASH**, the span taken off, is caught.
+
+**5. Published-figure rows stay on one page.**
+- **File:** `StoryPage.tsx:144`. The row gets `print:break-inside-avoid`, as the ledger rows have.
+- **Check:** new. The walk's PDF JSON gains the published rows, and the checker reports "each published row on one
+  page", in the same way as S7b.1's ledger rows.
+- **Break:** **PUB**, the class taken off, is caught.
+- **Risk:** the break is caught only if some row actually lands on a page edge at one of the four scales. If none
+  does, Gate A says so and adds scales (0.8, 0.75). It will not quietly pass a break that was never caught.
+
+**6. The Print button notes "Print with Margins: Default".**
+- **Files:** `ValueCasePage.tsx`, and `StoryPage.tsx` too (D3).
+- **The note:** shown beside Print, on screen only: "Print with Margins: Default. With Margins: None the browser drops
+  the banners and the record line from every page."
+- **Check:** the note is present beside Print on both pages, and absent from the printed PDF.
+- **Break:** **M**, the note taken off, is caught.
+
+**7. Prints through the browser's own print leave no record: say so, do not record `beforeprint` (D1).**
+
+Why not `beforeprint`:
+- **It fires when the print dialog opens, before anyone confirms.** A cancelled print would write a print request for
+  something never printed, and a governed row cannot be deleted.
+- **It fires on the button's own print as well,** so every button print would be recorded twice unless the two were
+  matched up.
+- **The browser cannot wait for the request.** It prints even if the request fails. That breaks the button's rule: "not
+  recorded, so the page was not printed".
+
+Instead, **the printed page says which kind of print it is.**
+- **A print by the Print button:** after the request is recorded, the record line carries its id, e.g. "… · print
+  request `e58403b5` · printed 2026-12-07 (UTC)".
+- **Any other print:** the record line reads "… · not a recorded print: only LVRF's Print button records one". The
+  value case resets to this after each print (`afterprint`).
+- **On screen, beside Print:** "Only this button records a print."
+- **Files:** `ValueCasePage.tsx` only.
+- **What it writes:** nothing new. The print request row is unchanged.
+- **Checks:**
+  - Before Print is pressed, the record line reads "not a recorded print".
+  - After pressing Print (`window.print` stubbed, as `l41_walk` does), it carries the new request's short id.
+  - That id is the newest `print_request` row for the run.
+  - After `afterprint`, the record line is back to "not a recorded print".
+  - The PDF check (`verify_s3_print_family`) still finds the record line whole on every page. It reads the line from
+    the page, so it follows the change.
+- **Breaks:**
+  - **P1:** the line keeps a stale id after `afterprint`; caught.
+  - **P2:** the id is shown without the request being recorded; caught by the newest-row check.
+
+**Addition to D1 (Brad, 7 Dec 2026): the story's record line.** A story's Print records nothing yet. Until the story
+print record (3.1) exists, the story's record line also says it is not a recorded print, in the same wording: "… · not
+a recorded print: only LVRF's Print button records one". With a check (the issued story's record line carries it, in
+both forms) and a break (**SP**, the words taken off the story's record line, caught).
+
+**8. A closed W6 is not badged "Next".**
+- **Files:** `workspaceStatus.ts:104`, `OutsideInWalk.tsx:249–250`.
+- **The cause:** W6 is "next" whenever there is no baseline evidence, locked run or not. The workspace's step 2 has the
+  same bug: it would say "Next: record evidence for the baseline." (line 191).
+- **The fix:** a fourth step state, `closed`, when a run is locked and W6 has no baseline evidence. Badge and summary
+  wording: D4.
+- `closed` is never "done" and never "next". It is never the step marked primary, and step 2's "Next:" skips it.
+- **Checks:**
+  - A fixture outcome with a locked run and no baseline evidence shows W6 badged "Closed" with its sentence, no form,
+    and step 2's summary not saying "Next".
+  - The existing walk, whose W6 is done before the lock, is unchanged.
+- **Break:** **W**, `closed` mapped back to `next`, is caught.
+
+### 2. Walks that drive these pages (searched by label, submit and expected row; each changes with its page)
+
+- **`scripts/lib/story_walk.mjs`:**
+  - `draft` mode's "draft: marked DRAFT" (line 162) must expect the matching banner when Curia's draft matches its
+    current story;
+  - `current` mode gets the item 3 checks;
+  - `pdf` mode's JSON gets the published rows;
+  - `withdraw` mode's note check gets "(UTC)".
+- **`scripts/verify_story.sh`:** the list checks, and the breaks L1–3, D1–2, HASH and PUB.
+- **`scripts/lib/story_pdf_check.py`:** the two new page checks.
+- **`scripts/lib/l41_walk.mjs`:** `PRESS_PRINT` (line 598) gets the record-line checks, P1 and P2.
+- **`scripts/lib/s3_walk.mjs`, `verify_s3_print_family.sh`:** they read the record line from the page. No change is
+  expected; they are re-run.
+- **`scripts/lib/outside_in_walk.mjs:179`:** unchanged; its W6 is done. It is re-run.
+- **`verify_workspace_path.sh:211`, `verify_walk_runs.sh:181`:** they edit `OutsideInWalk.tsx` text for their breaks.
+  Re-run, to make sure their edit targets still match.
+- **A new W6-closed check** goes in `verify_outside_in_walk.sh`.
+
+### 3. The refusal register (D5)
+
+No database or route refusal changes, so no version 1 row changes. The slice does touch three refusals made only by a
+page:
+- the value case is not printed when its print request was not recorded;
+- the draft offers no Print;
+- a closed W6 offers no form.
+
+Version 2's page section opens with these three rows, each with this slice's proof and marked "page only, the weakest
+kind", so the slice does not change a rule without its row.
+
+### 4. Decisions (Brad, 7 Dec 2026: D1–D5 as recommended, one addition to D1)
+
+- **D1. Recording prints:** say it, do not record `beforeprint`, and print in the record line which kind of print it is
+  (item 7). **Addition:** the story's record line says it is not a recorded print, in the same wording, until the story
+  print record (3.1) exists; with a check and a break.
+- **D2. Wording of the matching draft's banner:** "ISSUED AS `76926be7` ON 2026-11-26 (UTC) — this draft is that story,
+  unchanged; print it from the issued story". Neutral colour, not the warning colour.
+- **D3. The Margins note on both Print buttons:** yes. The story's record line uses the same `@page` margin box.
+- **D4. W6 closed:**
+  - the badge: "Closed", neutral;
+  - the text: "The run is locked without the baseline's evidence: evidence added now would not be in it. A new run is
+    a later, separate act.";
+  - step 2's summary: "Closed: run N was locked without the baseline's evidence."
+- **D5. The register:** open version 2's page section with the three rows in section 3.
+
+### 5. Tests (copied in full, as approved)
+
+1. `verify_story` on a fresh restore of `lvrf-pre-os-20261126T161631Z.dump`, the copy with your six Curia rows. On the
+   14 Nov copy the script reports itself as not run.
+   - It must pass with the new checks for items 1–5, and catch breaks L1, L2, L3, D1, D2, HASH and PUB.
+   - Its existing breaks must still be caught: RL, ROW, HEAD, B1–B9, P, R, G and C.
+2. `verify_value_case`: the Margins note, the record-line checks, and breaks M, P1 and P2.
+3. `verify_s3_print_family`: unchanged checks pass on the new record line.
+4. `verify_outside_in_walk`: the W6-closed checks and break W, and the existing W6 checks unchanged.
+5. `verify_workspace_path` and `verify_walk_runs`: their breaks' edit targets still match.
+6. The full regression on a fresh 14 Nov restore: 65 passed and `verify_story` not run, the same as at `a9d8639`. Then
+   `lvrf_prodcopy` is restored to 14 Nov again.
+7. Print each template to PDF and look at every page:
+   - the story, both forms;
+   - the value case, by the button and by the browser's own print.
+
+   Each page carries the banner and the hash, and the record line says which kind of print it is.
+8. Before Gate A, diff the branch against main for every file a verify script breaks.
+
+**Addition to D1 (Brad, 7 Dec 2026):** in test 1, `verify_story` also checks that the issued story's record line says
+it is not a recorded print, in both forms, and catches break **SP**.
+
+### 6. Gate B (Brad, on prod, after the deploy)
+
+Each step says what it writes:
+1. **Sign in.** Writes one session.
+2. **Open Curia's story page.** Read the list, the current mark and "(UTC)", and the withdrawal line on `78c1a025`.
+   Writes nothing.
+3. **Read Curia's draft:** its banner and stage line say it is the issued story, unchanged. Writes nothing.
+4. **Print Curia's issued story** from its page, then look at the ledger hashes and the published rows. Writes nothing
+   (a story's Print records nothing). Following the addition to D1: the record line on every printed page says it is
+   not a recorded print.
+5. **On Curia's value case,** read the Margins note, then:
+   - press **Print**: writes **one `print_request`** row (`record_documents`, no governance act), and the record line
+     carries its id;
+   - then print with **Cmd+P**: writes nothing, and the record line says it is not a recorded print.
+6. **Open the account where you saw W6 badged "Next"** and read its badge and step 2. Writes nothing.
+
+**Gate C** then counts exactly one new session and one new `print_request`, and no other write.

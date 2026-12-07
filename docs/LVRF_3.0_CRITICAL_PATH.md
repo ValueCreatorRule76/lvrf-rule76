@@ -632,6 +632,10 @@ cut line applied first.
   Print button writes one (`POST /api/value-runs/:runId/print-request`, O4). Cmd+P and File › Print write nothing.
   Either record a print on the browser's `beforeprint` event too, or say on the page and in the record that only the
   Print button is recorded.
+- **The story print record: a story's Print records nothing** (Brad, 7 Dec 2026, at §39's approval). The value case's
+  Print writes a `print_request` (O4); an issued story's Print writes nothing, so no print of a story is on the record.
+  Until this exists, the story's record line says "not a recorded print: only LVRF's Print button records one" (§39,
+  the addition to D1). Then: a story print request, its record line carrying the request's id, as the value case's.
 - **The Print button notes "Print with Margins: Default"** (Brad, 7 Dec 2026, from deps-dec's Gate B). Printed with
   Margins: None, the value case had neither its banners nor its record line on any page: the browser drops the
   `@page` margin boxes that carry them. With Margins: Default, all 4 pages carried both. The CSS was byte-identical.
