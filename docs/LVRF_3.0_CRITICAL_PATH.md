@@ -549,6 +549,21 @@ cut line applied first.
     - (j) The packs index shows each pack's status and sets empty packs apart.
   - **Noted:** every pack measure shows "Value levers (0)", which raises the solution catalog's priority (Roadmap
     additions, item 3).
+- **From the refusal register's REC family (Brad, 7 Dec 2026):**
+  - **(a) G-REC-1, the one CASCADE foreign key.** `offering_capabilities.offering_id` → `offerings` is
+    `ON DELETE CASCADE` (`db/schema.ts:2083`, since migration `0005`, `1a9ab59`, 2 Aug 2026), against `CLAUDE.md` rule
+    2's "every FK is ON DELETE RESTRICT"; the other 246 are `RESTRICT`. It cannot fire today (`offerings` has its
+    no-delete trigger, and `lvrf_app` holds no DELETE). A migration to `RESTRICT`.
+  - **(b) Retirement without its status change is stated only on 15 governed tables** (rule 2: "Retirement is
+    `deleted_at` plus a status change"). Of the 20 governed tables with both `deleted_at` and `status`, five refuse it
+    (four `…_retirement_is_complete` CHECKs, and `lvrf_evidence_final` on `evidence`). The 15: assessments,
+    business_metrics, capabilities, engagements, heartbeats, institution_entities, institution_facts, institutions,
+    offerings, persons, reflections, stewardship_returns, tenants, value_outcomes, value_runs.
+  - **(c) One generic record-invariants check,** each part with a break:
+    - for every governed table, a delete as the owner is refused (today 19 of the 54 no-delete triggers have a check
+      that attempts one);
+    - every foreign key in the catalog is `RESTRICT`;
+    - every table with `deleted_at` enforces its status change.
 - **`s4_walk.mjs` can stall without saying where** (test only; found 7 Dec 2026, the refusal register's regression at
   `a9d8639`). `verify_s4_form_confirmation` took 23 minutes against 3½ (217 s and 215 s in two other runs that day),
   every check passing. The working folder's file times put about 7 minutes in the main W6 walk (between `w6warn`'s and
