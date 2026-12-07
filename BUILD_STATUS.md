@@ -18512,3 +18512,86 @@ is still on Node 24.18.0.
   that unattended upgrades are on (read on the box: the Ubuntu archive and `-security`, nothing excluded, no automatic
   reboot), so Postgres minors land automatically and take effect at the next restart, and that the running version is
   `SHOW server_version`.
+
+### W6's full-text confirmation (LVRF_PLAN §37) — Gate A, 7 Dec 2026
+
+Branch `w6-confirm`. Client only: no route, migration, guard or hardening.
+- `ef983ad`: the confirmation and its checks;
+- `111151d`: `outside_in_walk.mjs`, and a comment corrected;
+- `c64ac3f`: the lead names the outcome by its short id.
+
+Brad's `scripts/demo/` is in none of them.
+
+**What W6 now does:** "Add evidence", on W6 and on the run page (the same card, D2), confirms before anything is sent:
+- every field as it will be sent, in full, with its character count;
+- the lead, in D3's words with the outcome's short id: "Record this evidence on Harbor TRIR (outcome 5a1b2c3d). It
+  supports the baseline, and is recorded unverified; a person verifies it by opening the source.";
+- a chosen class with its two lines and "The class is fixed once recorded.";
+- a repeated pair said at the form, with Submit disabled;
+- the summary/quote warning;
+- S4's three labels.
+
+**Brad's ruling (a), 7 Dec 2026 (during the gate):** the lead names the outcome by its short id. Steward safety (Brad,
+5 Nov 2026) has every confirmation name the item it acts on; W6 adds evidence to an existing outcome, as the pack basis
+above it names its metric's id. This changed D3's wording.
+
+**`verify_s4_form_confirmation`, part 5b (D4):** seven acts through the page, at 1280:
+1. the record: full text and counts; nothing sent before Confirm; Back keeps every value; the stored row and its link
+   read back byte for byte;
+2. the warning;
+3. a refused pair: no request sent;
+4. a class with its fixed line;
+5. a located cell, part by part;
+6. a person's statement, AI-sourced, with its query and tool;
+7. the run page's card, once.
+
+The record act again at 390, with no sideways scroll. Breaks, each caught with its control:
+- **W6-B1:** the confirmation removed;
+- **W6-B2:** What it states cut to 80 characters;
+- **W6-B3:** the class's fixed line dropped;
+- **W6-B4:** the client's repeated-field check removed. The server's 422, with its sentence, is the positive control.
+
+The walk's own faults, found and fixed before it passed:
+- it looked for the folded step's toggle on the step's body, not on the step;
+- it read the class's fixed line from the live page after Confirm had closed the confirmation. That made W6-B3 look
+  caught; all four breaks were rerun after the fix.
+- **Corrected:** I first said the account page renders the outside-in walk twice. It renders once: customer accounts
+  return to the workspace (`InstitutionPage.tsx:533`), whose step 2 holds the one walk, `hidden` and `inert` while
+  folded. A second render site in the own-company view is unreachable (3.1, below).
+
+**The full regression** (`run_regression.sh`, the pinned 14 Nov snapshot, at `ef983ad`): 66 of 66 run in 72 min. 63
+passed, 1 not run (`verify_story`: the copy predates Brad's six Curia rows), **2 failed**, 0 refused by the port guard,
+0 left a server running; 6,902 checks passed.
+1. **`verify_outside_in_walk`, 114/14.**
+   - **Cause:** its walk records through W6 by the old labels ("Provenance", "Summary") and expected a row straight
+     after Submit; with W6, Submit shows the confirmation. W7 to W9 then waited on the evidence.
+   - **Why it was missed:** the plan Brad approved on 27 Nov, as proposed, named the script under Tests:
+     "`scripts/lib/outside_in_walk.mjs`, which records through W6, presses Confirm after Submit; and any other walk the
+     regression shows recording through this card does the same." When §37 was written into `LVRF_PLAN.md`, that line
+     was dropped, and the build followed the written §37, so it missed the script. **The full regression caught it.**
+   - **Fixed** (`111151d`): S4's labels, and Confirm pressed after Submit.
+   - **The widened search:** every script and walk searched for the three old labels, a press of Submit on the
+     evidence card, or a check that expects a row straight after it. Only `outside_in_walk.mjs` did.
+     `figure_class_walk.mjs` reads W6's class field and never submits.
+2. **`verify_steward_safety`, 30/1:** "a confirmation names no short id": W6's lead named the outcome only by its
+   metric. Fixed by Brad's ruling (a) (`c64ac3f`).
+
+**Reruns, each on its own fresh 14 Nov restore, through `run_regression.sh`, at `c64ac3f`** (0 left a server running):
+- `verify_s4_form_confirmation`: 176/0, its four W6 breaks caught and the lead with the outcome's short id on W6 and
+  the run page's card;
+- `verify_steward_safety`: 31/0 (30 confirmations name a short id, W6's among them);
+- `verify_outside_in_walk`: 129/0 (114 + 14, and the new check that Submit shows the confirmation first).
+
+Only `s4_walk.mjs` reads the lead's text; `verify_steward_safety` reads the source.
+
+**Equivalence against `c8a143e`** (`lvrf-pre-os-20261126T161631Z.dump`): GETs 219, identical 219, differing 0; no route
+added or removed (the story and AI-research routes are not covered, as before).
+
+**The bundle:** a clean build of `c64ac3f` in a fresh worktree (`npm ci`, then `npm run build`, as the deploy builds)
+gives **`index-Bt8phS6I.js` / `index-CimN7kyl.css`**. The CSS is unchanged: W6 uses existing classes.
+
+**Not read from the box:** ssh with the LVRF key alone was refused ("Permission denied (publickey)", 7 Dec 2026), and no
+other key was tried. Gate B's expectations come from the record (S7b.2 closed at `c8a143e`: TOC 990, 57 migrations,
+newest `0056`); Brad's step 3 confirms them.
+
+**W6's Gate A is clean** (7 Dec 2026), at `c64ac3f`.
