@@ -549,6 +549,9 @@ cut line applied first.
     - (j) The packs index shows each pack's status and sets empty packs apart.
   - **Noted:** every pack measure shows "Value levers (0)", which raises the solution catalog's priority (Roadmap
     additions, item 3).
+- **A closed W6 is badged "Next" while the run is locked** (Brad, 7 Dec 2026, from W6's Gate B). With a locked run,
+  W6 says "evidence added now would not be in it" and shows no form, yet its badge reads "Next". A closed step should
+  not present as the next one.
 - **Unreachable code on the account page** (found at W6's Gate A, 7 Dec 2026). `InstitutionPage.tsx` returns every
   customer account to the workspace (line 533), so the `!view.institution.is_tenant_self` blocks in the own-company
   view below it never render: the outside-in walk (line 600, from `6d02c40`, 12 Oct 2026, when the walk was a card on

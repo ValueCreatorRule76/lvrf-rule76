@@ -7671,3 +7671,8 @@ bundle. Brad's look on an open W6: Submit, read the confirmation, Back (records 
 That line was dropped when §37 was written into this file. The build followed the written §37, so it missed the script.
 The full regression caught it (`verify_outside_in_walk`, 114/14; W6's Gate A, `BUILD_STATUS.md`). **From now on, when a
 plan is recorded, its Tests list is copied in full, not summarised** (Brad, 7 Dec 2026).
+
+**Correction (7 Dec 2026, W6's Gate B): Brad's look assumed an open W6.** §37's Gate B has Brad open W6, read the
+confirmation and press Back. It assumed Curia's W6 was open. It is not: Curia's run is locked, so W6 says "evidence added
+now would not be in it" and shows no form, and no account on prod has an open W6. The look could not be done. In its
+place, Gate C confirmed the confirmation's text in the served bundle (`BUILD_STATUS.md`, "W6 closed").

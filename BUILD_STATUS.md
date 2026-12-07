@@ -18595,3 +18595,44 @@ other key was tried. Gate B's expectations come from the record (S7b.2 closed at
 newest `0056`); Brad's step 3 confirms them.
 
 **W6's Gate A is clean** (7 Dec 2026), at `c64ac3f`.
+
+### W6 closed: the full-text confirmation on "Add evidence", deployed at `8199044`; Gate C clean — 7 Dec 2026 (UTC)
+
+**Gate B, run by Brad:**
+- Main and the box at `8199044`.
+- Pre-deploy backup `~/lvrf-pre-w6-20261207T114613Z.dump`, **TOC 990**.
+- 57 migrations, none pending.
+- Deploy OK, bundle **`index-Bt8phS6I.js` / `index-CimN7kyl.css`**; the API active from 11:48:12 UTC.
+- Step 6: 233 triggers; the story rows unchanged, `fb473904` the only current one.
+
+**Brad's look could not be done.** §37 assumed Curia's W6 was open. Curia's run is locked, so W6 says "evidence added
+now would not be in it" and shows no form, and no account on prod has an open W6. Recorded as a correction to §37. In
+its place, Gate C reads the confirmation's text in the bundle as served.
+
+**Gate C (read-only, as `lvrf_app`, over ssh with the LVRF key alone, inside `BEGIN READ ONLY`):**
+- **The box:** head `8199044`, tree clean; the served `index.html` names `index-Bt8phS6I.js` / `index-CimN7kyl.css`;
+  health 200, `origin_check` configured, `actor_header` off, `ai_research` off; 401 with no session.
+- **The bundle as served** (Brad: fetched as served). Caddy serves `/assets/*` as files from `/srv/lvrf/client/dist`
+  (`file_server`), behind basic auth. Without its password, the bundle could not be fetched through Caddy: Caddy
+  answers 401 to `https://lvrf-rule76.com/assets/index-Bt8phS6I.js` with no credentials. So the file Caddy serves for
+  that path was read on disk instead: `client/dist/assets/index-Bt8phS6I.js` (795,271 bytes, built 11:48, sha256
+  `32dfc0b5…1a6f19`). It contains each of these once:
+  - "The class is fixed once recorded.";
+  - the lead's "(outcome ";
+  - "Record this evidence on".
+
+  *Not proven through Caddy itself*; Brad's paste can (`curl -u brad … | grep -c 'The class is fixed once recorded.'`).
+- **Drift none** (57 migrations, newest `0056_s7b2_one_current_story`; 1,381 schema objects match
+  `0056_snapshot.json`); **233 triggers**, none disabled; ownership clean; runs 27, all locked, **`check_run_hashes`
+  27/27**.
+- **The three story rows:** each hash is still the sha256 of its payload; `fb473904` (version 2) is the only current
+  one; `cf99dbf3` and `78c1a025` are withdrawn.
+- **Since the pre-deploy backup (11:46:13 UTC), nothing written:** 0 governance acts (243 in all), 0 audit rows,
+  0 refusals, 0 research-process refusals, 0 record documents, 0 heartbeat events, 0 new sessions, 0 evidence rows.
+
+**W6 is closed** (7 Dec 2026).
+
+**3.1, added (Brad, 7 Dec 2026):** a closed W6 is badged "Next" while the run is locked; a closed step should not
+present as the next one.
+
+**Next, per the roadmap additions:** the refusal register, docs only.
