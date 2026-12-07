@@ -549,6 +549,18 @@ cut line applied first.
     - (j) The packs index shows each pack's status and sets empty packs apart.
   - **Noted:** every pack measure shows "Value levers (0)", which raises the solution catalog's priority (Roadmap
     additions, item 3).
+- **`s4_walk.mjs` can stall without saying where** (test only; found 7 Dec 2026, the refusal register's regression at
+  `a9d8639`). `verify_s4_form_confirmation` took 23 minutes against 3½ (217 s and 215 s in two other runs that day),
+  every check passing. The working folder's file times put about 7 minutes in the main W6 walk (between `w6warn`'s and
+  `w6locator`'s screenshots) and about 12¾ in the W6-B2 control (after its confirmation screenshot), with no vite
+  reload in between. No time limit ran out: every capped wait succeeded. The walk:
+  - opens a new Chrome tab on each of its 24 runs per script (`/json/new`) and never closes it, so one Chrome holds 24
+    copies of the app on vite's live updates (`s5_walk.mjs` and `plain_words_sweep.mjs` close theirs);
+  - waits on Chrome DevTools calls with no limit (`send`);
+  - prints no times, so a stall cannot be placed more exactly than between two screenshots.
+
+  **The fix:** close the tab at the end; give `send` a limit that fails a check naming the call; print each act's
+  elapsed time. Then confirm in a full regression that the script runs in about 3½ minutes.
 - **A print through the browser's own print leaves no record** (Brad, 7 Dec 2026, from deps-dec's Gate C). Brad made
   three prints of Curia's value case that morning, and the record holds one print request (`e58403b5`): only the page's
   Print button writes one (`POST /api/value-runs/:runId/print-request`, O4). Cmd+P and File › Print write nothing.
