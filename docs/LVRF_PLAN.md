@@ -7661,3 +7661,13 @@ check removed (the server's 422 the positive control). Equivalence against `c8a1
 
 **Gate B:** a client-only redeploy (S7b.1's shape): backup TOC 990, no migration pending (57, newest `0056`), the new
 bundle. Brad's look on an open W6: Submit, read the confirmation, Back (records nothing). **Gate C** read-only.
+
+**Correction (Brad, 7 Dec 2026): a Tests line dropped when this section was recorded.** The plan Brad approved on
+27 Nov 2026, as proposed, named under Tests:
+
+> `scripts/lib/outside_in_walk.mjs`, which records through W6, presses Confirm after Submit; and any other walk the
+> regression shows recording through this card does the same.
+
+That line was dropped when §37 was written into this file. The build followed the written §37, so it missed the script.
+The full regression caught it (`verify_outside_in_walk`, 114/14; W6's Gate A, `BUILD_STATUS.md`). **From now on, when a
+plan is recorded, its Tests list is copied in full, not summarised** (Brad, 7 Dec 2026).

@@ -531,6 +531,65 @@ cut line applied first.
   - **To find out:** whether the pack page is slow, or the 60 s budget is too tight under load. It must be measured,
     not retried.
 
+- **From Brad's UX review (7 Dec 2026).**
+  - **Before the pilot, small:**
+    - (a) The header overflows at about 1250 px, hiding "Sign out".
+    - (b) Runs' "Walked" shows raw ISO timestamps; show the plain local date (§28).
+    - (c) Confirmed on screen: mixed dashes on the War Room's tiles; Runs' confidence reads "25.0" where the rest of
+      the app reads "25 / 100".
+    - (d) Trace Scotts run 1's provenance, "SCOTT'S: SCOTTS_OUTIDE_IN", and give it a plain label if it is sealed.
+  - **Wording:**
+    - (e) Say what Health's percentage measures.
+    - (f) The War Room's "spread not below 12" in plain words, and its empty state said once.
+    - (g) Packs: "claimable as a hypothesis, not as a result".
+    - (h) Short measure names with the definition below; a contents list on each pack page; citations in the body
+      font.
+  - **After the freeze, with §34:**
+    - (i) Runs grouped by account: the latest per line, earlier runs folded.
+    - (j) The packs index shows each pack's status and sets empty packs apart.
+  - **Noted:** every pack measure shows "Value levers (0)", which raises the solution catalog's priority (Roadmap
+    additions, item 3).
+- **Unreachable code on the account page** (found at W6's Gate A, 7 Dec 2026). `InstitutionPage.tsx` returns every
+  customer account to the workspace (line 533), so the `!view.institution.is_tenant_self` blocks in the own-company
+  view below it never render: the outside-in walk (line 600, from `6d02c40`, 12 Oct 2026, when the walk was a card on
+  the classic page) and `PovAuthoring` (line 633), among others. Remove them, with a check that the own-company view is
+  unchanged. Not changed in W6.
+
+## Roadmap additions (Brad, 7 Dec 2026)
+
+Learned from CVAF **as patterns only**: no CVAF data, row or document is copied into LVRF, and nothing here reaches
+CVAF. In this order:
+
+1. **The refusal register** (docs only; **straight after W6**). One list of every rule LVRF refuses by. Each entry has:
+   - an id;
+   - where it is enforced: database (CHECK, trigger, guard), route, page;
+   - the test that proves it (script and check);
+   - a status: *enforced and tested*, *enforced, untested*, *stated only*, or *superseded*.
+
+   It completes the zero-check audit (3.1, Brad 19 Nov 2026) and shows which steward writes still lack a test that a
+   non-steward is refused.
+2. **A ruling on customer-confidential text** (drafted in December; **before §34's build**). What of a customer's own
+   words may enter the append-only record (§34's free-text notes; later, RFPs), and what is kept only as a hash and a
+   length, with its retention. The record is append-only (rules 2 and 3), so this is ruled before any such text can
+   be written.
+3. **The solution catalog** (planned in December; **built after §34**). Skillsoft's offerings as governed entries: a
+   draft, approved by the steward, with every change logged. It builds on value levers, offering attachment and
+   capability claims.
+   - Raised in priority by Brad's UX review (7 Dec 2026): every pack measure shows "Value levers (0)".
+4. **The RFP Analyzer** (**after item 2 and §34**). It proposes needs and facts from a customer's RFP:
+   - each one traced to its place in the document;
+   - each one verified by the steward before it counts.
+
+   AI proposes and a person accepts (rule 4, the governing AI principle).
+5. **Sources as their own records, with a population note** (3.0 draft candidate 8, `LVRF_3.0_DRAFT.md` item 8; ruled
+   for 3.1, Q11). The only home for benchmarks: a benchmark is cited evidence, never an account's baseline.
+
+**Considered and not added (Brad, 7 Dec 2026):**
+- **Financial modelling** stays out (`LVRF_3.0_DRAFT.md`, "Not in 3.0").
+- **Needs analysis** stays at the level of outcomes: group results only, nothing learner-facing.
+- **Deep research and industry packs** are already built. Pack certification waits on two institutions' systems of
+  record (N = 2, recorded and not lowered).
+
 ## 4.0 (recorded so nothing is lost)
 
 - **The Realization Flywheel** (a CVAF pattern; Brad, 5 Nov 2026): for each measured outcome, variance against the

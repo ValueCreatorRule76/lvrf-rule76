@@ -251,3 +251,8 @@ spines happened because canonical values were restated with nothing declaring au
 - Prefer a CHECK constraint over a validation comment; constraints survive refactors.
 - When a spec and this file disagree, this file wins — and **flag the conflict** rather
   than silently resolving it.
+- **A recorded plan copies the approved Tests list in full** and is checked line for line against the plan as approved
+  before it is committed, never summarised. **When a shared form changes, the build first searches every walk that
+  drives it** (its labels, its submit, and any check that expects a row straight after it), and changes each one with
+  the form. (Brad, 7 Dec 2026: §37 dropped `outside_in_walk.mjs` from its approved Tests, and only the full regression
+  caught it.)
