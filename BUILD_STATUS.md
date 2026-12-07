@@ -18770,3 +18770,14 @@ npm declined `fsevents`' install script (the Mac file watcher); nothing approves
 expectation, though it was his own and expected. Closing is Brad's to rule.
 
 **3.1, added (Brad, 7 Dec 2026):** the Print button notes "Print with Margins: Default".
+
+### deps-dec closed: npm audit's December findings, deployed at `7201885` — 7 Dec 2026 (UTC)
+
+**Brad's ruling (7 Dec 2026):** deps-dec is closed. Print request `e58403b5` is recorded as **an expected write that
+Gate B's steps missed**: pressing the value case's Print button writes one, and future Gate B steps say so whenever they
+ask for a print. Everything else in Gate C was as expected (above).
+
+**3.1, added (Brad, 7 Dec 2026):** a print through the browser's own print leaves no record. Brad made three prints of
+Curia's value case that morning and the record holds one print request.
+
+**Next, per the roadmap additions:** the refusal register, docs only.

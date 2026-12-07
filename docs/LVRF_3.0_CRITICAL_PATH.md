@@ -549,6 +549,11 @@ cut line applied first.
     - (j) The packs index shows each pack's status and sets empty packs apart.
   - **Noted:** every pack measure shows "Value levers (0)", which raises the solution catalog's priority (Roadmap
     additions, item 3).
+- **A print through the browser's own print leaves no record** (Brad, 7 Dec 2026, from deps-dec's Gate C). Brad made
+  three prints of Curia's value case that morning, and the record holds one print request (`e58403b5`): only the page's
+  Print button writes one (`POST /api/value-runs/:runId/print-request`, O4). Cmd+P and File › Print write nothing.
+  Either record a print on the browser's `beforeprint` event too, or say on the page and in the record that only the
+  Print button is recorded.
 - **The Print button notes "Print with Margins: Default"** (Brad, 7 Dec 2026, from deps-dec's Gate B). Printed with
   Margins: None, the value case had neither its banners nor its record line on any page: the browser drops the
   `@page` margin boxes that carry them. With Margins: Default, all 4 pages carried both. The CSS was byte-identical.
