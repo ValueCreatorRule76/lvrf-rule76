@@ -564,6 +564,41 @@ cut line applied first.
       that attempts one);
     - every foreign key in the catalog is `RESTRICT`;
     - every table with `deleted_at` enforces its status change.
+- **From the refusal register, version 1 (`docs/LVRF_REFUSAL_REGISTER.md`, 7 Dec 2026; its "Gaps, ranked by risk"
+  holds the full list):**
+  - **(a) Version 2, the page layer.** Add the refusals made by a page. The rules refused **only** by a page (D4) are
+    flagged as the weakest kind, since any write that does not use the page skips them. Also: the War Room's refusal
+    to sum money, and the disclosure banner (rule 6).
+  - **(b) G-ACC-1: five steward-only routes have no check that a non-steward is refused:**
+    - `POST /api/research-ai/industries/:industryId/clearances`;
+    - `POST /api/customer-roles/:id/revoke`;
+    - `POST /api/value-outcomes/:outcomeId/commitment/withdraw`;
+    - `POST /api/evidence/about-batch` (its check exists, but did not run: (d));
+    - `POST /api/evidence/:id/supersede`.
+
+    The first and third are untested at the database too. One 403 check each, in `verify_steward_acts.sh`.
+  - **(c) G-ACC-2: eight database steward refusals have no check:** LRF-DOC-26, DOC-29, DOC-34.3, DOC-34.5,
+    OUT-42.2, OUT-47, PCK-45.1, REC-26.1. One break each, by SQL as a non-steward.
+  - **(d) `verify_evidence_final.sh`'s before-the-batch branches never run on today's snapshot** (steps 9 and 10,
+    `if [ -z "$POST" ]`; 19 checks, among them the about batch's 403, 409 and 422). Run them on a clone made before
+    the batch, so both branches run in every regression.
+  - **(e) U-20: `scripts/grant_access.ts` shows the steward raw text.** It does not check that the grantee is current,
+    non-simulated vendor staff. The database refuses, and the command line prints its text with the table name and
+    the full ids (`scripts/lib/cli.ts:179`). Check the grantee in the script first, and say it plainly.
+  - **(f) The prefix hole in `screenMessages`.** It strips only `LVRF: table: ` or `LVRF: table uuid: `. A message
+    with no colon after them keeps the raw table name and the full id on screen. None reaches a screen today. Make the
+    strip, or a test over every raise, catch it.
+  - **(g) Rule 4 at the database (G-OUT-1).** These are untested at the database:
+    - a verified outcome names a human verifier (LRF-OUT-38);
+    - a simulated person may not verify (LRF-OUT-67);
+    - a simulated person may not be the assessor of record (LRF-EVD-55);
+    - a reflection is reviewed by a named person (LRF-EVD-31);
+    - AI-assisted assessment evidence may not support an actual (LRF-EVD-52).
+
+    After these, the spine's order at the route (G-OUT-2) and what is fixed at commit (G-OUT-3).
+  - **(h) `hardening_manifest`:** a check that `lvrf_app` cannot write it. It belongs with the generic check.
+  - **(i) npm reports an install script on `fsevents@2.3.3` not yet approved** (npm's allow-scripts warning). Decide
+    whether to approve it or leave it. It is a dev-Mac dependency only.
 - **`s4_walk.mjs` can stall without saying where** (test only; found 7 Dec 2026, the refusal register's regression at
   `a9d8639`). `verify_s4_form_confirmation` took 23 minutes against 3½ (217 s and 215 s in two other runs that day),
   every check passing. The working folder's file times put about 7 minutes in the main W6 walk (between `w6warn`'s and
