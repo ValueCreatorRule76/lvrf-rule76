@@ -17,7 +17,19 @@
 //                links its note (pack_basis_evidence_id)
 //   fullconfirm  an existing confirmation (the opening of a citation) quotes a 600-character what-it-states in full
 //
-// Env: VITE_PORT, CDP_PORT, DB, S_EMAIL, PW, INST (the fixture account), METRIC, CLAIM, ENTRY, SHOTS.
+// W6 (LVRF_PLAN §37, Brad 27 Nov 2026): "Add evidence", W6 on the account's walk (its pack basis set by "basis" first):
+//   w6record     every field typed long; the confirmation's lead in D3's words; each field in full with its count;
+//                nothing sent before "Confirm"; "Back" keeps every value; the stored row and its link read back
+//   w6warn       What it states equal to the quote: warned, and recorded
+//   w6refused    Where it came from = How it was read: said at the form, the button disabled, no request
+//   w6class      a vendor publication's class: its two lines and "The class is fixed once recorded."; stored
+//   w6locator    a located cell: document, value, scale, table, row, column and how it was read; stored
+//   w6statement  a person's statement, AI-sourced yes with its query and tool; stored
+//   w6run        the run page's "Add evidence" (the same card), once: its lead names the run's metric; "Back"
+//   w6           all seven; WIDTH=390 runs w6record at phone width (no sideways scroll)
+//
+// Env: VITE_PORT, CDP_PORT, DB, S_EMAIL, PW, INST (the fixture account), METRIC, CLAIM, ENTRY, SHOTS; for W6 also
+// OUTCOME (the fixture outcome), RUN and RUN_METRIC (a run whose card takes evidence), WIDTH.
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 
@@ -68,7 +80,7 @@ const click = async (scope, text) => ev(`(()=>{const b=${button(scope, text)};if
 const enabled = (scope, text) => ev(`(()=>{const b=${button(scope, text)};return !!b&&!b.disabled})()`);
 const fieldValues = (scope) => ev(`(()=>{const root=${scope};const c=root&&root.querySelector('[data-testid=confirm-text]');if(!c)return null;
   return {lead:c.querySelector('[data-testid=confirm-lead]')?.textContent??'',
-    fields:[...c.querySelectorAll('[data-testid=confirm-field]')].map(f=>({label:f.getAttribute('data-label'),value:f.querySelector('[data-testid=confirm-value]').textContent,count:f.querySelector('[data-testid=confirm-count]').textContent})),
+    fields:[...c.querySelectorAll('[data-testid=confirm-field]')].map(f=>({label:f.getAttribute('data-label'),value:f.querySelector('[data-testid=confirm-value]').textContent,count:f.querySelector('[data-testid=confirm-count]').textContent,note:f.querySelector('[data-testid=confirm-note]')?.textContent??null})),
     warnings:[...c.querySelectorAll('[data-testid=confirm-warning]')].map(w=>w.textContent), text:c.textContent}})()`);
 const unmetText = (scope) => ev(`(()=>{const root=${scope};return root?root.textContent:''})()`);
 
@@ -123,9 +135,81 @@ const rowBySummary = (summary) => psql(`SELECT id || '|' || kind || '|' || summa
 const count = () => Number(psql(`SELECT count(*) FROM evidence WHERE institution_id = ${lit(E.INST)}`));
 
 await send('Page.enable'); await send('Runtime.enable'); await send('Network.enable');
-await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+const WIDTH = Number(E.WIDTH ?? 1280);
+await send('Emulation.setDeviceMetricsOverride', { width: WIDTH, height: 900, deviceScaleFactor: 1, mobile: WIDTH < 600 });
 check(await signIn(), `the steward signs in by session (${E.S_EMAIL})`);
-const parts = PART === 'all' ? ['record', 'warn', 'refused', 'supersede', 'basis', 'fullconfirm'] : [PART];
+const W6_PARTS = ['w6record', 'w6warn', 'w6refused', 'w6class', 'w6locator', 'w6statement', 'w6run'];
+const parts = PART === 'all' ? ['record', 'warn', 'refused', 'supersede', 'basis', 'fullconfirm'] : PART === 'w6' ? W6_PARTS : [PART];
+
+// ── W6 (§37) ──
+// The walk renders twice on an account page (workspace step 2, and under "Account detail"): W6 is the one a person sees.
+const W6 = `([...document.querySelectorAll('[data-testid=w6]')].find((x)=>(${VISIBLE})(x)&&!!x.querySelector('form'))||null)`;
+const W6_LEAD = (metric, supports) => `Record this evidence on ${metric}. It supports ${supports}, and is recorded unverified; a person verifies it by opening the source.`;
+async function openW6() {
+  if (!(await openAccount())) return false;
+  // As a person does: the walk sits in a workspace step; open the step that holds W6 by its own toggle if it is closed.
+  for (let i = 0; i < 20; i++) {
+    if (await ev(`!!${W6}`)) return true;
+    await ev(`(()=>{for(const w of document.querySelectorAll('[data-testid=w6]')){const st=w.closest('[data-step][data-open]');const t=st&&st.dataset.open==='false'&&st.querySelector('[data-step-toggle]');if(t){t.click();break}}return true})()`);
+    await sleep(400);
+  }
+  console.log(`  info  W6 not found: ${await ev(`JSON.stringify([...document.querySelectorAll('[data-testid=w6]')].map(w=>{const st=w.closest('[data-step][data-open]');const d=w.closest('details');return {state:w.dataset.state,visible:(${VISIBLE})(w),form:!!w.querySelector('form'),step:st?st.dataset.testid+':'+st.dataset.open:null,details:d?d.dataset.testid+':'+d.open:null,text:w.textContent.slice(0,120)}}))`)}`);
+  return false;
+}
+async function fillW6(scope, v) {
+  const r = [
+    await setField(scope, 'Where it came from', v.provenance), await setField(scope, 'Kind', v.kind),
+    await setField(scope, 'Citation, export ID or URL', v.reference ?? ''),
+    await setField(scope, 'What it states', v.summary), await setField(scope, 'Supports', v.supports),
+    await setTestid(scope, 'about-choice', 'account'),
+    await setField(scope, 'AI-sourced', v.ai ? 'true' : 'false'), await setField(scope, 'Simulated', 'false'),
+  ];
+  await sleep(300);
+  if (v.cls) r.push(await setTestid(scope, 'figure-class-select', v.cls));
+  r.push(await setTestid(scope, 'evidence-form-choice', v.form)); await sleep(300);
+  if (v.form === 'quote') r.push(await setField(scope, 'Quote (', v.quote));
+  if (v.form === 'locator') {
+    r.push(await setField(scope, 'Document', v.loc.document), await setField(scope, 'Located value', String(v.loc.value)), await setField(scope, 'Scale', v.loc.scale),
+      await setField(scope, 'Table', v.loc.table), await setField(scope, 'Row', v.loc.row), await setField(scope, 'Column', v.loc.column));
+  }
+  if (v.form !== 'statement') r.push(await setField(scope, 'How it was read', v.howRead));
+  if (v.ai) r.push(await setField(scope, 'Research query', v.query), await setField(scope, 'Research tool', v.tool));
+  await sleep(300);
+  return r.every((x) => x === true) ? true : r.find((x) => x !== true);
+}
+const w6base = (tag) => ({
+  kind: 'public_filing', supports: 'baseline', form: 'quote',
+  summary: `W6 fixture (${NOW}): the account’s “recordable incident” line, kept long on purpose.\n` + 'A confirmation must show all of it, never a cut; '.repeat(11) + `and ends here [${tag}].`,
+  provenance: `W6 fixture source, ${tag}: a published filing (fictional, not a source)`,
+  reference: `https://example.invalid/w6/${tag}/${NOW}`,
+  quote: `Recordable incidents were 2.2 per 200,000 hours (${tag}).`,
+  howRead: `Read from the fixture filing's safety section, the first table (${tag}).`,
+});
+const w6row = (summary) => psql(`SELECT e.id || '|' || e.kind || '|' || e.summary || '|' || e.provenance || '|' || coalesce(e.source_reference,'') || '|' || coalesce(e.quote_text,'') || '|' || coalesce(e.how_read,'') || '|' || e.evidence_form || '|' || coalesce(l.supports::text,'') || '|' || coalesce(e.published_figure_class,'') || '|' || e.ai_sourced || '|' || e.simulated || '|' || e.source_verified || '|' || coalesce(e.locator::text,'') || '|' || coalesce(e.research_query,'') || '|' || coalesce(e.research_tool,'') FROM evidence e LEFT JOIN value_outcome_evidence l ON l.evidence_id = e.id AND l.value_outcome_id = ${lit(E.OUTCOME)} WHERE e.summary = ${lit(summary)} ORDER BY e.captured_at DESC LIMIT 1`).split('|');
+const w6count = () => Number(psql(`SELECT count(*) FROM value_outcome_evidence WHERE value_outcome_id = ${lit(E.OUTCOME)}`));
+// One W6 act through the page: fill, Submit, read the confirmation; optionally Back and Submit again; Confirm; the row.
+async function w6act(tag, v, want, { backFirst = false, confirm = true } = {}) {
+  check(await openW6(), `${tag}: W6 "Add evidence" opens on the account's walk`);
+  const fill = await fillW6(W6, v);
+  check(fill === true, `${tag}: every field typed`, String(fill));
+  const before = w6count(); requests.length = 0;
+  check(await click(W6, 'Submit'), `${tag}: "Submit" shows the confirmation`, await unmetText(W6));
+  await sleep(400);
+  const c = await fieldValues(W6); await shot(`w6_${tag}_confirm_${WIDTH}`, W6);
+  check(requests.length === 0 && w6count() === before, `${tag}: nothing is sent before "Confirm"`);
+  if (backFirst) {
+    await back(W6); await sleep(300);
+    const kept = await ev(`(()=>{const r=${W6};const vals=[...r.querySelectorAll('textarea,input,select')].map(x=>x.value);return !r.querySelector('[data-testid=confirm-text]')&&vals.includes(${JSON.stringify(v.summary)})&&vals.includes(${JSON.stringify(v.provenance)})&&vals.includes(${JSON.stringify(v.howRead ?? '')})})()`);
+    check(kept, `${tag}: "Back" returns to the fields, every value kept`);
+    await click(W6, 'Submit'); await sleep(400);
+  }
+  if (!confirm) return c;
+  await yes(W6); await sleep(1500);
+  return c;
+}
+const fieldsOf = (c) => Object.fromEntries((c?.fields ?? []).map((f) => [f.label, f]));
+const sameFields = (c, want) => { const got = fieldsOf(c); return Object.entries(want).filter(([k, w]) => got[k]?.value !== (w === '' ? '—' : w)).map(([k]) => `${k}: ${JSON.stringify(got[k]?.value ?? null).slice(0, 60)}`); };
+const countsRight = (c, want) => { const got = fieldsOf(c); return Object.entries(want).filter(([k, w]) => got[k] && got[k].count !== (w === '' ? '(none)' : `(${[...w].length} characters)`)).map(([k]) => k); };
 
 for (const part of parts) {
   if (part === 'record') {
@@ -229,6 +313,89 @@ for (const part of parts) {
     await yes(SCOPE); await sleep(2000);
     const linked = psql(`SELECT e.summary FROM business_metrics m JOIN evidence e ON e.id = m.pack_basis_evidence_id WHERE m.id = ${lit(E.METRIC)}`);
     check(linked === note, 'basis: "Confirm" sets the basis, its note linked to the metric (pack_basis_evidence_id)', linked.slice(0, 60));
+  }
+  if (part === 'w6record') {
+    const v = w6base(`record-${WIDTH}`);
+    const want = { 'Kind': 'Public filing', 'What it states': v.summary, 'Where it came from': v.provenance, 'Citation, export ID or URL': v.reference,
+      'What it is about': 'this account', 'What it rests on': 'A quote', 'The quote': v.quote, 'How it was read': v.howRead, 'Supports': 'The baseline', 'AI-sourced': 'No', 'Simulated': 'No' };
+    const c = await w6act('w6record', v, want, { backFirst: true });
+    check(c && c.lead === W6_LEAD(E.METRIC_NAME, 'the baseline'), 'w6record: the lead reads in D3\'s words, naming the metric and what it supports', c?.lead);
+    const mism = sameFields(c, want);
+    check(c && mism.length === 0, `w6record: the confirmation shows every field byte for byte as typed (${[...v.summary].length}-character, multi-line What it states with curly quotes)`, mism.join('; '));
+    const cnt = countsRight(c, want);
+    check(c && cnt.length === 0, 'w6record: each field carries its character count', cnt.join(', '));
+    const row = w6row(v.summary);
+    check(row[1] === 'public_filing' && row[2] === v.summary && row[3] === v.provenance && row[4] === v.reference && row[5] === v.quote && row[6] === v.howRead && row[7] === 'quote' && row[8] === 'baseline' && row[10] === 'false' && row[11] === 'false' && row[12] === 'false',
+      'w6record: "Confirm" records exactly what was shown: the stored row field by field, linked to the outcome as the baseline, unverified', row.slice(1, 13).map((x) => x.slice(0, 24)).join(' | '));
+    if (WIDTH < 600) { const wide = await ev('document.documentElement.scrollWidth'); check(wide <= WIDTH, `w6record: at ${WIDTH}, no sideways scroll`, wide); }
+  }
+  if (part === 'w6warn') {
+    const v = w6base('warn'); v.summary = v.quote;
+    const c = await w6act('w6warn', v, {});
+    check(c && c.warnings.some((w) => w.startsWith('This summary repeats the quote word for word')), 'w6warn: the confirmation warns "This summary repeats the quote word for word"', JSON.stringify(c?.warnings));
+    check(w6row(v.quote)[8] === 'baseline', 'w6warn: "Confirm" records it: warned, not refused');
+  }
+  if (part === 'w6refused') {
+    check(await openW6(), 'w6refused: W6 opens');
+    const v = w6base('refused'); v.howRead = v.provenance;
+    await fillW6(W6, v);
+    check((await unmetText(W6)).includes('How it was read repeats Where it came from'), 'w6refused: Where it came from = How it was read is said at the form');
+    const before = w6count(); requests.length = 0;
+    check(!(await enabled(W6, 'Submit')), 'w6refused: "Submit" is disabled, with the reason beside it');
+    await click(W6, 'Submit'); await sleep(600);
+    const posted = requests.filter((u) => u.includes('/evidence')).length;
+    check(posted === 0 && w6count() === before, 'w6refused: no request is sent and no row is written', `posted ${posted}`);
+    await shot('w6_refused_form', W6);
+  }
+  if (part === 'w6class') {
+    const v = { ...w6base('class'), kind: 'vendor_publication', supports: 'impact_basis', cls: 'activity_count',
+      provenance: 'W6 fixture source, class: a vendor case study about this account (fictional, not a source)' };
+    const c = await w6act('w6class', v, {});
+    const f = fieldsOf(c)['What kind of figure it gives'];
+    check(c && c.lead === W6_LEAD(E.METRIC_NAME, 'the basis for the impact'), 'w6class: the lead says "the basis for the impact"', c?.lead);
+    check(!!f && /^Activity count\. It can support: .+\. It cannot support: .+\.$/.test(f.value), 'w6class: the class shows with its two lines, in full', f?.value);
+    const note = f?.note ?? null;   // read from the confirmation as shown, before "Confirm" (not the live page after it)
+    check(note === 'The class is fixed once recorded.', 'w6class: under its two lines, "The class is fixed once recorded."', note);
+    const row = w6row(v.summary);
+    check(row[1] === 'vendor_publication' && row[8] === 'impact_basis' && row[9] === 'activity_count', 'w6class: recorded with its class, supporting the impact basis', row.slice(1, 10).map((x) => x.slice(0, 20)).join(' | '));
+  }
+  if (part === 'w6locator') {
+    const v = { ...w6base('locator'), form: 'locator', loc: { document: `W6 fixture 10-K (fictional, ${NOW})`, value: 2.2, scale: 'units', table: 'Safety performance', row: 'Total recordable incident rate', column: 'FY2025' } };
+    const want = { 'What it rests on': 'A located cell', 'Document': v.loc.document, 'Value': '2.2', 'Scale': 'units', 'Table': v.loc.table, 'Row': v.loc.row, 'Column': v.loc.column, 'How it was read': v.howRead };
+    const c = await w6act('w6locator', v, want);
+    const mism = sameFields(c, want);
+    check(c && mism.length === 0, 'w6locator: the confirmation shows the located cell, part by part, and how it was read', mism.join('; '));
+    const row = w6row(v.summary); const loc = JSON.parse(row[13] || '{}');
+    check(row[7] === 'locator' && loc.document === v.loc.document && Number(loc.value) === 2.2 && loc.scale === 'units' && loc.table === v.loc.table && loc.row === v.loc.row && loc.column === v.loc.column && row[6] === v.howRead,
+      'w6locator: recorded with the located cell as shown', row[13]);
+  }
+  if (part === 'w6statement') {
+    const v = { ...w6base('statement'), kind: 'observation', reference: '', form: 'statement', ai: true,
+      query: `W6 fixture research query (${NOW}): the account's published recordable incident rate`, tool: 'W6 fixture research tool (fictional)' };
+    delete v.quote; delete v.howRead;
+    const want = { 'Kind': 'Observation', 'Citation, export ID or URL': '', 'What it rests on': "A person's statement", 'AI-sourced': 'Yes', 'Research query': v.query, 'Research tool': v.tool };
+    const c = await w6act('w6statement', v, want);
+    const mism = sameFields(c, want);
+    check(c && mism.length === 0 && !fieldsOf(c)['The quote'] && !fieldsOf(c)['How it was read'], "w6statement: a person's statement, AI-sourced, with its query and tool in full (no quote, no how-read)", mism.join('; '));
+    const row = w6row(v.summary);
+    check(row[7] === 'statement' && row[10] === 'true' && row[14] === v.query && row[15] === v.tool, 'w6statement: recorded as a statement, AI-sourced, with its query and tool', row.slice(7, 16).map((x) => x.slice(0, 24)).join(' | '));
+  }
+  if (part === 'w6run') {
+    await send('Page.navigate', { url: `${APP}/runs/${E.RUN}` });
+    check(await waitFor(`(()=>{const b=document.querySelector('[data-testid=add-evidence-open]');return (${VISIBLE})(b)})()`, 20000), 'w6run: the run page offers "Add evidence…"');
+    await clickTestid('document', 'add-evidence-open');
+    const RC = `document.querySelector('#add-evidence-form')`;
+    await waitFor(`!!${RC}?.querySelector('form')`, 10000);
+    const v = w6base('run');
+    await fillW6(RC, v);
+    requests.length = 0;
+    check(await click(RC, 'Submit'), 'w6run: "Submit" shows the confirmation (the same card, D2)', await unmetText(RC));
+    await sleep(400);
+    const c = await fieldValues(RC); await shot('w6_run_confirm', RC);
+    check(c && c.lead === W6_LEAD(E.RUN_METRIC, 'the baseline'), "w6run: its lead names the run's metric", c?.lead);
+    check(c && sameFields(c, { 'What it states': v.summary, 'Where it came from': v.provenance }).length === 0, 'w6run: every field in full');
+    await back(RC); await sleep(300);
+    check(requests.length === 0 && !(await ev(`!!${RC}.querySelector('[data-testid=confirm-text]')`)), 'w6run: "Back" returns to the form, and nothing was sent');
   }
   if (part === 'fullconfirm') {
     check(await openAccount(), 'fullconfirm: the account page opens');

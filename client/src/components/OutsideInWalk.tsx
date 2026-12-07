@@ -436,7 +436,7 @@ export function OutsideInWalk({ institutionId, onChanged, onStatus, targets, pri
                 The baseline: <code>public_filing</code>, supports <code>baseline</code>, quoting the series and the company's own reasons.
                 A vendor's claim: <code>vendor_publication</code>, supports <code>impact_basis</code> — never the actual (refused by the database).
               </p>
-              <AddEvidenceCard key={`ev-${outcome.evidence.length}`} n="W6" outcomeId={outcome.id} onRecorded={reload} primary={pr('w6', s6)} />
+              <AddEvidenceCard key={`ev-${outcome.evidence.length}`} n="W6" outcomeId={outcome.id} metricName={outcome.metric.name} onRecorded={reload} primary={pr('w6', s6)} />
             </>
           )}
         </Step>

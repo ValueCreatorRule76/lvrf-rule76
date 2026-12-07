@@ -6,7 +6,8 @@ import type { ReactNode } from 'react';
  * and its character count, so a cut-off paste (c56a3d33: 340 of 557 characters) shows before it is recorded.
  * A warning (D2: a summary that repeats the quote) is shown and may be confirmed.
  */
-export interface ConfirmField { label: string; value: string | null | undefined }
+/** `note`: a line under the value that is not part of it (W6, §37: "The class is fixed once recorded."); not counted. */
+export interface ConfirmField { label: string; value: string | null | undefined; note?: string }
 
 export function ConfirmFields({ lead, fields, warnings = [], tail }: { lead: ReactNode; fields: ConfirmField[]; warnings?: string[]; tail?: ReactNode }) {
   return (
@@ -21,6 +22,7 @@ export function ConfirmFields({ lead, fields, warnings = [], tail }: { lead: Rea
                 {f.label} <span className="font-normal normal-case tracking-normal" data-testid="confirm-count">({v === '' ? 'none' : `${[...v].length} characters`})</span>
               </span>
               <span className="block whitespace-pre-wrap break-words text-[12.5px] text-ink" data-testid="confirm-value">{v === '' ? '—' : v}</span>
+              {f.note && <span className="block text-[12px] text-ink-70" data-testid="confirm-note">{f.note}</span>}
             </span>
           );
         })}

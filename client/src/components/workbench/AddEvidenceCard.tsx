@@ -6,9 +6,16 @@ import { GovernedForm, FOCUS_RING } from '../GovernedForm';
 import { label, EVIDENCE_KIND } from '../../lib/labels';
 import { useEvidenceForm } from '../EvidenceFormInput';
 import { useAbout } from '../useAbout';
+import { ConfirmFields, type ConfirmField } from '../confirm/ConfirmFields';
+import { EVIDENCE_FIELD_LABEL, repeatedPairs, summaryRepeatsQuote, SUMMARY_QUOTE_WARNING, type EvidenceTexts } from '../confirm/repeats';
+import { businessMetricName } from '../../types/run';
 
 // The supports options in words (the stored values are unchanged).
 const SUPPORTS_LABEL: Record<string, string> = { baseline: 'The baseline', actual: 'The actual', impact_basis: 'The impact basis' };
+// W6's confirmation lead (LVRF_PLAN §37, D3 as changed by Brad, 27 Nov 2026).
+const SUPPORTS_LEAD: Record<string, string> = { baseline: 'the baseline', actual: 'the actual', impact_basis: 'the basis for the impact' };
+// §37 (Brad, 27 Nov 2026): under a chosen class's two lines, in W6's confirmation.
+export const CLASS_FIXED_NOTE = 'The class is fixed once recorded.';
 
 const KIND_OPTIONS = [
   'assessment_result',
@@ -56,6 +63,7 @@ export function AddEvidenceCard({
   onRecorded,
   primary = false,
   ownCompany = false,
+  metricName,
 }: {
   run?: Run;
   outcomeId?: string;
@@ -68,6 +76,8 @@ export function AddEvidenceCard({
    * your own company's page; the run page does not know, and the route refuses a class there in words.
    */
   ownCompany?: boolean;
+  /** §37: the outcome's metric, for the confirmation's lead (W6 passes it; the run page's card reads it from the run). */
+  metricName?: string;
 }) {
   const outcomeId = outcomeIdProp ?? run?.payload.valueOutcomeId;
 
@@ -104,6 +114,10 @@ export function AddEvidenceCard({
     );
   }
 
+  // S4 (§23) on W6 (§37): every field as it will be sent, for the confirmation and for the repeated-value rule.
+  const fb = evidenceForm.body() as { evidence_form?: string; quote_text?: string; how_read?: string; locator?: { document: string; value: number; scale: string; table?: string; row?: string; column?: string } };
+  const texts: EvidenceTexts = { summary: summary.trim(), provenance: provenance.trim(), source_reference: sourceReference.trim(), quote_text: fb.quote_text, how_read: fb.how_read };
+  const metric = metricName ?? (run ? businessMetricName(run.payload.businessMetric) : undefined);
   const provenanceValid = provenance.trim().length >= 12;
   const aiFieldsValid =
     aiSourced !== 'true' || (researchQuery.trim() !== '' && researchTool.trim() !== '');
@@ -122,10 +136,11 @@ export function AddEvidenceCard({
     aiFieldsValid &&
     about.unmet.length === 0 &&
     fc.unmet.length === 0 &&
-    evidenceForm.unmet.length === 0;
+    evidenceForm.unmet.length === 0 &&
+    repeatedPairs(texts).length === 0;
   // Every reason the submit waits, in words (Q4l: a silent failure is a bug).
   const unmet = [
-    ...(!provenanceValid ? ['state the provenance, in at least 12 characters'] : []),
+    ...(!provenanceValid ? ['state where it came from, in at least 12 characters'] : []),
     ...(kind === '' ? ['choose the kind'] : []),
     ...evidenceForm.unmet,
     ...about.unmet,
@@ -135,7 +150,27 @@ export function AddEvidenceCard({
     ...(aiSourced === '' ? ['say whether it was AI-sourced'] : []),
     ...(aiSourced === 'true' && !aiFieldsValid ? ['name the research query and tool'] : []),
     ...(simulated === '' ? ['say whether it is simulated'] : []),
+    ...repeatedPairs(texts),
   ];
+  const loc = fb.locator;
+  const confirmFields: ConfirmField[] = [
+    { label: 'Kind', value: kind === '' ? '' : label(EVIDENCE_KIND, kind) },
+    { label: EVIDENCE_FIELD_LABEL.summary, value: summary },
+    { label: EVIDENCE_FIELD_LABEL.provenance, value: provenance },
+    { label: 'Citation, export ID or URL', value: sourceReference.trim() !== '' ? sourceReference : '' },
+    { label: 'What it is about', value: about.describe() },
+    ...(fc.confirm ? [{ ...fc.confirm, note: CLASS_FIXED_NOTE }] : []),
+    { label: 'What it rests on', value: fb.evidence_form === 'quote' ? 'A quote' : fb.evidence_form === 'locator' ? 'A located cell' : fb.evidence_form === 'statement' ? "A person's statement" : '' },
+    ...(fb.evidence_form === 'quote' ? [{ label: EVIDENCE_FIELD_LABEL.quote_text, value: fb.quote_text }] : []),
+    ...(loc ? [{ label: 'Document', value: loc.document }, { label: 'Value', value: String(loc.value) }, { label: 'Scale', value: loc.scale },
+      ...(loc.table ? [{ label: 'Table', value: loc.table }] : []), ...(loc.row ? [{ label: 'Row', value: loc.row }] : []), ...(loc.column ? [{ label: 'Column', value: loc.column }] : [])] : []),
+    ...(fb.evidence_form === 'quote' || fb.evidence_form === 'locator' ? [{ label: EVIDENCE_FIELD_LABEL.how_read, value: fb.how_read }] : []),
+    { label: 'Supports', value: supports === '' ? '' : label(SUPPORTS_LABEL, supports) },
+    { label: 'AI-sourced', value: aiSourced === '' ? '' : aiSourced === 'true' ? 'Yes' : 'No' },
+    ...(aiSourced === 'true' ? [{ label: 'Research query', value: researchQuery }, { label: 'Research tool', value: researchTool }] : []),
+    { label: 'Simulated', value: simulated === '' ? '' : simulated === 'true' ? 'Yes' : 'No' },
+  ];
+  const warnings = summaryRepeatsQuote(texts) ? [SUMMARY_QUOTE_WARNING] : [];
 
   return (
     <Card n={n} title="Add evidence">
@@ -145,6 +180,9 @@ export function AddEvidenceCard({
         path={`/api/value-outcomes/${outcomeId}/evidence`}
         canSubmit={canSubmit}
         unmet={unmet}
+        confirm={<ConfirmFields
+          lead={<>Record this evidence on {metric ?? 'this outcome'}. It supports <strong>{SUPPORTS_LEAD[supports] ?? 'what you chose'}</strong>, and is recorded <strong>unverified</strong>; a person verifies it by opening the source.</>}
+          fields={confirmFields} warnings={warnings} />}
         buildBody={() => ({
           kind,
           summary,
@@ -169,7 +207,7 @@ export function AddEvidenceCard({
         provenance={
           <>
             <label className="mb-3 block">
-              <span className={LABEL_CLASS}>Provenance (required)</span>
+              <span className={LABEL_CLASS}>{EVIDENCE_FIELD_LABEL.provenance}</span>
               <textarea
                 required
                 minLength={12}
@@ -206,7 +244,7 @@ export function AddEvidenceCard({
             </label>
 
             <label className="block">
-              <span className={LABEL_CLASS}>Source reference (optional)</span>
+              <span className={LABEL_CLASS}>Citation, export ID or URL</span>
               <input
                 type="text"
                 value={sourceReference}
@@ -222,7 +260,7 @@ export function AddEvidenceCard({
         fields={
           <>
             <label className="mb-3 block">
-              <span className={LABEL_CLASS}>Summary</span>
+              <span className={LABEL_CLASS}>{EVIDENCE_FIELD_LABEL.summary}</span>
               <textarea
                 required
                 rows={2}

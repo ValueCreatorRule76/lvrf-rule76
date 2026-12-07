@@ -16,6 +16,12 @@
 #        B3 the route's basis check removed (the trigger still refuses)   B4 a CHECK dropped
 #        B5 the form sends other than it shows (the c56a3d33 cut)        B6 another pair identical: refused, not warned
 #        B7 the summary/quote warning removed          B8 a cut put back in an existing confirmation (the opening's)
+#   5b. W6 (LVRF_PLAN §37, Brad 27 Nov 2026): "Add evidence" confirms every field in full, through the page, at 1280 and
+#      390: the record (full text and counts, nothing sent before Confirm, Back keeps every value, the row read back), the
+#      warning, a refused pair, a class with its fixed line, a located cell, a person's statement AI-sourced, and the run
+#      page's card once. Breaks W6-B1 W6's confirm removed; W6-B2 What it states cut to 80 characters in the
+#      confirmation; W6-B3 the class's fixed line dropped; W6-B4 the client's repeated-field check removed (the server's
+#      422 the positive control).
 #   7. Nothing else written: every sealed run byte-identical.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -33,8 +39,8 @@ BASE="http://127.0.0.1:${PORT}"
 W="$(mktemp -d "${TMPDIR:-/tmp}/lvrf_s4.XXXXXX")"
 SHOTS="${1:-$W/shots}"; mkdir -p "$SHOTS"
 CF=client/src/components/confirm/ConfirmFields.tsx; RP=client/src/components/confirm/repeats.ts; AE=client/src/components/AccountEvidence.tsx
-SR=server/lib/repeatedFields.ts; PB=server/routes/metricPackBasis.ts
-EDITED=("$CF" "$RP" "$AE" "$SR" "$PB")
+SR=server/lib/repeatedFields.ts; PB=server/routes/metricPackBasis.ts; AEC=client/src/components/workbench/AddEvidenceCard.tsx
+EDITED=("$CF" "$RP" "$AE" "$SR" "$PB" "$AEC")
 for f in "${EDITED[@]}"; do cp "$f" "$W/$(basename "$f").orig"; done
 PASS=0; FAIL=0; CHROME_PID=""
 step() { echo; echo "==> $*"; }
@@ -68,7 +74,8 @@ post() {  # PATH BODY -> CODE, $W/r.json (as the steward, by the throwaway serve
 rj() { node -e "const b=require('$W/r.json'); console.log($1)"; }
 J() { node -e 'const a=process.argv.slice(1),o={};for(let i=0;i<a.length;i+=2){let v=a[i+1];try{if(/^(\[|\{|true$|false$|-?[0-9.]+$)/.test(v))v=JSON.parse(v)}catch{}o[a[i]]=v}console.log(JSON.stringify(o))' "$@"; }
 walk() { VITE_PORT="$VITE_PORT" CDP_PORT="$CDP_PORT" DB="$VERIFY_DB" S_EMAIL="$S_EMAIL" PW="$PW" INST="$INST" METRIC="$MO" METRIC_NAME="$MNAME" \
-  CLAIM="$CLAIM" ENTRY="$ENTRY" LONG_SUMMARY="$LONG" SHOTS="$SHOTS" node scripts/lib/s4_walk.mjs "$1"; }
+  CLAIM="$CLAIM" ENTRY="$ENTRY" LONG_SUMMARY="$LONG" SHOTS="$SHOTS" OUTCOME="${OC:-}" RUN="${RUN:-}" RUN_METRIC="${RUN_METRIC:-}" WIDTH="${WIDTH:-1280}" \
+  node scripts/lib/s4_walk.mjs "$1"; }
 tally() { PASS=$((PASS + $(grep -c '^  PASS' "$1" || true))); FAIL=$((FAIL + $(grep -c '^  FAIL' "$1" || true))); }
 
 step "1. Source"
@@ -178,6 +185,43 @@ post "/api/business-metrics/$MO/pack-basis" "$(J industry_measure_id "$E_TRIR" b
 
 step "5. Through the page, as the steward by session"
 walk all > "$W/walk.out" 2>&1 || true; cat "$W/walk.out" | grep -E "PASS|FAIL|info"; tally "$W/walk.out"
+
+step "5b. W6's full-text confirmation (LVRF_PLAN §37), through the page"
+# A run whose "Add evidence" takes evidence: locked, linked to its outcome, its engagement not retired.
+RUN="$(q "SELECT r.id FROM value_runs r JOIN engagements g ON g.id = r.engagement_id WHERE g.deleted_at IS NULL AND g.status::text <> 'retired' AND r.locked_at IS NOT NULL AND r.deleted_at IS NULL AND r.payload ? 'valueOutcomeId' ORDER BY r.locked_at DESC LIMIT 1")"
+RUN_METRIC="$(q "SELECT CASE WHEN jsonb_typeof(payload->'businessMetric') = 'string' THEN payload->>'businessMetric' ELSE payload->'businessMetric'->>'name' END FROM value_runs WHERE id = '$RUN'")"
+[ -n "$RUN" ] && [ -n "$RUN_METRIC" ] && ok "a run for the run page's card: ${RUN:0:8} ($RUN_METRIC)" || bad "no run whose card takes evidence"
+walk w6 > "$W/w6.out" 2>&1 || true; grep -E "PASS|FAIL" "$W/w6.out"; tally "$W/w6.out"
+WIDTH=390 walk w6record > "$W/w6n.out" 2>&1 || true; grep -E "PASS|FAIL" "$W/w6n.out"; tally "$W/w6n.out"
+# W6-B1: W6's confirm removed: one press of Submit records (the departure §33 accepted).
+edit "$AEC" "        confirm={<ConfirmFields" "        w6NoConfirm={<ConfirmFields"; sleep 4
+walk w6record > "$W/wb1.out" 2>&1 || true
+has "FAIL  w6record: nothing is sent before \"Confirm\"" "$W/wb1.out" && ok "W6-B1 break: W6 without its confirmation is caught (Submit sends at once)" || bad "W6-B1 not caught: $(grep FAIL "$W/wb1.out" | head -2)"
+restore "$AEC"; walk w6record > "$W/wb1c.out" 2>&1 || true
+! has "FAIL" "$W/wb1c.out" && ok "W6-B1 control: restored, nothing sent before Confirm" || bad "W6-B1 control: $(grep FAIL "$W/wb1c.out" | head -2)"
+# W6-B2: What it states cut to 80 characters in the confirmation.
+edit "$AEC" "    { label: EVIDENCE_FIELD_LABEL.summary, value: summary }," "    { label: EVIDENCE_FIELD_LABEL.summary, value: summary.slice(0, 80) },"; sleep 4
+walk w6record > "$W/wb2.out" 2>&1 || true
+has "FAIL  w6record: the confirmation shows every field byte for byte" "$W/wb2.out" && ok "W6-B2 break: What it states cut in the confirmation is caught" || bad "W6-B2 not caught: $(grep FAIL "$W/wb2.out" | head -2)"
+restore "$AEC"; walk w6record > "$W/wb2c.out" 2>&1 || true
+! has "FAIL" "$W/wb2c.out" && ok "W6-B2 control: restored, What it states in full" || bad "W6-B2 control: $(grep FAIL "$W/wb2c.out" | head -2)"
+# W6-B3: the class's fixed line dropped.
+edit "$AEC" "    ...(fc.confirm ? [{ ...fc.confirm, note: CLASS_FIXED_NOTE }] : [])," "    ...(fc.confirm ? [{ ...fc.confirm }] : []),"; sleep 4
+walk w6class > "$W/wb3.out" 2>&1 || true
+has "FAIL  w6class: under its two lines, \"The class is fixed once recorded.\"" "$W/wb3.out" && ok "W6-B3 break: the class's fixed line dropped is caught" || bad "W6-B3 not caught: $(grep FAIL "$W/wb3.out" | head -2)"
+restore "$AEC"; walk w6class > "$W/wb3c.out" 2>&1 || true
+! has "FAIL" "$W/wb3c.out" && ok "W6-B3 control: restored, the class with its two lines and the fixed line" || bad "W6-B3 control: $(grep FAIL "$W/wb3c.out" | head -2)"
+# W6-B4: the client's repeated-field check removed; the server's 422 is the positive control.
+edit "$AEC" "    evidenceForm.unmet.length === 0 &&
+    repeatedPairs(texts).length === 0;" "    evidenceForm.unmet.length === 0;"
+edit "$AEC" "    ...repeatedPairs(texts),
+" ""; sleep 4
+walk w6refused > "$W/wb4.out" 2>&1 || true
+has "FAIL  w6refused: Where it came from = How it was read is said at the form" "$W/wb4.out" && ok "W6-B4 break: the client's repeated-field check removed is caught (the pair is no longer said at the form)" || bad "W6-B4 not caught: $(grep FAIL "$W/wb4.out" | head -2)"
+restore "$AEC"; walk w6refused > "$W/wb4c.out" 2>&1 || true
+! has "FAIL" "$W/wb4c.out" && ok "W6-B4 control: restored, the pair said at the form, no request" || bad "W6-B4 control: $(grep FAIL "$W/wb4c.out" | head -2)"
+post "/api/value-outcomes/$OC/evidence" "$(J kind public_filing summary 'W6 route: a summary.' provenance 'W6 route: the same text twice, provenance and how-read.' supports baseline about account evidence_form quote quote_text 'Figure as filed (W6 route).' how_read 'W6 route: the same text twice, provenance and how-read.')"
+[ "$CODE" = "422" ] && [ "$(rj b.message)" = "$(sentence evidence_provenance_not_how_read)" ] && ok "W6-B4 positive control: the server still refuses the pair on W6's route, 422 with its sentence" || bad "W6-B4 server: $CODE $(rj b.message)"
 
 step "6. Breaks, each with its positive control"
 # A fresh source for each break that records: B1/B5 reuse the record part on a new summary tag (the walk's NOW).
