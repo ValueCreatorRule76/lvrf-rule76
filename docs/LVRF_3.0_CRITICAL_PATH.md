@@ -563,7 +563,9 @@ cut line applied first.
     - for every governed table, a delete as the owner is refused (today 19 of the 54 no-delete triggers have a check
       that attempts one);
     - every foreign key in the catalog is `RESTRICT`;
-    - every table with `deleted_at` enforces its status change.
+    - every table with `deleted_at` enforces its status change;
+    - a write to `hardening_manifest` as `lvrf_app` is refused (the register's Finding 1; Brad, 7 Dec 2026). Whether
+      the ownership check's 44 relations include it stays stated as unconfirmed.
 - **From the refusal register, version 1 (`docs/LVRF_REFUSAL_REGISTER.md`, 7 Dec 2026; its "Gaps, ranked by risk"
   holds the full list):**
   - **(a) Version 2, the page layer.** Add the refusals made by a page. The rules refused **only** by a page (D4) are
@@ -596,9 +598,13 @@ cut line applied first.
     - AI-assisted assessment evidence may not support an actual (LRF-EVD-52).
 
     After these, the spine's order at the route (G-OUT-2) and what is fixed at commit (G-OUT-3).
-  - **(h) `hardening_manifest`:** a check that `lvrf_app` cannot write it. It belongs with the generic check.
-  - **(i) npm reports an install script on `fsevents@2.3.3` not yet approved** (npm's allow-scripts warning). Decide
-    whether to approve it or leave it. It is a dev-Mac dependency only.
+  - **(h) `hardening_manifest`:** the attempted write as `lvrf_app` is part of the generic record-invariants check
+    above.
+  - **(i) `fsevents@2.3.3`'s install script is neither allowed nor declined** (re-verified 7 Dec 2026). It is in
+    `package-lock.json` (through `tsx`) and `client/package-lock.json`, `hasInstallScript: true`, a dev and optional
+    dependency for macOS only, so the box never installs it. It is not in `package.json`'s `allowScripts` (where
+    argon2's is declined and esbuild's are allowed), so npm 11 reports it as pending. Decide whether to allow or
+    decline it.
 - **`s4_walk.mjs` can stall without saying where** (test only; found 7 Dec 2026, the refusal register's regression at
   `a9d8639`). `verify_s4_form_confirmation` took 23 minutes against 3½ (217 s and 215 s in two other runs that day),
   every check passing. The working folder's file times put about 7 minutes in the main W6 walk (between `w6warn`'s and
