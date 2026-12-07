@@ -600,11 +600,21 @@ cut line applied first.
     After these, the spine's order at the route (G-OUT-2) and what is fixed at commit (G-OUT-3).
   - **(h) `hardening_manifest`:** the attempted write as `lvrf_app` is part of the generic record-invariants check
     above.
-  - **(i) `fsevents@2.3.3`'s install script is neither allowed nor declined** (re-verified 7 Dec 2026). It is in
-    `package-lock.json` (through `tsx`) and `client/package-lock.json`, `hasInstallScript: true`, a dev and optional
-    dependency for macOS only, so the box never installs it. It is not in `package.json`'s `allowScripts` (where
-    argon2's is declined and esbuild's are allowed), so npm 11 reports it as pending. Decide whether to allow or
-    decline it.
+  - **(i) DONE (7 Dec 2026): `fsevents@2.3.3`'s install script declined** (Brad, 7 Dec 2026, as with argon2's). It is
+    in `package-lock.json` (through `tsx`) and `client/package-lock.json`, `hasInstallScript: true`, a dev and optional
+    dependency for macOS only, so the box never installs it. npm 11 had reported it as pending in both. It is declined
+    in both: `"fsevents@2.3.3": false` in `package.json`'s `allowScripts`, and in a new `allowScripts` in
+    `client/package.json`. The client's copy is the one vite's watcher loads, and fsevents is the only package there
+    with an install script. `npm install --dry-run` reported it once in each directory before and reports nothing
+    after. The lockfiles are unchanged. The package ships its built `fsevents.node`, so declining its script removes
+    nothing.
+    - **Proof that the dev server still reloads on an edit:** one run of `verify_s4_form_confirmation` on a fresh
+      restore of `lvrf_snapshot_20261114.dump` (`restore_prod_copy.sh`, exit 0). 176 passed, 0 failed, in 221 s, the
+      same 176 as at `a9d8639`.
+    - Its four W6 breaks, which edit source and need the dev server to reload, are each caught, and each control
+      passes after the restore (`s4.log` lines 154–166). The breaks left no source changed.
+    - Logs, mode 600 with `SHA256SUMS`: `~/lvrf-backups/regression-logs/fsevents-s4-20261207T142853/` (`restore.log`,
+      `s4.log`).
 - **`s4_walk.mjs` can stall without saying where** (test only; found 7 Dec 2026, the refusal register's regression at
   `a9d8639`). `verify_s4_form_confirmation` took 23 minutes against 3½ (217 s and 215 s in two other runs that day),
   every check passing. The working folder's file times put about 7 minutes in the main W6 walk (between `w6warn`'s and

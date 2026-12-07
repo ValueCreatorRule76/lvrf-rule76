@@ -47,7 +47,8 @@
     "argon2@0.45.1": false,
     "esbuild@0.18.20": true,
     "esbuild@0.25.12": true,
-    "esbuild@0.28.1": true
+    "esbuild@0.28.1": true,
+    "fsevents@2.3.3": false
   },
   "engines": {
     "node": ">=24 <25"
