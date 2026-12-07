@@ -142,7 +142,7 @@ const W6_PARTS = ['w6record', 'w6warn', 'w6refused', 'w6class', 'w6locator', 'w6
 const parts = PART === 'all' ? ['record', 'warn', 'refused', 'supersede', 'basis', 'fullconfirm'] : PART === 'w6' ? W6_PARTS : [PART];
 
 // ── W6 (§37) ──
-// The walk renders twice on an account page (workspace step 2, and under "Account detail"): W6 is the one a person sees.
+// W6 renders once, in workspace step 2's body; folded, that body is hidden and inert. W6 is the one a person can see.
 const W6 = `([...document.querySelectorAll('[data-testid=w6]')].find((x)=>(${VISIBLE})(x)&&!!x.querySelector('form'))||null)`;
 const W6_LEAD = (metric, supports) => `Record this evidence on ${metric}. It supports ${supports}, and is recorded unverified; a person verifies it by opening the source.`;
 async function openW6() {

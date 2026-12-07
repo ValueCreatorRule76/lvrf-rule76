@@ -137,10 +137,11 @@ if (MODE === 'steward-to-lock' || MODE === 'break-evidence') {
   }
   check(await waitFor(`!!(${step('w6')}).querySelector('textarea, input')`), 'W6: the evidence card is open before any run exists');
   check(psql(`SELECT count(*) FROM value_runs r JOIN engagements e ON e.id = r.engagement_id WHERE e.institution_id = '${INST}'`) === '0', '  ...and no run exists yet');
-  await setField(evScope, 'Provenance', 'Walk Fictional CR disclosures FY25, page 21 (fixture, not a source)');
+  // W6 (LVRF_PLAN §37, Brad 27 Nov 2026): S4's labels, and the full-text confirmation before it records.
+  await setField(evScope, 'Where it came from', 'Walk Fictional CR disclosures FY25, page 21 (fixture, not a source)');
   await setField(evScope, 'Kind', 'public_filing');
   await setField(evScope, 'What it is about', 'account');
-  await setField(evScope, 'Summary', 'TRIR FY25 0 (fixture).');
+  await setField(evScope, 'What it states', 'TRIR FY25 0 (fixture).');
   await setField(evScope, 'Supports', 'baseline');
   await setField(evScope, 'What it rests on', 'quote');
   await sleep(250);
@@ -150,6 +151,8 @@ if (MODE === 'steward-to-lock' || MODE === 'break-evidence') {
   await setField(evScope, 'AI-sourced', 'false');
   await setField(evScope, 'Simulated', 'false');
   await sleep(300); await click(evScope, 'Submit');
+  check(await waitFor(`!!(${evScope})?.querySelector('[data-testid=form-confirm-yes]')`, 8000), 'W6: "Submit" shows the full-text confirmation first');
+  await ev(`(${evScope})?.querySelector('[data-testid=form-confirm-yes]')?.click()`);
   check(await done('w6'), 'W6 done: the baseline evidence, before the first run');
   // S1 (Brad's ruling 1): with no hypothesis yet, W7 says so and offers no produce (no submit that would 409).
   check(await waitFor(`!!${step('w7')}?.querySelector('[data-testid=w7-needs-hypothesis]')`), 'W7, before any hypothesis: says a run seals the hypothesis it tests, and that none is current');
