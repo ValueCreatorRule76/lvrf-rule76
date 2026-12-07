@@ -18636,3 +18636,95 @@ its place, Gate C reads the confirmation's text in the bundle as served.
 present as the next one.
 
 **Next, per the roadmap additions:** the refusal register, docs only.
+
+### deps-dec: npm audit's December findings — Gate A, 7 Dec 2026
+
+Branch `deps-dec`, from `main` at `dc7015f`:
+- `3cd15f4`: the dependencies;
+- `a0c9fd6`: the preview mode (test only).
+
+No `--force` (rule 7). Approved by Brad, 7 Dec 2026.
+
+**Why now:** `npm audit` reported 1 critical (server) and 2 high (client) on 7 Dec, with no package change. Neither
+lockfile had changed since `bb6d222` (19 Nov); advisories were published since against the versions already installed.
+
+**npm audit before** (`dc7015f`):
+- server: 5 (1 critical, 4 moderate);
+- client: 4 (2 high, 2 moderate).
+
+**The assessment, package by package:**
+1. **`cross-spawn` 7.0.6, critical (server). Installed in production, never executed.**
+   - **Path:** `argon2` (password hashing, a production dependency) → `cross-env` 10.1.0 → `cross-spawn`.
+   - **Why it never runs:** `cross-env` is used only by argon2's install script (`cross-env ZERO_AR_DATE=1
+     node-gyp-build`), which is declined (`"argon2@0.45.1": false` in allowScripts, `bb6d222`; argon2 loads its
+     prebuilt binaries). So it runs neither at install nor at runtime.
+   - **Advisories:** all three (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f) are Windows-only; the
+     box is Linux.
+   - **Fixed:** `npm update cross-spawn` → 7.1.2, inside `cross-env`'s `^7.0.6`; lockfile only.
+2. **`react-router` / `react-router-dom` 7.18.2, high (client). In the production bundle.** LVRF routes client-side
+   only (`BrowserRouter` and `Routes`, `App.tsx`): no server rendering, no loaders or actions, and no call to
+   `redirect()` or `matchPath`.
+   - **Not reachable:** the SSR denial of service (GHSA-2rq8-3rm6-2w8f), the turbo-stream deserializer
+     (GHSA-qhgm-jj2j-75wj), the meta-refresh XSS (GHSA-mjj8-rxh9-q8f5) and the origin check (GHSA-8wpx-2pj4-ggvx).
+   - **Not used:** the open redirect needs `redirect()` (GHSA-7m2v-44vx-v55w).
+   - **Reachable, low:** the ReDoS in route matching (GHSA-x8j4-g9rr-8j87). `<Routes>` matches every URL, so a crafted
+     URL could hang the tab of the person who opens it, and nothing else.
+   - **Fixed:** `npm update react-router-dom react-router` → 7.18.7, inside `^7.18.2`.
+3. **`vite` 8.2.0, high (client). Build and local development only.** The deploy builds with vite and Caddy serves the
+   built files; no vite server runs on the box.
+   - **Advisories:** five concern a running dev server (GHSA-9jrq-w75r-8gcw, GHSA-rq7h-c2jc-7f22, GHSA-vfpm-58rq-9qcg,
+     and launch-editor's GHSA-r825-w8mm-5pxw and GHSA-587h-7wmj-h5pm). The sixth, launch-editor's `%` escaping
+     (GHSA-698v-4r3x-3vcv), is Windows-only. None touches the built bundle.
+   - **Fixed:** `npm install --save-dev vite@~8.2.6`; `client/package.json` `^8.2.0` → `~8.2.6`, staying on the 8.2 line.
+4. **`postcss-selector-parser` 6.1.4, moderate (client), build time.** Fixed by `npm update` → 6.1.6.
+5. **Left: `drizzle-kit` → `@esbuild-kit/esm-loader` → `@esbuild-kit/core-utils` → `esbuild` ≤ 0.24.2, 4 moderate
+   (server).** Used only by migrations (`drizzle-kit migrate`); its esbuild dev server (GHSA-67mh-4wv8-2f99) is never
+   started. The only fix npm offers is a major downgrade, to `drizzle-kit` 0.18.1, so it stays (Brad, 7 Dec 2026).
+
+**What else the client lockfile moved, each required by an approved version:**
+- vite 8.2.6 needs `postcss` `^8.5.26` (8.5.25 → 8.5.34, bringing `source-map-js` 1.3.0) and `rolldown` `~1.2.18`
+  (1.2.1 → 1.2.19). Rolldown pins `@oxc-project/types` `=0.156.0`, and its platform bindings move to 1.2.19 (each
+  machine installs its own; the optional wasm binding's `@emnapi`, `@napi-rs`, `@tybys` and `tslib` entries are not
+  installed).
+- `postcss-selector-parser` 6.1.6 drops `cssesc`.
+- react-router 7.18.7's update moved `set-cookie-parser` 2.7.2 → 2.7.3, inside `^2.6.0`.
+- The server lockfile changed `cross-spawn` only.
+
+npm declined `fsevents`' install script (the Mac file watcher); nothing approves it.
+
+**npm audit after** (`3cd15f4`):
+- server: 4 moderate (item 5, left);
+- client: 0.
+
+**Gate A:**
+- **The full regression** (`run_regression.sh`, the pinned 14 Nov snapshot, at `3cd15f4`, **against the vite dev
+  server**): 66 of 66 run in 71 min. 65 passed, 0 failed, 1 not run (`verify_story`: the copy predates Brad's six
+  Curia rows), 0 refused by the port guard, 0 left a server running; 6,918 checks passed.
+- **The production build, proven** (Brad, 7 Dec 2026: vite and rolldown changed).
+  - No verify script ran against a built bundle before this: `verify_deploy_steps` writes a stub `client/dist`, and
+    `verify_s2_ai_research` only searches `client/dist` for a leaked key.
+  - **The preview mode** (`a0c9fd6`, test only, reusable whenever the bundler changes): `scripts/lib/frontend.sh`.
+    With `LVRF_PREVIEW_DIST` set, a script serves that build with `vite preview` (the same `/api` proxy, to its own
+    API). Before any check, the page's HTML must reference exactly the build's bundle names (`LVRF_PREVIEW_BUNDLE`), or
+    the script fails and stops. Breaks, which edit source and need the dev server's reload, are skipped in preview
+    and said so. Unset, nothing changes.
+  - **The clean build:** `a0c9fd6` in a fresh worktree, `npm ci` then `npm run build` (vite 8.2.6), as the deploy
+    builds, gives **`index-B-dZjsci.js` / `index-CimN7kyl.css`** (the CSS unchanged).
+  - **The bundle check's break:** `verify_s5_account_frame` in preview with `LVRF_PREVIEW_BUNDLE` naming
+    `index-WRONG000.js`. It exited 1 at the first line, "the page references [index-B-dZjsci.js index-CimN7kyl.css],
+    not the clean build's [… index-WRONG000.js]: stopped before any other check". No PASS lines, no step started, no
+    clone made; its preview server was stopped by its trap.
+  - **Against the built bundle** (`vite preview` of that build), each on its own fresh 14 Nov restore, through
+    `run_regression.sh`, each beginning "the page references exactly the clean build's bundle (index-B-dZjsci.js
+    index-CimN7kyl.css)":
+    - `verify_s5_account_frame`: 268/0, its breaks skipped (said so);
+    - `verify_s4_form_confirmation`: 141/0. Its fixture, the page walk (which sets W6's pack basis) and all seven W6
+      acts at 1280, plus the record at 390 (54 W6 checks); its breaks skipped (said so).
+  - **Against the dev server again,** after the scripts were edited, each on its own fresh 14 Nov restore:
+    - `verify_s5_account_frame`: 289/0;
+    - `verify_s4_form_confirmation`: 176/0, its four W6 breaks caught.
+- **The equivalence against `8199044`** (`lvrf-pre-os-20261126T161631Z.dump`): GETs 219, identical 219, differing 0; no
+  route added or removed.
+
+**deps-dec's Gate A is clean** (7 Dec 2026), at `a0c9fd6`. The bundle is **`index-B-dZjsci.js` /
+`index-CimN7kyl.css`**. No migration: the box stays at 57, newest `0056`.
