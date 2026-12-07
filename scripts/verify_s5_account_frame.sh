@@ -60,6 +60,8 @@ cleanup() {
 }
 . scripts/lib/finish.sh
 trap finish EXIT
+. scripts/lib/frontend.sh
+preview_first "$W/preview.log"   # preview mode only: the bundle check, before any other check
 q() { psql -X -At -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -c "$1"; }
 edit() { python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
@@ -140,7 +142,7 @@ node -e "const e=require('$W/exp.json');const k=e.accounts.map(a=>a.key).sort().
   && ok "the clone holds what the walk needs: the tenant's own, Curia (with an older run), Scotts, the new account; an industry to classify into ($SLUG)" || bad "the clone's accounts: $(cat "$W/exp.json" | head -c 300)"
 B4_ACTS="$(q "SELECT count(*) FROM governance_acts")"; B4_EVID="$(q "SELECT count(*) FROM evidence")"; B4_REF="$(q "SELECT count(*) FROM refusals")"
 
-(cd client && LVRF_API_PROXY="$BASE" npx vite --port "$VITE_PORT" --strictPort > "$W/vite.log" 2>&1) &
+start_frontend "$W/vite.log"
 "$CHROME" --headless=new --remote-debugging-port="$CDP_PORT" --user-data-dir="$W/chrome" --no-first-run --window-size=1280,900 about:blank > /dev/null 2>&1 & CHROME_PID=$!
 for _ in $(seq 1 60); do curl -s -o /dev/null "http://localhost:$VITE_PORT/" && curl -s -o /dev/null "http://127.0.0.1:$CDP_PORT/json/version" && break; sleep 0.5; done
 
@@ -176,6 +178,7 @@ D_EVID=$(( $(q "SELECT count(*) FROM evidence") - B4_EVID )); D_REF=$(( $(q "SEL
 echo "  (governance acts: $B4_ACTS before, $(q "SELECT count(*) FROM governance_acts") after; S1's route records the classification as its evidence row)"
 
 step "7. Deliberate breaks, each against the clean pass above"
+if preview_mode; then echo "  NOT RUN  (preview mode) the breaks edit source and need the dev server's reload; they are proven in the dev-server run"; else
 # B1 — the run page declares no account: a shared link shows the run under the held account.
 edit "$RUNP" "result.run.institution_id ? { kind: 'account', id: result.run.institution_id, belongs: 'this run belongs to it' } : { kind: 'unknown' });" "{ kind: 'none' });"
 broke shared b1 'never the run under|frames Curia' 'B1: the run page declares no account → caught: the run shows under the held account'
@@ -221,6 +224,7 @@ restore "$RTAB"
 edit "$RTAB" '<span className="block font-sans text-[11px] [&_a]:whitespace-nowrap" data-testid="runs-case-links">' '<span className="block font-sans text-[11px]" data-testid="runs-case-links">'
 broke runsfit b11 'no link in the run column breaks inside itself' 'B11: the run column'"'"'s links allowed to break inside → caught'
 restore "$RTAB"
+fi
 for f in "${EDITED[@]}"; do cmp -s "$W/$(basename "$f").orig" "$f" && ok "$f byte-identical to before the run" || bad "$f differs"; done
 echo "  screenshots and PDFs: $OUT"
 

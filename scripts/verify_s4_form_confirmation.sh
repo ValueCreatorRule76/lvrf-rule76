@@ -61,6 +61,8 @@ cleanup() {
 }
 . scripts/lib/finish.sh
 trap finish EXIT
+. scripts/lib/frontend.sh
+preview_first "$W/preview.log"   # preview mode only: the bundle check, before any other check
 has()  { grep "$@" > /dev/null; }   # grep -q's early exit SIGPIPEs the writer, failing the pipe under pipefail
 edit() { python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
@@ -105,7 +107,7 @@ PW="verification-password-$(date +%s)"; HASH="$(node -e "import('argon2').then(a
 q "UPDATE person_credentials SET revoked_at = now() WHERE person_id = '$S' AND revoked_at IS NULL" > /dev/null
 q "INSERT INTO person_credentials (person_id, password_hash, set_via) VALUES ('$S', '$HASH', 'verify')" > /dev/null
 start_server || { bad "API"; exit 1; }
-(cd client && LVRF_API_PROXY="$BASE" npx vite --port "$VITE_PORT" --strictPort > "$W/vite.log" 2>&1 < /dev/null &)
+start_frontend "$W/vite.log"
 "$CHROME" --headless=new --remote-debugging-port="$CDP_PORT" --user-data-dir="$W/chrome" --no-first-run about:blank > /dev/null 2>&1 & CHROME_PID=$!
 for _ in $(seq 1 80); do /usr/bin/curl -s -o /dev/null "http://localhost:$VITE_PORT/" && /usr/bin/curl -s -o /dev/null "http://127.0.0.1:$CDP_PORT/json/version" && break; sleep 0.5; done
 ok "API $PORT, vite $VITE_PORT, Chrome $CDP_PORT"
@@ -194,6 +196,7 @@ RUN_OUTCOME="$(q "SELECT payload->>'valueOutcomeId' FROM value_runs WHERE id = '
 [ -n "$RUN" ] && [ -n "$RUN_METRIC" ] && [ -n "$RUN_OUTCOME" ] && ok "a run for the run page's card: ${RUN:0:8} ($RUN_METRIC)" || bad "no run whose card takes evidence"
 walk w6 > "$W/w6.out" 2>&1 || true; grep -E "PASS|FAIL" "$W/w6.out"; tally "$W/w6.out"
 WIDTH=390 walk w6record > "$W/w6n.out" 2>&1 || true; grep -E "PASS|FAIL" "$W/w6n.out"; tally "$W/w6n.out"
+if preview_mode; then echo "  NOT RUN  (preview mode) the breaks edit source and need the dev server's reload; they are proven in the dev-server run"; else
 # W6-B1: W6's confirm removed: one press of Submit records (the departure §33 accepted).
 edit "$AEC" "        confirm={<ConfirmFields" "        w6NoConfirm={<ConfirmFields"; sleep 4
 walk w6record > "$W/wb1.out" 2>&1 || true
@@ -223,8 +226,10 @@ restore "$AEC"; walk w6refused > "$W/wb4c.out" 2>&1 || true
 ! has "FAIL" "$W/wb4c.out" && ok "W6-B4 control: restored, the pair said at the form, no request" || bad "W6-B4 control: $(grep FAIL "$W/wb4c.out" | head -2)"
 post "/api/value-outcomes/$OC/evidence" "$(J kind public_filing summary 'W6 route: a summary.' provenance 'W6 route: the same text twice, provenance and how-read.' supports baseline about account evidence_form quote quote_text 'Figure as filed (W6 route).' how_read 'W6 route: the same text twice, provenance and how-read.')"
 [ "$CODE" = "422" ] && [ "$(rj b.message)" = "$(sentence evidence_provenance_not_how_read)" ] && ok "W6-B4 positive control: the server still refuses the pair on W6's route, 422 with its sentence" || bad "W6-B4 server: $CODE $(rj b.message)"
+fi
 
 step "6. Breaks, each with its positive control"
+if preview_mode; then echo "  NOT RUN  (preview mode) the breaks edit source and need the dev server's reload; they are proven in the dev-server run"; else
 # A fresh source for each break that records: B1/B5 reuse the record part on a new summary tag (the walk's NOW).
 # B1: a cut put back in the confirmation.
 edit "$CF" "data-testid=\"confirm-value\">{v === '' ? '—' : v}" "data-testid=\"confirm-value\">{v === '' ? '—' : v.slice(0, 80)}"; sleep 4
@@ -290,6 +295,7 @@ walk fullconfirm > "$W/b8.out" 2>&1 || true
 has "FAIL  fullconfirm" "$W/b8.out" && ok "B8 break: a cut in an existing confirmation is caught" || bad "B8 not caught"
 restore "$AE"; walk fullconfirm > "$W/b8c.out" 2>&1 || true
 ! has "FAIL" "$W/b8c.out" && ok "B8 control: restored, the opening's confirmation quotes it in full" || bad "B8 control: $(grep FAIL "$W/b8c.out" | head -2)"
+fi
 
 step "7. Nothing else written"
 [ "$(q "SELECT md5(string_agg(md5(r::text), '' ORDER BY id)) FROM value_runs r")" = "$RUNS0" ] && ok "every sealed run byte-identical" || bad "a run changed"
