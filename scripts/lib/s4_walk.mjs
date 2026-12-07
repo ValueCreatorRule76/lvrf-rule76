@@ -29,7 +29,7 @@
 //   w6           all seven; WIDTH=390 runs w6record at phone width (no sideways scroll)
 //
 // Env: VITE_PORT, CDP_PORT, DB, S_EMAIL, PW, INST (the fixture account), METRIC, CLAIM, ENTRY, SHOTS; for W6 also
-// OUTCOME (the fixture outcome), RUN and RUN_METRIC (a run whose card takes evidence), WIDTH.
+// OUTCOME (the fixture outcome), RUN, RUN_METRIC and RUN_OUTCOME (a run whose card takes evidence), WIDTH.
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 
@@ -144,7 +144,8 @@ const parts = PART === 'all' ? ['record', 'warn', 'refused', 'supersede', 'basis
 // ── W6 (§37) ──
 // W6 renders once, in workspace step 2's body; folded, that body is hidden and inert. W6 is the one a person can see.
 const W6 = `([...document.querySelectorAll('[data-testid=w6]')].find((x)=>(${VISIBLE})(x)&&!!x.querySelector('form'))||null)`;
-const W6_LEAD = (metric, supports) => `Record this evidence on ${metric}. It supports ${supports}, and is recorded unverified; a person verifies it by opening the source.`;
+// The outcome's short id in the lead: Brad's ruling (a), 7 Dec 2026 (steward safety: a confirmation names its item).
+const W6_LEAD = (metric, supports, outcome) => `Record this evidence on ${metric} (outcome ${String(outcome).slice(0, 8)}). It supports ${supports}, and is recorded unverified; a person verifies it by opening the source.`;
 async function openW6() {
   if (!(await openAccount())) return false;
   // As a person does: the walk sits in a workspace step; open the step that holds W6 by its own toggle if it is closed.
@@ -319,7 +320,7 @@ for (const part of parts) {
     const want = { 'Kind': 'Public filing', 'What it states': v.summary, 'Where it came from': v.provenance, 'Citation, export ID or URL': v.reference,
       'What it is about': 'this account', 'What it rests on': 'A quote', 'The quote': v.quote, 'How it was read': v.howRead, 'Supports': 'The baseline', 'AI-sourced': 'No', 'Simulated': 'No' };
     const c = await w6act('w6record', v, want, { backFirst: true });
-    check(c && c.lead === W6_LEAD(E.METRIC_NAME, 'the baseline'), 'w6record: the lead reads in D3\'s words, naming the metric and what it supports', c?.lead);
+    check(c && c.lead === W6_LEAD(E.METRIC_NAME, 'the baseline', E.OUTCOME), 'w6record: the lead reads in D3\'s words, naming the metric, the outcome by its short id, and what it supports', c?.lead);
     const mism = sameFields(c, want);
     check(c && mism.length === 0, `w6record: the confirmation shows every field byte for byte as typed (${[...v.summary].length}-character, multi-line What it states with curly quotes)`, mism.join('; '));
     const cnt = countsRight(c, want);
@@ -352,7 +353,7 @@ for (const part of parts) {
       provenance: 'W6 fixture source, class: a vendor case study about this account (fictional, not a source)' };
     const c = await w6act('w6class', v, {});
     const f = fieldsOf(c)['What kind of figure it gives'];
-    check(c && c.lead === W6_LEAD(E.METRIC_NAME, 'the basis for the impact'), 'w6class: the lead says "the basis for the impact"', c?.lead);
+    check(c && c.lead === W6_LEAD(E.METRIC_NAME, 'the basis for the impact', E.OUTCOME), 'w6class: the lead says "the basis for the impact"', c?.lead);
     check(!!f && /^Activity count\. It can support: .+\. It cannot support: .+\.$/.test(f.value), 'w6class: the class shows with its two lines, in full', f?.value);
     const note = f?.note ?? null;   // read from the confirmation as shown, before "Confirm" (not the live page after it)
     check(note === 'The class is fixed once recorded.', 'w6class: under its two lines, "The class is fixed once recorded."', note);
@@ -392,7 +393,7 @@ for (const part of parts) {
     check(await click(RC, 'Submit'), 'w6run: "Submit" shows the confirmation (the same card, D2)', await unmetText(RC));
     await sleep(400);
     const c = await fieldValues(RC); await shot('w6_run_confirm', RC);
-    check(c && c.lead === W6_LEAD(E.RUN_METRIC, 'the baseline'), "w6run: its lead names the run's metric", c?.lead);
+    check(c && c.lead === W6_LEAD(E.RUN_METRIC, 'the baseline', E.RUN_OUTCOME), "w6run: its lead names the run's metric and its outcome's short id", c?.lead);
     check(c && sameFields(c, { 'What it states': v.summary, 'Where it came from': v.provenance }).length === 0, 'w6run: every field in full');
     await back(RC); await sleep(300);
     check(requests.length === 0 && !(await ev(`!!${RC}.querySelector('[data-testid=confirm-text]')`)), 'w6run: "Back" returns to the form, and nothing was sent');

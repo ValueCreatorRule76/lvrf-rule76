@@ -12,7 +12,8 @@ import { businessMetricName } from '../../types/run';
 
 // The supports options in words (the stored values are unchanged).
 const SUPPORTS_LABEL: Record<string, string> = { baseline: 'The baseline', actual: 'The actual', impact_basis: 'The impact basis' };
-// W6's confirmation lead (LVRF_PLAN §37, D3 as changed by Brad, 27 Nov 2026).
+// W6's confirmation lead (LVRF_PLAN §37, D3 as changed by Brad, 27 Nov 2026; the outcome's short id, Brad's ruling (a),
+// 7 Dec 2026: steward safety, every confirmation names the item it acts on).
 const SUPPORTS_LEAD: Record<string, string> = { baseline: 'the baseline', actual: 'the actual', impact_basis: 'the basis for the impact' };
 // §37 (Brad, 27 Nov 2026): under a chosen class's two lines, in W6's confirmation.
 export const CLASS_FIXED_NOTE = 'The class is fixed once recorded.';
@@ -181,7 +182,7 @@ export function AddEvidenceCard({
         canSubmit={canSubmit}
         unmet={unmet}
         confirm={<ConfirmFields
-          lead={<>Record this evidence on {metric ?? 'this outcome'}. It supports <strong>{SUPPORTS_LEAD[supports] ?? 'what you chose'}</strong>, and is recorded <strong>unverified</strong>; a person verifies it by opening the source.</>}
+          lead={<>Record this evidence on {metric ?? 'this outcome'} (outcome {outcomeId.slice(0, 8)}). It supports <strong>{SUPPORTS_LEAD[supports] ?? 'what you chose'}</strong>, and is recorded <strong>unverified</strong>; a person verifies it by opening the source.</>}
           fields={confirmFields} warnings={warnings} />}
         buildBody={() => ({
           kind,

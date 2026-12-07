@@ -74,7 +74,7 @@ post() {  # PATH BODY -> CODE, $W/r.json (as the steward, by the throwaway serve
 rj() { node -e "const b=require('$W/r.json'); console.log($1)"; }
 J() { node -e 'const a=process.argv.slice(1),o={};for(let i=0;i<a.length;i+=2){let v=a[i+1];try{if(/^(\[|\{|true$|false$|-?[0-9.]+$)/.test(v))v=JSON.parse(v)}catch{}o[a[i]]=v}console.log(JSON.stringify(o))' "$@"; }
 walk() { VITE_PORT="$VITE_PORT" CDP_PORT="$CDP_PORT" DB="$VERIFY_DB" S_EMAIL="$S_EMAIL" PW="$PW" INST="$INST" METRIC="$MO" METRIC_NAME="$MNAME" \
-  CLAIM="$CLAIM" ENTRY="$ENTRY" LONG_SUMMARY="$LONG" SHOTS="$SHOTS" OUTCOME="${OC:-}" RUN="${RUN:-}" RUN_METRIC="${RUN_METRIC:-}" WIDTH="${WIDTH:-1280}" \
+  CLAIM="$CLAIM" ENTRY="$ENTRY" LONG_SUMMARY="$LONG" SHOTS="$SHOTS" OUTCOME="${OC:-}" RUN="${RUN:-}" RUN_METRIC="${RUN_METRIC:-}" RUN_OUTCOME="${RUN_OUTCOME:-}" WIDTH="${WIDTH:-1280}" \
   node scripts/lib/s4_walk.mjs "$1"; }
 tally() { PASS=$((PASS + $(grep -c '^  PASS' "$1" || true))); FAIL=$((FAIL + $(grep -c '^  FAIL' "$1" || true))); }
 
@@ -190,7 +190,8 @@ step "5b. W6's full-text confirmation (LVRF_PLAN §37), through the page"
 # A run whose "Add evidence" takes evidence: locked, linked to its outcome, its engagement not retired.
 RUN="$(q "SELECT r.id FROM value_runs r JOIN engagements g ON g.id = r.engagement_id WHERE g.deleted_at IS NULL AND g.status::text <> 'retired' AND r.locked_at IS NOT NULL AND r.deleted_at IS NULL AND r.payload ? 'valueOutcomeId' ORDER BY r.locked_at DESC LIMIT 1")"
 RUN_METRIC="$(q "SELECT CASE WHEN jsonb_typeof(payload->'businessMetric') = 'string' THEN payload->>'businessMetric' ELSE payload->'businessMetric'->>'name' END FROM value_runs WHERE id = '$RUN'")"
-[ -n "$RUN" ] && [ -n "$RUN_METRIC" ] && ok "a run for the run page's card: ${RUN:0:8} ($RUN_METRIC)" || bad "no run whose card takes evidence"
+RUN_OUTCOME="$(q "SELECT payload->>'valueOutcomeId' FROM value_runs WHERE id = '$RUN'")"
+[ -n "$RUN" ] && [ -n "$RUN_METRIC" ] && [ -n "$RUN_OUTCOME" ] && ok "a run for the run page's card: ${RUN:0:8} ($RUN_METRIC)" || bad "no run whose card takes evidence"
 walk w6 > "$W/w6.out" 2>&1 || true; grep -E "PASS|FAIL" "$W/w6.out"; tally "$W/w6.out"
 WIDTH=390 walk w6record > "$W/w6n.out" 2>&1 || true; grep -E "PASS|FAIL" "$W/w6n.out"; tally "$W/w6n.out"
 # W6-B1: W6's confirm removed: one press of Submit records (the departure §33 accepted).
