@@ -18728,3 +18728,45 @@ npm declined `fsevents`' install script (the Mac file watcher); nothing approves
 
 **deps-dec's Gate A is clean** (7 Dec 2026), at `a0c9fd6`. The bundle is **`index-B-dZjsci.js` /
 `index-CimN7kyl.css`**. No migration: the box stays at 57, newest `0056`.
+
+### deps-dec: deployed at `7201885`; Gate C read-only — one write beyond the expectation (7 Dec 2026, UTC)
+
+**Gate B, run by Brad:**
+- Box at `7201885`.
+- Pre-deploy backup `~/lvrf-pre-deps-20261207T134246Z.dump`, **TOC 990**.
+- Deploy OK, bundle **`index-B-dZjsci.js` / `index-CimN7kyl.css`**; the API active from 13:44:12 UTC.
+- Installed: argon2 0.45.1, cross-spawn 7.1.2, vite 8.2.6, react-router-dom 7.18.7.
+- `npm audit`: server 4 moderate (the drizzle-kit chain, left), client 0.
+- 233 triggers; health ok.
+
+**Brad's look:**
+- He signed out and back in with his password: argon2 loads after the new install.
+- He walked Accounts home → an account → a run → its value case, with back and forward.
+- He printed the value case. With Margins: Default, all 4 pages carry the banners and the record line with the full
+  hash. A first print with Margins: None had neither, from the setting and not the CSS, which is byte-identical (3.1,
+  below).
+
+**Gate C (read-only, as `lvrf_app`, over ssh with the LVRF key alone, inside `BEGIN READ ONLY`):**
+- **The box:** head `7201885`, tree clean; the served `index.html` names `index-B-dZjsci.js` / `index-CimN7kyl.css`;
+  health 200, `origin_check` configured, `actor_header` off, `ai_research` off; 401 with no session.
+- **Drift none** (57 migrations, newest `0056_s7b2_one_current_story`; 1,381 schema objects match
+  `0056_snapshot.json`); **233 triggers**, none disabled; ownership clean; runs 27, all locked, **`check_run_hashes`
+  27/27**.
+- **Stories:** unchanged; each hash the sha256 of its payload; `fb473904` the only current one.
+- **Since the pre-deploy backup (13:42:46 UTC):**
+  - **one new session,** Brad Piver's, created 13:53:00 UTC. His sign-out revoked his earlier session (created 05:20:55)
+    at 13:52:36.
+  - **One record document, beyond the expectation:** `e58403b5`, a `print_request` for Curia's run 1 (hash
+    `b32088fb…`), general lens, internal, by Brad Piver at 13:48:10 UTC. It is written by the value case's Print button
+    (`POST /api/value-runs/:runId/print-request`, O4: the Print control was pressed; it records the request only). One
+    row, so Print was pressed once; the margin setting changed in the browser's dialog, which writes nothing. Its audit
+    row (`record_documents` insert) is the only audit row since.
+  - **Nothing else:** 0 governance acts (243 in all), 0 refusals, 0 research-process refusals, 0 heartbeat events, 0
+    evidence rows.
+- **Why it was not expected:** Gate B's step 7 asked Brad to print the value case and said Gate C would expect exactly
+  one new session. It did not say that pressing Print writes a print request. **The steps were wrong, not the system.**
+
+**deps-dec is not yet recorded closed:** Brad's condition was "if clean", and Gate C found one write beyond the
+expectation, though it was his own and expected. Closing is Brad's to rule.
+
+**3.1, added (Brad, 7 Dec 2026):** the Print button notes "Print with Margins: Default".

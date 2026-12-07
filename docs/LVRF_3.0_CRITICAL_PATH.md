@@ -549,6 +549,9 @@ cut line applied first.
     - (j) The packs index shows each pack's status and sets empty packs apart.
   - **Noted:** every pack measure shows "Value levers (0)", which raises the solution catalog's priority (Roadmap
     additions, item 3).
+- **The Print button notes "Print with Margins: Default"** (Brad, 7 Dec 2026, from deps-dec's Gate B). Printed with
+  Margins: None, the value case had neither its banners nor its record line on any page: the browser drops the
+  `@page` margin boxes that carry them. With Margins: Default, all 4 pages carried both. The CSS was byte-identical.
 - **A closed W6 is badged "Next" while the run is locked** (Brad, 7 Dec 2026, from W6's Gate B). With a locked run,
   W6 says "evidence added now would not be in it" and shows no form, yet its badge reads "Next". A closed step should
   not present as the next one.
