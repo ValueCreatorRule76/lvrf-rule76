@@ -7676,3 +7676,113 @@ plan is recorded, its Tests list is copied in full, not summarised** (Brad, 7 De
 confirmation and press Back. It assumed Curia's W6 was open. It is not: Curia's run is locked, so W6 says "evidence added
 now would not be in it" and shows no form, and no account on prod has an open W6. The look could not be done. In its
 place, Gate C confirmed the confirmation's text in the served bundle (`BUILD_STATUS.md`, "W6 closed").
+
+## 38. The refusal register: `docs/LVRF_REFUSAL_REGISTER.md` (planned 7 Dec 2026, from the roadmap additions' item 1; **approved by Brad, 7 Dec 2026, with D1–D5 as recommended and two additions**; branch `refusal-register`; docs only)
+
+**Value spine stage:** all of them. The register is the one list of what LVRF refuses at every stage; it is what makes
+"defensible" checkable.
+
+**Learned from CVAF, as a pattern only:** the shape of CVAF's Refusal Spec. That is "What this is", an "At a glance"
+table of rules by family and status, one table per family (Id, what it refuses, where it is enforced, proof, status),
+then "Gaps", "Decisions" and "Sources". No CVAF rule, wording, figure or data is copied.
+
+### 1. What counts as a refusal
+
+LVRF declining to **store, produce or show** something, with a **stated reason**: a CHECK, trigger or guard that
+raises; a route that answers 4xx with a sentence; a page that holds back a control or a figure and says why.
+
+**Left out:**
+- warnings that let the act go ahead (the summary/quote warning; "Newer evidence exists");
+- plain input validation with no rule behind it (malformed JSON, an invalid UUID), listed once as one row.
+
+### 2. Families
+
+| Family | Id prefix | Covers |
+|---|---|---|
+| The record and supersession | `REC` | No hard deletes; audit and heartbeat append-only; a governed act present for each write; supersession chains; withdrawal, never edit |
+| Evidence and figure classes | `EVD` | Provenance; quote, locator or statement; no repeated fields; figure classes fixed once recorded; simulated and AI-sourced rows; "about" |
+| Outcomes, commitments and verification | `OUT` | Customer-side commit and verify; promised dates; measurement and commitment withdrawals; frozen outcomes |
+| Runs and seals | `RUN` | Lock; payload hash; hypothesis required; system-exercise marks; errata never rewriting a seal |
+| Stories and outputs | `DOC` | Story records (one current, issue and withdraw); the value case and the CFO lens's refusal; the POV; print; the disclosure banner (rule 6) |
+| Packs and research | `PCK` | Pack basis; claims; research prompts, imports and accepts; AI research clearance; pack certification (N = 2) |
+| Access and tenants | `ACC` | Steward-only acts; tenant scope; sessions; same-origin; the actor header |
+| Plain words and dates | `WRD` | No future dates; plain sentences for every CHECK; no plan codes on screen; UTC and local dates |
+
+### 3. Each rule's row
+
+- **Id:** `LRF-<FAMILY>-<n>`, for example `LRF-EVD-12`. Ids are stable: never renumbered, and a superseded rule keeps its
+  id.
+- **What it refuses:** in plain words, with the ruling it comes from (Brad's ruling, plan section, `CLAUDE.md` rule).
+- **Where it is enforced:** every layer that holds it, each named exactly. The database by constraint, trigger or guard
+  function name; the route by method, path and the sentence it answers; the page by component and its unmet line. A
+  rule held at several layers is one row listing all of them.
+- **Proof:** per layer, the verify script and the exact check or break line (section 5). A script's name alone never
+  counts.
+- **Status:** one of four:
+  - *Enforced and tested*;
+  - *Enforced, untested* (saying which layer lacks a test);
+  - *Stated only* (a ruling or rule says LVRF refuses, and no code does);
+  - *Superseded* (naming the later ruling, its date and its plan section).
+
+### 4. How the rules are found
+
+Each source is read completely, not sampled:
+1. **The database:** every CHECK in `db/schema.ts` (147 declared, 165 live), with its plain sentence in
+   `server/lib/plainChecks.ts`. Every guard in `db/hardening.sql`: 94 functions, 242 `RAISE EXCEPTION`s, 125 triggers,
+   34 of them no-delete. Migrations only where they add what the hardening does not hold.
+2. **The routes:** all 113 `new Refusal(…)` calls, and the 4xx answers that carry a rule (about 330 `res.status(4xx)`,
+   most of them input validation). The 34 `requireSteward` registrations and the tenant checks.
+3. **The pages:** about 88 `unmet` lines, kept where they refuse something the server also refuses, or something only
+   the page holds.
+4. **The rulings:** `CLAUDE.md`'s ten rules, and every Brad's ruling and D-decision in `LVRF_PLAN.md` that says LVRF
+   "refuses", "never" or "may not". These are the source of the *stated only* and *superseded* rows.
+
+### 5. How each "tested" claim is proven against a real check (Tests, copied in full)
+
+- **Logs, not memory:** proof comes from the logs of a full regression, kept for the register: one run at the head when
+  the build starts, cited by date and commit. The logs of `deps-dec`'s Gate A (`/tmp/lvrf_rr.wGedfs`) would not survive
+  a reboot, so they are not cited.
+- **What qualifies:** a rule counts as tested at a layer only if a PASS line in that log attempts the refused act and
+  asserts the refusal at that layer: for example "→ refused by the database: …", "422, \"…\"", or "403". The line is
+  quoted word for word in the row.
+- **Breaks:** a break that removes the guard and is "caught" is cited as further proof.
+- **What does not qualify:** a check that only reads a value or shows a page, or one that passes without attempting the
+  act.
+- **`verify_story`:** it does not run on the 14 Nov snapshot, so its checks are cited from a run on the newest prod dump,
+  named.
+- **Addition (1), Brad 7 Dec 2026:** the cited regression's logs are copied to
+  `~/lvrf-backups/regression-logs/<commit>/` (outside the repo, mode 600), and that folder is named in the register, so
+  every quoted PASS line can be checked later.
+
+### 6. The two closing tables (Tests, copied in full)
+
+- **Steward-only writes without a non-steward test:** all 37 steward-only routes, each with the check where a
+  non-steward is refused (403), or "none". The same for each database guard that requires the steward (`lvrf_is_steward`):
+  a non-steward refusal at the database, or "none". The gaps from both become 3.1 items.
+- **The zero-check audit:** this half is reading only. For each of the 66 scripts in the cited regression, every step
+  (`==>` heading) that printed no PASS or FAIL line, and every walk mode with none. Each finding is named with its script
+  and step. That completes the audit's read. Its other half, one shared helper under which a section that prints no
+  lines fails, is code, so it stays on 3.1 as a separate item, informed by these findings.
+
+### 7. Decisions (Brad, 7 Dec 2026: D1–D5 as recommended)
+
+- **D1, granularity:** one rule per thing refused. A CHECK, its route twin and its page line are one rule with up to
+  three layers. The 28 or so field-hygiene CHECKs (not blank, length, range) are grouped as one rule per table.
+- **D2, id prefix:** `LRF-`, so nothing collides with CVAF's `RF-` if Compass ever cites both; the family codes as in
+  section 2.
+- **D3, proof standard:** as in section 5: a quoted PASS line from a named regression log, per layer.
+- **D4, a page-only refusal** (no server twin) counts as a rule, marked *enforced (page only)*, because nothing stops the
+  request itself.
+- **D5, where it lives:** `docs/LVRF_REFUSAL_REGISTER.md`, cited from `CLAUDE.md` ("the one list of refusals"). Like the
+  design tokens, no other file restates a rule; they cite its id.
+- **Addition (2), Brad 7 Dec 2026:** `CLAUDE.md`'s working conventions gain: every slice's Gate A adds or updates the
+  register's rows for the rules it touches, with their proof; a rule changed without its row is not done.
+
+### 8. Size and time
+
+- **Rules:** roughly 180 to 240 under D1 (about 137 substantive CHECKs, many shared with guards and routes; around 100
+  guard rules beyond the CHECKs; perhaps 20 to 30 rulings stated only or superseded).
+- **Time:** about 2½ to 3 working days: the regression for the logs (about 1¼ hours, unattended); reading and mapping the
+  database, routes and pages (about 1½ days); matching proofs to logs (half a day); the two closing tables and the gap
+  list (half a day).
+- **Gate:** docs only. Every quoted PASS line is checked against the cited log before committing; then Brad's read.

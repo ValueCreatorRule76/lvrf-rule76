@@ -256,3 +256,9 @@ spines happened because canonical values were restated with nothing declaring au
   drives it** (its labels, its submit, and any check that expects a row straight after it), and changes each one with
   the form. (Brad, 7 Dec 2026: §37 dropped `outside_in_walk.mjs` from its approved Tests, and only the full regression
   caught it.)
+- **Gate B steps that ask Brad to act in the browser name every row the act writes,** and Gate C counts them: pressing
+  the value case's Print writes a print request; signing in writes a session (Brad, 7 Dec 2026: deps-dec's Gate C found
+  a print request the steps had not named).
+- **Every slice's Gate A adds or updates the refusal register's rows for the rules it touches, with their proof**
+  (`docs/LVRF_REFUSAL_REGISTER.md`, the one list of refusals; LVRF_PLAN §38). A rule changed without its row is not done
+  (Brad, 7 Dec 2026).
