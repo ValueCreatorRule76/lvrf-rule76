@@ -18781,3 +18781,139 @@ ask for a print. Everything else in Gate C was as expected (above).
 Curia's value case that morning and the record holds one print request.
 
 **Next, per the roadmap additions:** the refusal register, docs only.
+
+### Story and print (LVRF_PLAN §39) — Gate A, 7 Dec 2026
+
+Branch `story-print`. Client and scripts only: no route, migration, guard or hardening.
+- `21bee49`: §39 recorded, its Tests copied in full and checked line for line against the plan as approved;
+- `eb2dafa`: the build, with its checks and breaks (L1–3, D1–2, HASH, PUB, SP, M, P1, P2, W);
+- `e0efef9`: fixes from the targeted runs (D1's break kept the query valid; S7b.2 B3's race output cut at 600; s3's
+  text comparison declares §39's line beside Print);
+- `211a050`: `verify_s3_print_family` takes its work dir by its real path (below);
+- `35f25af`: a closed W6, on Brad's condition (below);
+- `572dfb7`, docs: three harness items on 3.1 and a `CLAUDE.md` convention, from this gate;
+- `2e2fe9c`, docs: the refusal register's version 2 page section (D5).
+
+Brad's `scripts/demo/` is in none of them.
+
+**What §39 now does:**
+1. **The "Issued stories" list:** each entry's short id, "current" on exactly the entries not withdrawn (one per
+   account and audience), and every date with "(UTC)".
+2. **The withdrawal line** says "(UTC)".
+3. **A draft that matches the current story says so:** "ISSUED AS `<id>` ON `<date>` (UTC) — this draft is that story,
+   unchanged; print it from the issued story" (D2, neutral), and the stage line "issued as `<id>` on `<date>` (UTC),
+   unchanged".
+4. **Run hashes in the ledger** print whole on one line.
+5. **Published-figure rows** print on one page.
+6. **Beside Print,** on screen only: "Print with Margins: Default. With Margins: None the browser drops the banners and
+   the record line from every page." (D3, both pages; the value case adds "Only this button records a print.")
+7. **The record line says which kind of print it is** (D1): a value case printed by its button carries "print request
+   `<id>`"; any other print, and every story print (the addition to D1), "not a recorded print: only LVRF's Print button
+   records one". `beforeprint` is not recorded.
+8. **A closed W6** (a run locked without the baseline's evidence) is badged "Closed" with D4's sentence and no form;
+   the workspace's step 2 reads "Closed: run N was locked without the baseline's evidence."
+
+**Brad's condition on 8, 7 Dec 2026 (`35f25af`):** a closed W6 counts as finished only when choosing which step is
+open. It is never shown as Done, never counted in any "N of 6" or progress figure, and never affects a stage, a score or
+a story. Step 2 carries its own status, `closed`: its own tag and the rail's label, in no done set, never the open step.
+On the closed fixture (`verify_outside_in_walk`): step 2's status is Closed, the rail says "Closed", the steps marked
+done are 3 and 5 only, and the frame says "Step 1 of 6 next: research". Break **CD** (closed turned into done) is
+caught: step 2 reads Done and joins the done set (2, 3, 5). Nothing under `server/` or `db/` reads the step state.
+
+**Targeted runs at `35f25af`, each on a fresh 14 Nov restore:** `verify_outside_in_walk` 157/0, `verify_workspace_path`
+107/0, `verify_walk_runs` 121/0, `verify_s5_account_frame` 289/0, `verify_accounts_home` 63/0.
+
+**The full regression** (`run_regression.sh`, the pinned 14 Nov snapshot, at `35f25af`, from 21:15:15 EST): 66 of 66
+run in 72 min. **64 passed, 1 failed, 1 not run** (`verify_story`, as expected), 0 refused by the port guard, 0 left a
+server running; 6,985 checks passed. Afterwards: 0 listeners on watched ports, 0 npm exec/vite/tsx processes. Test 6
+expected 65 passed; the one failure:
+- **`verify_steward_safety`, 30/1: break S2 (a muted row's acts shown without "Show actions") not caught** — its walk
+  found nothing wrong and exited 0, as if the break had not been applied. **1 miss in 4 runs, cause unknown:** rerun
+  three times, each on its own fresh 14 Nov restore through `run_regression.sh`, 31/0 each, S2 caught every time.
+  It failed in the safe direction: a break not applied, reported as not caught, never a pass. §39 touches none of
+  `AccountEvidence.tsx`, `verify_steward_safety.sh` or its walk mode. **My first explanation is withdrawn:** I said vite
+  had merged S1's restore and S2's edit into one hot update; the failing run's vite log has the same shape as the first
+  passing rerun's (six updates, the pair at :22 in both), so the log does not distinguish them. The S2 walk's own output
+  is lost: `broke` writes every break's walk to one `brk.log`, which S3 and S4 overwrote. Accepted by Brad (option 1),
+  with the harness fix on 3.1 (`572dfb7`): a shared helper that confirms the served module contains a break's edit
+  before walking, and fails as "not applied" otherwise; each break's walk log kept under its own name.
+
+**`verify_s3_print_family` on its own** (Test 3, and the fix at `211a050`):
+- Through `run_regression.sh` (fresh 14 Nov restore, from 21:09:47): 133/0, 0 left running.
+- With the system's `TMPDIR` (`/var/folders/…/T/`, ending in "/"), the case that left a server running before: 133/0,
+  0 FAIL lines, no "held by" line; 5342, 5341, 3341 and 9441 free afterwards.
+- **The leftover it fixes:** run on its own during §39's targeted runs, s3 left `main`'s client Vite listening on 5342
+  (pid 33626, `node /private/var/folders/…/T/lvrf_s3.BSkoXn/main/client/node_modules/.bin/vite --port 5342
+  --strictPort`; with it pid 42128, both the test's own, stopped by hand). `$W` was `…/T//lvrf_s3.BSkoXn`; node prints
+  the resolved path with one slash, so `owned_pid` never found `$W/` in its command line, and `finish.sh` refused, as
+  designed, to stop a listener it could not prove its own, failing the script and naming it. Latent since `ff31a8b`
+  (26 Nov), when s3's cleanup began checking ownership (before it, it killed whatever held the port). The runner gives
+  each script a `TMPDIR` with no trailing slash, so it never showed there, and its leftover check covers only scripts it
+  runs. `verify_port_stops`' own-dir cases carry `$W` literally (`tsx "$W/listen.cjs"`, Chrome's
+  `--user-data-dir="$W/chrome"`), so a doubled slash still matched; none starts a server by `cd` into `$W`, which only
+  s3's worktree Vite does. On 3.1 (`572dfb7`): `ports.sh` normalises `$W` for every script, with a `verify_port_stops`
+  case and a break.
+
+**`verify_story` on the 26 Nov copy** (Test 1; `lvrf-pre-os-20261126T161631Z.dump` restored 22:38:27–22:38:29, then
+the script through `run_regression.sh` at `35f25af`): **683/0** in 374 s. Every §39 break caught: L1, L2, L3, D1, D2,
+HASH (at `hash2_full_0.95`: all 8 run hashes broken), PUB, SP. Its existing breaks all caught: RL, ROW, HEAD, B1–B9, P,
+R, G, C.
+- **PUB:** caught at `pub2_full_0.95` (the full form, scale 0.95, 7 pages): row 1 of 6, Curia's license count ("The
+  iLearn program started fairly small, with 500 licenses."), began at the foot of page 2 (the quote, its footnote 11,
+  "It states", the class cells) and ran onto page 3, below its banners and the repeated table header ("Basis:
+  inferred … Verified: the source was opened and says what it states."). Rows 2–6 whole on page 3. Unbroken, all 16
+  PDFs (v1 and v2, full and one page, at 0.85, 0.9, 0.95 and 1) keep each of their 6 rows on one page. The page was
+  read from the break's PDF with the check's own `pdftotext`; the PDF and its JSON are kept:
+  `story_26nov/pub_break/pub2_full_0.95.pdf` (SHA-256 `7822a030…`) and `.json` (`8ceec0da…`).
+- Then `lvrf_prodcopy` was restored to 14 Nov.
+
+**Tests 2, 4 and 5 in the regression:** `verify_value_case` 229/0, M, P1 and P2 caught (P2: "the record line named
+c9e01703, but the newest print request is fa6d15e2 and the count stayed 4 -> 4"); `verify_outside_in_walk` 157/0, W
+and CD caught; `verify_workspace_path` 107/0 and `verify_walk_runs` 121/0, their edit targets matching.
+
+**Test 7, every page looked at** (20 pages; the PDFs kept in `test7/`):
+- **The story, full** (7 pages) **and one page** (5 pages), from the 26 Nov run at scale 1: every page carries the three
+  banners (OUTSIDE-IN TEST, OUTSIDE-IN HYPOTHESIS, UNVERIFIED) and the record line with the story hash `916cee16…` and
+  "not a recorded print: only LVRF's Print button records one"; every ledger run hash whole on one line; every published
+  row on one page. The one-page form is 5 pages, as before §39.
+- **The value case by its Print button** (4 pages; on a throwaway clone of `verify_value_case`'s fixtures, `window.print`
+  stubbed, the PDF taken before `afterprint`): every page carries UNVERIFIED and the record line with the record hash
+  `d00f102e…` and "print request ed42aae9 · printed 2026-12-08 (UTC)"; `ed42aae9` is the newest print request for the
+  run (4 → 5). The line wraps to a second line at "print / request".
+- **The same case by the browser's own print** (after `afterprint`, 4 pages): every page carries UNVERIFIED, the hash,
+  and "not a recorded print".
+- The Margins note is on no printed page. The clone was dropped; its ports free afterwards.
+
+**Test 8:** the branch against main, for the 51 files the verify scripts break: 5 differ (`OutsideInWalk.tsx`,
+`Workspace.tsx`, `workspaceStatus.ts`, `StoryPage.tsx`, `ValueCasePage.tsx`), plus `printText.ts`; every changed line
+read, each an intended §39 change, no break residue.
+
+**The tree, checked by hand** (the regression does not check it; 3.1, `572dfb7`): `git status --porcelain` empty and
+HEAD `35f25af` at the regression's end (22:27:55) and after the final restore. **A file was edited mid-gate:** a 3.1
+entry was written into `docs/LVRF_3.0_CRITICAL_PATH.md` at 21:12:32 and restored to HEAD at 21:13:13 EST (SHA-256 equal
+to HEAD's, `4213a0dc…`), inside the s3-alone run (21:09:47–21:15:13). It overlapped no other run; s3 reads nothing under
+`docs/`, its comparison client is checked out from `main`, and Vite serves `client/` only, so its 133/0 could not have
+been affected. The full regression ran on a tree equal to HEAD. Re-applied after the runs as `572dfb7`.
+
+**The register (D5, `2e2fe9c`):** version 2's page section opens with LRF-DOC-48 (a value case not printed when its print
+request was not recorded: page only, **untested**: no script makes the request fail), LRF-DOC-49 (a draft story offers
+no Print: tested, break B5) and LRF-EVD-90 (a closed W6 offers no form: tested, break W). Their 5 quotes checked on their
+lines in the `35f25af` logs; version 1's 398 still on theirs.
+
+**Equivalence against `7201885`, the deployed commit** (`lvrf-pre-os-20261126T161631Z.dump`): GETs 219, identical 219,
+differing 0, added keys 0; GET routes 38, none added or removed (non-200 on both sides: 10, the same). `lvrf_prodcopy`
+was restored to 14 Nov afterwards.
+
+**The bundle:** a clean build in a fresh worktree (`npm ci`, then `npm run build`, as the deploy builds), from
+`2e2fe9c`, whose client, server and db equal `35f25af`'s: **`index-BZcbyuQP.js` / `index-BKkSPKfc.css`**. Both change
+from the deployed `index-B-dZjsci.js` / `index-CimN7kyl.css`: §39 adds a print class the deployed CSS lacks
+(`print:[overflow-wrap:normal]`), and the JS changes with the pages.
+
+**Not read from the box.** Gate B's expectations come from the record: deps-dec closed at `7201885` (BUILD_STATUS), no
+migration since.
+
+**Logs:** `~/lvrf-backups/regression-logs/35f25af/`, mode 600, with `SHA256SUMS` (101 files): the regression, its
+`58_vite.log`, s3 alone (both), the three steward-safety reruns with their vite logs, `verify_story` on the 26 Nov copy
+with the PUB break's PDF, and Test 7's PDFs with the driver that made them, and the equivalence report.
+
+**§39's Gate A is clean** (7 Dec 2026), at `35f25af`, with the S2 miss accepted by Brad and LRF-DOC-48 untested.
