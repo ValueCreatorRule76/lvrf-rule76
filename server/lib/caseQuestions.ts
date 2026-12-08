@@ -15,6 +15,11 @@ export const CASE_ASKS: Record<string, CaseAsk> = {
     need: 'A CFO lens ratified by the vendor’s steward.',
     question: 'This is ours to fix before the review: no CFO lens has been ratified yet.',
   },
+  // §41 (D2, D4; Brad, 8 Dec 2026): a run with a current erratum is refused under the CFO lens. Vendor-side, like no_lens.
+  current_errata: {
+    need: 'A new run, sealed after this run’s errata, so the CFO lens shows a score with no errata standing against it.',
+    question: 'This is ours to fix before the review: can the corrected record be sealed in a new run?',
+  },
   reference_example: {
     need: 'An account’s own engagement. A reference example is never read through the CFO lens.',
     question: 'Would {account} take part as an engagement, so the case rests on its own records?',

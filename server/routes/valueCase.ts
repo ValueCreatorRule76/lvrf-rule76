@@ -74,6 +74,15 @@ export function valueCaseRouter(pool: Pool): Router {
       const target = bestOf(evidence, 'target_commitment');
       const cod = version >= 5 ? sealedCase?.cost_of_delay ?? null : null;
 
+      // §41 (D1, D3; Brad, 8 Dec 2026): the run's CURRENT errata, never a superseded one, in the platform's wording,
+      // lvrf_erratum_line() with "erratum: " dropped (as story.ts), in lvrf_run_erratum_line's order. Read only.
+      const { rows: errataRows } = await pool.query<{ id: string; kind: string; line: string; recorded_on: string }>(
+        `SELECT x.id, x.kind::text AS kind, lvrf_erratum_line(x.id) AS line, to_char(x.recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS recorded_on
+           FROM run_errata x
+          WHERE x.value_run_id = $1 AND NOT EXISTS (SELECT 1 FROM run_errata s WHERE s.supersedes_id = x.id)
+          ORDER BY x.recorded_at, x.kind, x.id`, [r.id]);
+      const errata = errataRows.map((x) => ({ id: x.id, kind: x.kind, line: x.line.replace(/^erratum: /, ''), recorded_on: x.recorded_on }));
+
       // What we need from you: from the sealed record, in spine order (sealedAsks, the one definition S7b's story reads too).
       const { asks, vendorGaps } = sealedAsks(p, r.account);
 
@@ -89,6 +98,8 @@ export function valueCaseRouter(pool: Pool): Router {
         if (!policy) reasons.push('no_lens');
         if (marker) reasons.push('reference_example');
         if (policy && r.score < policy.min) reasons.push('below_threshold');
+        // §41 (D2): never a sealed score the record marks as wrong. No arithmetic: the sealed score is compared as sealed.
+        if (errata.length > 0) reasons.push('current_errata');
         if (p.actualValue === null || p.actualValue === undefined) reasons.push('no_actual');
         else if (policy && !(actual && (policy.admitted_bases as string[]).includes(actual.basis ?? ''))) reasons.push('actual_basis_not_admitted');
         cfo = {
@@ -119,7 +130,7 @@ export function valueCaseRouter(pool: Pool): Router {
                payload_hash: r.payload_hash, payload_version: version, score: r.score, band: r.band, system_exercise: r.system_exercise },
         engagement: { id: r.engagement_id, name: r.engagement, retired: r.engagement_retired },
         account: { id: r.institution_id, name: r.account, is_tenant_self: r.is_tenant_self },
-        lens, banners: r.banners, marker,
+        lens, banners: r.banners, marker, errata,
         case_sealed: Boolean(sealedCase), v5: version >= 5,
         // B4 (stage-10 rehearsal, item 3): the falsifier in the POV's sentence, so it says which way.
         hypotheses: ((sealedCase?.hypotheses ?? []) as Record<string, any>[]).map((h) => ({ ...h,

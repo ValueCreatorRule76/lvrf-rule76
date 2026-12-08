@@ -13,6 +13,7 @@ import { num, money } from '../lib/caseFormat';
 import { PrintClose, PrintCover, PrintRecordLine, PrintStats } from '../components/print/PrintFamily';
 import { printFontsReady } from '../components/print/printFonts';
 import { KICKER_PRINT, MARGINS_NOTE, NOT_RECORDED } from '../components/print/printText';
+import { ERRATUM_MEANING } from '../lib/erratumMeaning';
 
 /**
  * B3 (P6; LVRF_PLAN §19) — /runs/:id/case: one run's value case, read from its sealed payload, through a lens.
@@ -55,6 +56,8 @@ interface ValueCase {
   run: { id: string; run_number: number; locked_at: string | null; locked_by: string | null; payload_hash: string; payload_version: number; score: number; band: string; system_exercise: unknown };
   engagement: { id: string; name: string; retired: boolean };
   account: { id: string; name: string; is_tenant_self: boolean };
+  /** §41: the run's current errata, in the platform's words (story.ts's), in lvrf_run_erratum_line's order. */
+  errata: { id: string; kind: string; line: string; recorded_on: string }[];
   lens: 'cfo' | 'general'; banners: { outside_in: boolean; unverified: boolean; not_shown?: { summary: string; why: string }[] } | null; marker: { kind: MarkerKind } | null;
   case_sealed: boolean; v5: boolean; hypotheses: Hypothesis[]; summaries: Summary[];
   pack_entry: { name: string; status: string; version: number; sourced_at: number; threshold: number | null } | null;
@@ -189,6 +192,7 @@ export function ValueCasePage() {
   const hypotheses = d.hypotheses.filter((h) => !h.superseded_by && !h.withdrawn);
   const summary = [...d.summaries].filter((s) => s.lens === d.lens || s.lens === 'general').sort((a, b) => (a.lens === d.lens ? -1 : 1) - (b.lens === d.lens ? -1 : 1))[0] ?? null;
   const cfoRefused = d.lens === 'cfo' && Boolean(d.cfo?.refused);
+  const errata = d.errata ?? [];
   // B4 addendum (Brad, 6 Nov 2026, ruling 4): the OUTSIDE-IN wording names the account. "Built from published sources only"
   // is said only when every sourced figure the case prints rests on published evidence; otherwise that clause is left out,
   // since a figure may rest on an inference or an assumption.
@@ -213,6 +217,8 @@ export function ValueCasePage() {
       {d.marker && <div className="border-b border-rule px-1 py-1 font-mono text-ink-70" data-testid="banner-reference">{MARKER_KIND[d.marker.kind].banner}</div>}
       {d.banners?.outside_in && <div className="border-b border-rule px-1 py-1 font-mono text-ink-70" data-testid="banner-outside-in">{outsideInText}</div>}
       {d.banners?.unverified && <div className="border-b border-warning px-1 py-1 font-mono text-warning" data-testid="banner-unverified">UNVERIFIED — this case has no verified actual</div>}
+      {/* §41 (D1): the run's current errata on every printed page and on screen; a sealed score never appears without them. */}
+      {errata.length > 0 && <div className="border-b border-warning px-1 py-1 font-mono text-warning [overflow-wrap:anywhere]" data-testid="banner-errata">{errata.length === 1 ? 'ERRATUM' : `${errata.length} ERRATA`}, recorded after sealing; the sealed record is unchanged: {errata.map((x) => x.line).join(' · ')}</div>}
     </div>
   );
 
@@ -285,6 +291,19 @@ export function ValueCasePage() {
                 { label: 'Actual', number: o.actual !== null ? num(o.actual) : null, unit: o.unit, words: 'not measured' },
                 { label: 'Computed confidence', number: String(d.run.score), unit: '/ 100', note: d.run.band },
               ]} />}
+
+              {/* §41 (D1): beside the score, each current erratum's line with its §40 plain sentence beneath it. */}
+              {errata.length > 0 && (
+                <div className="mt-3" data-testid="case-errata">
+                  <h2 className="m-0 mb-1 text-[11px] font-semibold uppercase tracking-[.14em] text-ink-45 print:font-condensed print:text-[8.4pt]">Errata on this run</h2>
+                  <ul className="m-0 list-none p-0">
+                    {errata.map((x) => (
+                      <li key={x.id} className="mb-1.5" data-testid="case-erratum" data-kind={x.kind}>
+                        <span className="block text-[12.5px] text-warning" data-testid="case-erratum-line">{x.line}</span>
+                        {ERRATUM_MEANING[x.kind] && <span className="block text-[12.5px] text-ink" data-testid="case-erratum-meaning">{ERRATUM_MEANING[x.kind]}</span>}
+                      </li>))}
+                  </ul>
+                </div>)}
 
               <h2 className="m-0 mb-1 mt-4 text-[11px] font-semibold uppercase tracking-[.14em] text-ink-45 print:font-condensed print:text-[8.4pt]">{cfoRefused ? 'Under the CFO lens' : 'The money at stake'}</h2>
               {cfoRefused

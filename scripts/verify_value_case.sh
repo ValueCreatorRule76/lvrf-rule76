@@ -409,6 +409,7 @@ codes() { { grep -oE "'code', '[a-z_]+'" db/hardening.sql | grep -oE "'[a-z_]+'$
 ALL="$(codes | tr '\n' ' ')"
 MISSING="$(for c in $ALL; do grep -q "^  $c: {" "$ASKS" || echo "$c"; done)"
 [ -z "$MISSING" ] && [ "$(printf '%s' "$ALL" | wc -w | tr -d ' ')" -ge 15 ] && ok "every reason code the database and the case can give has its ask and converting question ($(printf '%s' "$ALL" | wc -w | tr -d ' ') codes)" || bad "codes without a question: $MISSING"
+printf ' %s ' "$ALL" | grep -q ' current_errata ' && grep -q "^  current_errata: {" "$ASKS" && ok "  ...current_errata among them, with its ask (§41, D2/D4)" || bad "  ...current_errata: not among the codes, or without its ask"
 edit "$ASKS" "  no_rate: {" "  no_rate_removed: {"
 MISSING="$(for c in $ALL; do grep -q "^  $c: {" "$ASKS" || echo "$c"; done)"
 [ "$MISSING" = "no_rate" ] && ok "C10: a converting question removed → caught: no_rate" || bad "C10: $MISSING"
