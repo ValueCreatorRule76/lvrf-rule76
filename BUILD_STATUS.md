@@ -19080,3 +19080,24 @@ records, `verify_story` on the 26 Nov copy, s3 alone, the equivalence report, th
 The first run's logs in `3928f2d/` (77 files) and the three walks' run in `39e598b-pre/` (5), each with its sums.
 
 **§40's Gate A is clean** (8 Dec 2026), at `d43c405`, with item 8 narrowed by Brad and §41 next.
+
+### Wording (LVRF_PLAN §40) — Brad's wording approval and its reruns, 8 Dec 2026
+
+**Brad approved the wording** (8 Dec 2026): the five run labels as written; the nine refusal sentences with three edits,
+:1278 "This account already has its legal entity; an account has only one. Correct it by superseding it.", :1807 "This
+account already has its reference-example marker; an account has only one. Supersede it instead.", :2706 "An outcome's
+evidence can change only through a recorded act by a person, and none was recorded."; and "Next asks:" as a short list,
+each ask on its own line with its own full stop, then "and N more". Built at `5600b1d`, with a new break **AL** (the
+asks back on one line). His two passing findings are on 3.1 (`d5fbbc0`).
+
+**The search, by the rule** (terms, then walks): the three old sentences, found in no script; `top-ask`, `top-asks`,
+`top-asks-more` and the "; and" join, read by `wording_walk` and `s6_walk`; the asks' containers (`ws-confidence`,
+`book-row-confidence`, `book-card`), read by `verify_workspace_path` (a substring) and `s5_walk` ("from run N"). The
+other "; and" hits are unrelated texts. `wording_walk` changed with the page; the rest read nothing that changed.
+
+**The reruns at `d5fbbc0`, each on its own fresh 14 Nov restore** (15:39:12–16:01:54 UTC, the tree clean and HEAD
+unchanged at both ends, checked by hand): `verify_wording` **108/0** (the workspace, the War Room row and the 390 px card
+each show the first two asks on their own lines, each with its full stop, then "and 3 more"; AK and AL caught),
+`verify_s6_war_room` 160/0, `verify_plain_refusals` 81/0 (242 raises read clean), `verify_plain_server` 113/0,
+`verify_workspace_path` 107/0, `verify_s5_account_frame` 289/0. Logs: `~/lvrf-backups/regression-logs/d5fbbc0/`, mode
+600, with `SHA256SUMS`.
