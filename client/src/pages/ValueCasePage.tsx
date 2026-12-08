@@ -29,7 +29,7 @@ import { ERRATUM_MEANING } from '../lib/erratumMeaning';
  */
 interface Source { kind: string; summary: string; provenance: string | null; source_reference: string | null; supports: string; basis: string | null;
   figure_check?: { result: string; detail: string } | null }
-interface Ask { code: string; need: string; question: string }
+interface Ask { code: string; need: string; question: string; ours?: boolean }
 interface Hypothesis {
   id: string; statement: string; verdict: string; author: string | null; stated_on: string; superseded_by: string | null; withdrawn: boolean;
   falsifier: { reference: string; value: string | null; recorded_on: string | null; due: string | null; conditions: string | null };
@@ -192,6 +192,10 @@ export function ValueCasePage() {
   const hypotheses = d.hypotheses.filter((h) => !h.superseded_by && !h.withdrawn);
   const summary = [...d.summaries].filter((s) => s.lens === d.lens || s.lens === 'general').sort((a, b) => (a.lens === d.lens ? -1 : 1) - (b.lens === d.lens ? -1 : 1))[0] ?? null;
   const cfoRefused = d.lens === 'cfo' && Boolean(d.cfo?.refused);
+  // §41 finding F1 (Brad, 8 Dec 2026): refused with no customer ask, the page never points to asks that don't exist. Every
+  // reason ours (the route's `ours`): the case waits on us. A customer-side reason among them: no ask is open with you.
+  const noAsks = cfoRefused && d.asks.length === 0;
+  const oursOnly = noAsks && (d.cfo?.reasons ?? []).every((x) => x.ours);
   const errata = d.errata ?? [];
   // B4 addendum (Brad, 6 Nov 2026, ruling 4): the OUTSIDE-IN wording names the account. "Built from published sources only"
   // is said only when every sourced figure the case prints rests on published evidence; otherwise that clause is left out,
@@ -307,13 +311,18 @@ export function ValueCasePage() {
 
               <h2 className="m-0 mb-1 mt-4 text-[11px] font-semibold uppercase tracking-[.14em] text-ink-45 print:font-condensed print:text-[8.4pt]">{cfoRefused ? 'Under the CFO lens' : 'The money at stake'}</h2>
               {cfoRefused
-                ? <p className="m-0 text-[13px]" data-testid="exec-refused">This case is refused under the CFO lens, for {d.cfo!.reasons.length === 1 ? 'one reason' : `${d.cfo!.reasons.length} reasons`} set out under “Why the CFO lens refuses”, each with the question that clears it. What would meet them is under “What we need from you: the asks”, below.</p>
+                ? <p className="m-0 text-[13px]" data-testid="exec-refused">This case is refused under the CFO lens, for {d.cfo!.reasons.length === 1 ? 'one reason' : `${d.cfo!.reasons.length} reasons`} set out under “Why the CFO lens refuses”, {d.cfo!.reasons.length === 1 ? 'with' : 'each with'} the question that clears it.{d.asks.length > 0 && ' What would meet them is under “What we need from you: the asks”, below.'}</p>
                 : <p className="m-0 text-[13px]" data-testid="exec-money">{codLine()}</p>}
               {o && <p className="m-0 mt-1 text-[12.5px] text-ink-70" data-testid="exec-baseline">Baseline {baselineText ?? 'not recorded'}{baselineText && cite(sourceNote('Baseline', o.sources.baseline))}; target {o.target !== null ? withUnit(o.target, o.unit) : 'not committed: a hypothesis'}{o.target !== null && cite(targetNote(o))}; actual {o.actual !== null ? withUnit(o.actual, o.unit) : 'not measured'}{o.actual !== null && cite(sourceNote('Actual', o.sources.actual))}.</p>}
               {cfoRefused && <p className="m-0 mt-1 text-[12.5px] text-ink-70">{codLine()}</p>}
 
               <h2 className="m-0 mb-1 mt-4 text-[11px] font-semibold uppercase tracking-[.14em] text-ink-45 print:font-condensed print:text-[8.4pt]" data-testid="asks-title">What we need from you: the asks</h2>
-              <AskList asks={d.asks} testid="exec-asks" />
+              {oursOnly
+                ? <><p className="m-0 mb-1 text-[12.5px] text-ink" data-testid="exec-asks-waits">Nothing is needed from your side. This case waits on us:</p>
+                    <AskList asks={d.cfo!.reasons.filter((x) => x.ours)} testid="exec-asks-ours" /></>
+                : noAsks
+                  ? <p className="m-0 text-[12.5px] text-ink" data-testid="exec-asks-mixed">No ask is open with you. The reasons under “Why the CFO lens refuses” say why this case is refused.</p>
+                  : <AskList asks={d.asks} testid="exec-asks" />}
             </section>
 
             {cfoRefused && d.cfo && (
@@ -327,7 +336,7 @@ export function ValueCasePage() {
                 {o0 && o0.claimed_currency_impact !== null && o0.claimed_currency_impact !== undefined && (o0.sources.impact_basis
                   ? <p className="m-0 mt-2 text-[12px] text-ink-70" data-testid="cfo-claim-withheld">A vendor claim with a sealed source is on record; it is not shown while the CFO lens refuses this case.</p>
                   : <p className="m-0 mt-2 text-[12px] text-ink-70" data-testid="claim-refused">A claimed impact is recorded with no source behind it, so it is not shown.</p>)}
-                <p className="m-0 mt-3 text-[12.5px] text-ink-70" data-testid="cfo-asks-pointer">What would meet it: the {d.asks.length} {d.asks.length === 1 ? 'ask' : 'asks'} on the first page, each with its question.</p>
+                <p className="m-0 mt-3 text-[12.5px] text-ink-70" data-testid="cfo-asks-pointer">{oursOnly ? 'Nothing is needed from your side; what would meet it is ours to do.' : noAsks ? 'No ask is open with you; the reasons above say why.' : `What would meet it: the ${d.asks.length} ${d.asks.length === 1 ? 'ask' : 'asks'} on the first page, each with its question.`}</p>
               </Section>
             )}
 

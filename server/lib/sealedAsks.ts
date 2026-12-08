@@ -1,4 +1,4 @@
-import { askFor, type CaseAsk } from './caseQuestions.js';
+import { askFor, OURS_CODES, type CaseAsk } from './caseQuestions.js';
 
 /**
  * What a sealed run asks for, read from its payload alone: the value case's "What we need from you" (B3, §19) and S7b's
@@ -34,7 +34,7 @@ export function sealedAsks(p: Record<string, any>, account: string): { asks: (Ca
   // B4 (stage-10 rehearsal, item 4): a committer the record does not find customer-side is an ask of its own.
   if (p.targetValue !== null && p.targetValue !== undefined && p.people?.committer && p.people.committer.customer_side === false) codes.push('committer_not_customer_side');
   if (!p.people?.verifier) codes.push('no_verifier');
-  const ours = new Set(['no_months', 'no_lens']);
+  const ours = OURS_CODES;
   const unique = [...new Set(codes)];
   return {
     asks: unique.filter((c) => !ours.has(c)).map((c) => askFor(c, account, metric, unit)),

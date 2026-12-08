@@ -21,6 +21,13 @@
 #   EM  a plain sentence missing                                            client, the walk
 #   EC  the CFO lens's current_errata reason removed                        server, the CFO route check
 #   EO  the route's order reversed                                          server, the route check
+#   EP  the old pointer back (§41 finding F1): "What would meet them is under …" and "the N asks on the first page" on a
+#       case with no customer ask                                           client, the walk (nocust)
+#
+# §41 finding F1 (Brad, 8 Dec 2026, fixed within §41): refused under the CFO lens with no customer ask, the page never
+# points to asks that don't exist. The fixture after its erratum is the vendor-only state ("This case waits on us");
+# then the steward marks its account a reference example (by route, on the clone; not proven through the page), and it
+# is the mixed state ("No ask is open with you").
 #
 # Exit 3 (NOT-RUN) in story mode when the copy holds no issued Curia story (it is not the 26 Nov copy).
 
@@ -307,6 +314,30 @@ node -e "const e=require('$W/exp.json');for(const c of e.cases)console.log([c.la
 while read -r label hash rn ne kinds; do
   for how in button browser; do pdfcheck "$OUT/errata_${label}_${how}.pdf" "$hash" "$rn" "$ne" "$kinds" | lines_of; done
 done < "$W/cases.txt"
+
+step "7b. Refused with no customer ask (§41 finding F1): the vendor-only state, break EP, then the mixed state"
+get "/api/value-runs/$FX_RUN/case?lens=cfo" "$W/fx3.json" > /dev/null
+node -e "const b=require('$W/fx3.json');process.exit(b.asks.length===0&&b.cfo.refused&&JSON.stringify(b.cfo.reasons.map(r=>[r.code,r.ours]))==='[[\"current_errata\",true]]'?0:1)" \
+  && ok "route: the fixture, no customer ask; its one CFO reason current_errata, marked ours" || bad "route: $(node -e "const b=require('$W/fx3.json');console.log(JSON.stringify({asks:b.asks,reasons:b.cfo&&b.cfo.reasons}))")"
+node -e "require('fs').writeFileSync('$W/exp_ours.json',JSON.stringify({fixture:'$FX_RUN',nocust:'ours',n:1}))"
+walk nocust nc1 "$W/nc1.log" "$W/exp_ours.json"; cp "$W/nc1.log" "$OUT/nc1.log"; tally "$W/nc1.log"
+cover "$W/nc1.log" 'nocust_ours: the asks section reads' 'nocust_ours: followed by the vendor-side ask' "nocust_ours: the refusal box's last line" "nocust_ours: nowhere on the page"
+# EP — the old pointer back.
+edit "$PAGE" "{d.cfo!.reasons.length === 1 ? 'with' : 'each with'} the question that clears it.{d.asks.length > 0 && ' What would meet them is under “What we need from you: the asks”, below.'}</p>" "each with the question that clears it. What would meet them is under “What we need from you: the asks”, below.</p>"
+edit "$PAGE" "data-testid=\"cfo-asks-pointer\">{oursOnly ? 'Nothing is needed from your side; what would meet it is ours to do.' : noAsks ? 'No ask is open with you; the reasons above say why.' : \`What" "data-testid=\"cfo-asks-pointer\">{\`What"
+broke nocust ep "nowhere on the page a pointer|the refusal box's last line" 'EP: the old pointer back on a case with no customer ask' "$W/exp_ours.json"
+restore "$PAGE"; control nocust ep_ctl EP "$W/exp_ours.json"
+CODE="$(post "/api/institutions/$FX_INST/reference-example" "$(J kind demonstration source_citation '§41 verification fixture (fictional).' note '§41 F1 verification on a throwaway clone: a customer-side CFO reason with no customer ask.')")"
+[ "$CODE" = "201" ] && ok "the steward marks the fixture's account a reference example, by route on the clone (not proven through the page)" || bad "mark -> $CODE $(cat "$W/r.json")"
+get "/api/value-runs/$FX_RUN/case?lens=cfo" "$W/fx4.json" > /dev/null
+node -e "const b=require('$W/fx4.json');process.exit(b.asks.length===0&&b.cfo.refused&&JSON.stringify(b.cfo.reasons.map(r=>[r.code,r.ours]))==='[[\"reference_example\",false],[\"current_errata\",true]]'?0:1)" \
+  && ok "route: the mixed state, no customer ask; reference_example (not ours) and current_errata (ours)" || bad "route: $(node -e "const b=require('$W/fx4.json');console.log(JSON.stringify({asks:b.asks,reasons:b.cfo&&b.cfo.reasons}))")"
+node -e "require('fs').writeFileSync('$W/exp_mixed.json',JSON.stringify({fixture:'$FX_RUN',nocust:'mixed',n:2}))"
+walk nocust nc2 "$W/nc2.log" "$W/exp_mixed.json"; cp "$W/nc2.log" "$OUT/nc2.log"; tally "$W/nc2.log"
+cover "$W/nc2.log" 'nocust_mixed: the asks section reads' 'nocust_mixed: a customer-side reason' "nocust_mixed: the refusal box's last line" "nocust_mixed: nowhere on the page"
+FXH="$(q "SELECT payload_hash FROM value_runs WHERE id = '$FX_RUN'")"
+for f in nc1_nocust_ours nc2_nocust_mixed; do for how in button browser; do pdfcheck "$OUT/${f}_${how}.pdf" "$FXH" 1 1 link_correction | lines_of; done; done
+for f in nc1_nocust_ours nc2_nocust_mixed; do pdftotext "$OUT/${f}_button.pdf" - | tr -s ' \n' ' ' | grep -qE 'the 0 asks|What would meet them is under' && bad "$f: a pointer to asks that don't exist, in the PDF" || ok "$f: no pointer to asks that don't exist, in the PDF"; done
 
 step "8. Deliberate breaks, each caught, then restored with its control"
 # EB — the errata line taken out of the print header (and so off every printed page): the screen keeps it.

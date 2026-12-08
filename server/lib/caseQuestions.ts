@@ -99,6 +99,11 @@ export function oneStep(unit: string | null | undefined): string {
   return u;
 }
 
+/** The reasons that are the vendor's to clear, not the customer's: one definition, read by sealedAsks (the vendor's own
+ *  gaps) and by the CFO lens's reasons (§41 finding F1, Brad 8 Dec 2026: a refused case with only these, and no customer
+ *  ask, says it waits on us). */
+export const OURS_CODES: ReadonlySet<string> = new Set(['no_months', 'no_lens', 'current_errata']);
+
 export function askFor(code: string, account: string, metric: string, unit: string | null = null): CaseAsk & { code: string } {
   const a = CASE_ASKS[code];
   if (!a) throw new Error(`LVRF: the value case has no ask for reason "${code}"`);

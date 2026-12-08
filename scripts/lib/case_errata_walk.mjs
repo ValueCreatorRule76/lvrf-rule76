@@ -113,6 +113,46 @@ if (SECTIONS.includes('shown')) {
     'shown: before its erratum, the CFO lens shows the fixture (not refused), with no errata line');
 }
 
+// §41 finding F1 (Brad, 8 Dec 2026): refused under the CFO lens with no customer ask. EXP.nocust is 'ours' (every
+// reason the vendor's) or 'mixed' (a customer-side reason among them); EXP.n the number of CFO reasons. The words are
+// Brad's, as approved; the page never points to asks that don't exist.
+if (SECTIONS.includes('nocust')) {
+  const M = EXP.nocust, L = `nocust_${M}`;
+  const WORDS = {
+    ours: { asks: 'Nothing is needed from your side. This case waits on us:', box: 'Nothing is needed from your side; what would meet it is ours to do.' },
+    mixed: { asks: 'No ask is open with you. The reasons under “Why the CFO lens refuses” say why this case is refused.', box: 'No ask is open with you; the reasons above say why.' },
+  }[M];
+  const exec = `This case is refused under the CFO lens, for ${EXP.n === 1 ? 'one reason' : `${EXP.n} reasons`} set out under “Why the CFO lens refuses”, ${EXP.n === 1 ? 'with' : 'each with'} the question that clears it.`;
+  await go(`/runs/${EXP.fixture}/case?lens=cfo`);
+  check(await waitFor(READY, 30000), `${L}: the fixture loads under the CFO lens`);
+  await sleep(1200);
+  const tx = (id) => `document.querySelector('[data-testid=${id}]')?.textContent ?? null`;
+  check((await ev(tx('exec-refused'))) === exec, `${L}: the executive page's refusal sentence points to no asks`, await ev(tx('exec-refused')));
+  if (M === 'ours') {
+    check((await ev(tx('exec-asks-waits'))) === WORDS.asks, `${L}: the asks section reads "${WORDS.asks}"`, await ev(tx('exec-asks-waits')));
+    const ours = await ev(`[...document.querySelectorAll('[data-testid=exec-asks-ours] [data-testid=ask]')].map(a=>a.dataset.code+'|'+a.textContent)`);
+    const want = 'current_errata|A new run, sealed after this run’s errata, so the CFO lens shows a score with no errata standing against it.Ask: This is ours to fix before the review: can the corrected record be sealed in a new run?';
+    check(JSON.stringify(ours) === JSON.stringify([want]), `${L}: followed by the vendor-side ask, current_errata with its question`, JSON.stringify(ours));
+    check(!(await ev(`!!document.querySelector('[data-testid=exec-asks-mixed],[data-testid=exec-asks-none],[data-testid=exec-asks]')`)), `${L}: no other asks text`);
+  } else {
+    check((await ev(tx('exec-asks-mixed'))) === WORDS.asks, `${L}: the asks section reads "${WORDS.asks}"`, await ev(tx('exec-asks-mixed')));
+    check(!(await ev(`!!document.querySelector('[data-testid=exec-asks-waits],[data-testid=exec-asks-ours],[data-testid=exec-asks-none],[data-testid=exec-asks]')`)), `${L}: no "waits on us" and no other asks text`);
+    const codes = await ev(`[...document.querySelectorAll('[data-testid=cfo-reasons] [data-testid=ask]')].map(a=>a.dataset.code)`);
+    check(codes.includes('reference_example') && codes.includes('current_errata'), `${L}: a customer-side reason (reference_example) among the CFO reasons, with current_errata`, JSON.stringify(codes));
+  }
+  check((await ev(tx('cfo-asks-pointer'))) === WORDS.box, `${L}: the refusal box's last line reads "${WORDS.box}"`, await ev(tx('cfo-asks-pointer')));
+  const body = await ev(`document.body.textContent`);
+  check(!/the 0 asks|What would meet them is under/.test(body), `${L}: nowhere on the page a pointer to asks that don't exist`, (body.match(/.{0,60}(the 0 asks|What would meet them is under).{0,60}/) || [''])[0]);
+  await ev(`(()=>{window.print=()=>{};return true})()`);
+  await ev(`document.querySelector('[data-testid=print-case]').click()`);
+  check(await waitFor(`${RECORD}.includes('print request')`, 15000), `${L}: printed by its Print button`, await ev(RECORD));
+  await sleep(800); await pdf(`${L}_button`);
+  await ev(`(()=>{window.dispatchEvent(new Event('afterprint'));return true})()`); await sleep(500);
+  await go(`/runs/${EXP.fixture}/case?lens=cfo`); await waitFor(READY, 30000); await sleep(1200);
+  await pdf(`${L}_browser`);
+  check(!(await ev(RECORD)).includes('print request'), `${L}: printed by the browser's print (no print request named)`);
+}
+
 if (SECTIONS.includes('widths')) {
   await go(`/runs/${EXP.wide.id}/case`); await waitFor(READY, 30000); await sleep(1000);
   for (const w of [390, 1024, 1250, 1440]) {

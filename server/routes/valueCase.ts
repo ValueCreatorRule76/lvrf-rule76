@@ -3,7 +3,7 @@ import type { Pool } from 'pg';
 import { isUuid } from './params.js';
 import { isOtherTenant } from '../lib/tenantScope.js';
 import { respondServerError } from '../lib/serverError.js';
-import { askFor, oneStep } from '../lib/caseQuestions.js';
+import { askFor, oneStep, OURS_CODES } from '../lib/caseQuestions.js';
 import { bestOf, rank, sealedAsks, type SealedEvidence } from '../lib/sealedAsks.js';
 import { falsifierSentence } from './valueHypotheses.js';
 
@@ -105,7 +105,8 @@ export function valueCaseRouter(pool: Pool): Router {
         cfo = {
           policy: policy ?? null,
           refused: reasons.length > 0,
-          reasons: reasons.map((c) => askFor(c, r.account, metric, unit)),
+          // §41 F1: `ours` marks a reason the vendor clears (OURS_CODES), so the page never asks the customer for it.
+          reasons: reasons.map((c) => ({ ...askFor(c, r.account, metric, unit), ours: OURS_CODES.has(c) })),
           reference_example: Boolean(marker),
         };
       }
