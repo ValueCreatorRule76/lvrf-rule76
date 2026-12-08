@@ -681,6 +681,11 @@ cut line applied first.
 - DONE (8 Dec 2026 UTC, deployed at `859a871`, Gate C clean; LVRF_PLAN §39): **A closed W6 is badged "Next" while the run is locked** (Brad, 7 Dec 2026, from W6's Gate B). With a locked run,
   W6 says "evidence added now would not be in it" and shows no form, yet its badge reads "Next". A closed step should
   not present as the next one.
+- **Run source labels as a governed display label, if more code-like ones appear** (Brad, 8 Dec 2026, at §40's
+  approval, D1). §40 gives the five code-like sealed labels on prod (`curia_validated`, `curia_outside_in`,
+  `curia_lot_acceptance`, `customer_zero`, "Scott's: scotts_outide_in") a display-only plain label from a small client
+  map. If more appear, plain labels become a governed display label: a steward act, audited, never more entries in the
+  client map. The sealed label itself never changes.
 - **The record line's printed date stays on one line** (Brad, 8 Dec 2026 UTC, from §39's Gate B). On the value case
   printed by its Print button the record line wraps inside the date, at "2026-", so "printed 2026-" ends one line and
   "12-08 (UTC)" begins the next. The date (and "(UTC)") should never break; the line may wrap only between its

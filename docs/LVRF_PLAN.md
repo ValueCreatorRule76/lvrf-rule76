@@ -7984,3 +7984,246 @@ Each step says what it writes:
 6. **Open the account where you saw W6 badged "Next"** and read its badge and step 2. Writes nothing.
 
 **Gate C** then counts exactly one new session and one new `print_request`, and no other write.
+
+## 40. Wording: plain words and small layout from 3.1 (planned 8 Dec 2026, from 3.1 and Brad's UX review; **approved by Brad, 8 Dec 2026, with D1–D7 as recommended and two changes: D2's `non_customer_credit` sentence, and a 3.1 item for D1**; branch `wording`)
+
+**Value spine stage:** `return`, mostly: the screens and the printed record a value engineer takes to the CFO. Items
+10 and 11 serve `measure` and `verify` (what the score rests on and what it is waiting for).
+
+**Where the items come from.** Items 1–7 are 3.1's "From Brad's UX review (7 Dec 2026)" (a)–(h); 12 is 3.1's
+register items (e) U-20 and (f) the prefix hole; 13 is 3.1's "The record line's printed date stays on one line". Four
+were added by Brad at this plan's request (8 Dec 2026), not on 3.1 before: the erratum's plain meaning (8), the header
+naming the line (9), the asks under each score (10), and no plan or build references on screen (11).
+
+**Database and sealed payloads: nothing changes.** No migration, no change to `hardening.sql`, no change to any
+composer. No run's or story's payload or hash changes. Scotts' label and every other sealed label stay byte for byte;
+only their display changes. Nothing can be orphaned. Two server changes, both read-side: `screenMessage.ts` (item 12)
+and an added key on `GET /api/runs` (item 8).
+
+**Two findings while planning.**
+- **The provenance problem is wider than Scotts.** All 27 runs on prod carry a sealed run source label, and 24 are
+  code-like: `curia_validated`, `curia_outside_in`, `curia_lot_acceptance`, `customer_zero`, and Scotts run 1's
+  "Scott's: scotts_outide_in". The badge uppercases them.
+- **"Its spread not below 12" is wrong, not just unclear.** The ruling (S6, §25: "dispersion only from n = 12") gives
+  the spread only from 12 verified outcomes; nothing has to be at least 12.
+
+### 1. The items
+
+**1. Sign out hidden at about 1250 px.**
+- **Files:** `AppHeader.tsx`, `ActorBar.tsx`. The desktop row is `flex-wrap`, with the actor bar `min-w-[260px]
+  flex-1`. The cause is found by reproducing it first.
+- **Check:** a walk sweeps widths from 640 to 1600 px in 10 px steps. At each width "Sign out" is wholly inside the
+  viewport and is the top element at its centre (`elementFromPoint`), and there is no sideways scroll.
+- **Break:** **H**, the fix taken out, caught at the failing widths.
+
+**2. Runs' "Walked" as plain local dates (§28).**
+- **Files:** `RunsTable.tsx:143`, using the existing local-date helper (§28).
+- **Check:** every Walked cell matches the local date format; none contains a "T" or "+00".
+- **Break:** **WK**, back to `r.walked_at`, caught.
+
+**3. One dash for an empty value, and one confidence format.**
+- **Files:** the War Room tiles (`WarRoomPage.tsx:200–206`), `HealthCard.tsx:54`, `AccountResearch.tsx:318`,
+  `OutsideInWalk.tsx:460` (the dash); `RunsTable.tsx:129` (it reads "25.0") and `InstitutionPage.tsx:554` (the score
+  format).
+- **Rule:** an empty value is "—" (em dash), nothing else. Every score shown is "n / 100", with the band beside it where
+  there is room, through the existing `ConfidenceBadge` or its words.
+- **Checks:** a source check that no `confidence_score` renders bare; the rendered sweep (`plain_words_sweep`) finds no
+  "-", "–" or "n/a" standing alone as a value, and no score not followed by " / 100".
+- **Breaks:** **DA** (a "–" back on a tile) and **CF** ("25.0" back on Runs), each caught.
+
+**4. Run source labels (Scotts run 1 and the rest).**
+- **Traced:** `value_runs.source_fixture` is the run form's "Run source label (required)" (`RunControls.tsx`,
+  `OutsideInWalk.tsx` W7). It is typed by a person at produce, sealed in the locked row and in the payload
+  (`sourceFixture`), and protected by `value_runs_locked_immutable`. Scotts run 1's is "Scott's: scotts_outide_in",
+  typo included.
+- **Change (D1):** each of the five code-like sealed labels on prod gets a display-only plain label (e.g.
+  `curia_validated` becomes "Curia: validated walk"), with the recorded text beneath, as recorded and not uppercased:
+  "recorded as: Scott's: scotts_outide_in". A label not in the map shows as recorded, in its own case, never uppercased.
+  The run form gains a hint: "In plain words, e.g. 'Outside-in walk: published sources only'".
+- **Files:** `RunsTable.tsx` (`ProvenanceCell`), a small map in `client/src/lib/`, `RunControls.tsx`,
+  `OutsideInWalk.tsx`.
+- **Check:** each of the five shows its plain label and its recorded text, byte equal to the row.
+- **Break:** **PV**, the badge's uppercase back on the recorded text, caught.
+- **3.1 (Brad, 8 Dec 2026, at approval):** if more code-like run labels appear, plain labels become a governed display
+  label (a steward act, audited), not more entries in the client map.
+
+**5. What Health's percentage measures.**
+- **Files:** `HealthCard.tsx:20`: one sentence under the badge, "N% of the health model, by weight, has a measured
+  event. The rest is unmeasured, never scored as zero." `RunsTable.tsx:46`: "band · N% measured". N is `coverage_pct`,
+  which is `measuredWeight` (`healthModel.ts:145`).
+- **Check:** both texts present; N equals the payload's `coverage_pct`.
+- **Break:** **HE**, the sentence removed, caught.
+
+**6. The War Room's spread, and its empty state said once.**
+- **Files:** `WarRoomPage.tsx:251` and `:196–218`; `CohortCard.tsx:43` when on the War Room.
+- **The spread:** "It is not reported until there are {5} verified outcomes, and its spread is not given until there
+  are {12}." The numbers still come from the API (`book.ts`, `CONFIRMATION_GAP_MIN` and `_DISPERSION_MIN`), never
+  restated.
+- **The empty state (D6):** with no live customer accounts, the tiles, the table, the confirmation-gap section and the
+  cohort card's "No live customer engagements" give way to one sentence: "No live customer accounts yet: the War Room
+  counts only those. Reference examples and your own account are listed below, never counted." "Not in the book" stays.
+- **Checks:** on prod's state (an empty book): the empty sentence once, no "—" tiles; the gap sentence as above.
+- **Breaks:** **SP12** (the old sentence back) and **E2** (the tiles shown with the empty sentence), each caught.
+
+**7. Packs.**
+- **Files:** `IndustryPackPage.tsx`, `InstitutionPage.tsx` (its pack section).
+- **(a) Claimable as a hypothesis:** the group "What you can claim against" becomes "What you can claim, as a hypothesis,
+  not as a result", and under it: "A result is claimed only when the customer's own system of record measures it and a
+  named person there verifies it." The badge "Claimable" becomes "Claimable as a hypothesis".
+- **(b) Short measure names (D4):** the heading is the name up to its first " ("; the parenthetical opens the line
+  below, before the definition. E.g. "Average length of stay and LOS index", then "(observed length of stay ÷ expected,
+  …) — {definition}". Prod's longest name goes from 123 characters to 36. Confirmations keep the full name.
+- **(c) A contents list** at the top of each pack page: its groups, and each measure by its short name, as in-page
+  links.
+- **(d) Citations in the body font,** not mono (`:156`, `:222`, `:288`).
+- **Checks:** the wording; no heading contains " ("; each measure's full name is on the page (heading and the line below
+  together, word for word); the contents list has one entry per measure, each linking to it; no citation in
+  `font-mono`.
+- **Breaks:** **PK1** (the old title back), **PK2** (the full name back in the heading), **PK3** (a measure missing from
+  the contents), each caught.
+
+**8. A one-line plain meaning beside each erratum.**
+- The platform's line (`lvrf_erratum_line`) stays exactly as it is. A plain sentence per kind sits beside it, on screen
+  and in the printed value case. **Not in the story:** an issued story's words are what its hash covers, and a draft's
+  words would stop matching (D2).
+- **Files:** `server/routes/runsIndex.ts` adds `errata_kinds` (read only; equivalence will name the added key); the
+  client shows the sentence on Runs, the run page (`Workbench.tsx`, which already has the kinds), the account frame,
+  the workspace and the printed value case.
+- **Wording (D2, as approved):**
+  - `non_customer_credit`: "Some of this score's points rest on someone who doesn't work at the customer; under today's
+    rules they would not count."
+  - `unsourced_figure`: "A figure in this run has no source on record, so it can't be relied on."
+  - `misstated_finding`: "One of this run's findings says something its sealed record doesn't support."
+  - `link_correction`: "Evidence links were corrected after the run was sealed; the sealed score stays as it was."
+- **Check:** every place that shows a platform line shows its kind's sentence; the platform line is byte equal to
+  `lvrf_erratum_line`.
+- **Break:** **ER**, one kind's sentence missing, caught.
+
+**9. The account header names the line its score belongs to.**
+- **File:** `AccountFrame.tsx:66`: "Latest locked run on {engagement name} · {metric}, run N:", from the walk state the
+  frame already reads (`d.eng`). No new fetch.
+- **Check:** Curia's frame names its engagement and metric, the same as the workspace headline.
+- **Break:** **LN**, the line's name removed, caught.
+
+**10. The top one or two asks under each score (D3).**
+- **Where:** under the workspace headline score (`InstitutionPage.tsx:410`) and in each War Room row and card (the War
+  Room already reads asks, `asksOf`). The first two asks in the gap register's order, then "and N more". Not in the
+  frame (one line) and not in print.
+- **Check:** the two asks shown equal the gap register's first two for that outcome.
+- **Break:** **AK**, the order reversed, caught.
+
+**11. No plan or build references on screen.**
+- `AccountResearch.tsx:141` loses "(3.0 item 3)". `check_plain_words.mjs`'s `PLAN_CODE` adds `\b\d\.\d item \d+\b` and
+  "(3.0" / "(3.1".
+- **Check:** the source check passes; the rendered sweep is clean.
+- **Break:** **PC**, "(3.0 item 3)" put back, caught.
+
+**12. Every refusal reads as a plain sentence (D5).**
+- **The prefix gap:** six database raises begin "LVRF: <table> <id>" with no colon, so the strip leaves the table and
+  full id: `value_run % is locked`, `evidence % is AI-sourced`, `evidence % citation resolution is final`,
+  `institution % would have`, `account % would have`, `erratum % is final`. `server/lib/screenMessage.ts` gives each its
+  plain sentence (a server-side map; the raise text and the database unchanged).
+- **A new check:** every `RAISE EXCEPTION` in `hardening.sql`, passed through `screenMessage`, leaves no
+  `[a-z_]+_[a-z_]+` table name and no UUID (extends `verify_plain_refusals.sh`).
+- **U-20 (the command line, not a page):** `scripts/grant_access.ts` checks the grantee is current, non-simulated vendor
+  staff before writing, and says so: "<name> is not current vendor staff, so they can't be granted access." The
+  database guard stays as the second layer.
+- **Breaks:** **RF** (one map entry removed: that raise fails the check) and **U20** (the script's check removed: the
+  raw text returns), each caught on a clone.
+
+**13. The record line's printed date on one line.**
+- **Files:** `client/src/components/print/` (`PrintRecordLine`), `ValueCasePage.tsx` / `StoryPage.tsx` where the line is
+  built.
+- **Fix (D7):** the date cannot break: a word joiner (U+2060) after each hyphen in the `@page` margin-box text; if Chrome
+  breaks there anyway, a non-breaking hyphen (U+2011). The PDF checks (`s3_walk`, `story_pdf_check.py`,
+  `verify_value_case`'s print walk) compare with U+2060 removed, and look for the date whole on one line.
+- **Break:** **DT**, the joiner removed, caught on the button-print value case at the width where it wrapped.
+
+### 2. Walks that drive or read these pages (each changes with its page)
+
+- `s5_walk.mjs` / `verify_s5_account_frame.sh`: "Latest locked run", `frame-confidence-run`, `runs-row`.
+- `s6_walk.mjs` / `verify_s6_war_room.sh`: `book-empty`, `confirmation-gap`, tiles, confidence.
+- `pack_research_walk.mjs`, `s1_walk.mjs`: "What you can claim".
+- `account_research_walk.mjs`: "Not pinned".
+- `verify_c3.sh`, `verify_c3b.sh`, `verify_story.sh`: the erratum lines (they stay byte equal; the sentence is added
+  beside them).
+- `verify_value_case.sh`, `verify_signin_p2a.sh`: Walked.
+- `verify_accounts_home.sh`, `verify_signin_p1.sh`: Sign out.
+- `l41_walk.mjs`, `s3_walk.mjs`, `story_walk.mjs`, `story_pdf_check.py`, `verify_s3_print_family.sh`: the record line.
+- The 23 scripts that read errata, provenance or "/ 100" (`c2_walk`, `c3b_walk`, `corrections_walk`, `lineage_walk`,
+  `plain_words_sweep`, …): each re-run, and changed only where a check reads the old text.
+- `verify_plain_words.sh`, `verify_plain_refusals.sh`, `verify_plain_server.sh`: the new patterns and the raise check.
+
+### 3. The refusal register
+
+No version 1 database rule changes. Rows touched:
+- **U-20** (Finding 2) and **LRF-ACC-13:** the command line now refuses first, in a plain sentence. Proof from the new
+  check; status "tested at the command line".
+- **The error-path prefix gap** ("The rest", 7): closed by the check over every raise; its proof quoted, the six raises
+  named.
+- **A new row for the confirmation gap's refusal:** "Report the confirmation gap over fewer than 5 verified outcomes, or
+  its spread over fewer than 12". At the route (`book.ts`). Proof from `verify_s6_war_room` if a check attempts it;
+  otherwise untested.
+- **Version 2 (the page layer):** no new page-only refusal.
+
+### 4. Decisions (Brad, 8 Dec 2026: D1–D7 as recommended, with two changes)
+
+- **D1. Run source labels:** a display-only plain label for the five sealed code-like labels on prod, with the recorded
+  text beneath, never uppercased; others as recorded; a hint on the form. **Change (Brad):** on 3.1, if more code-like
+  labels appear, plain labels become a governed display label (a steward act, audited), not more client-map entries.
+- **D2. Erratum meanings:** the four sentences in item 8, on screen and in the printed value case, never in the story.
+  **Change (Brad):** `non_customer_credit` reads "Some of this score's points rest on someone who doesn't work at the
+  customer; under today's rules they would not count."
+- **D3. Asks under the score:** the workspace headline and the War Room; the top two, in register order; not in the
+  frame or in print.
+- **D4. Short names:** the display rule (heading up to the first " (", the rest below). No data change.
+- **D5. Refusal sentences:** the server-side map; no change to `hardening.sql`.
+- **D6. The War Room when empty:** one sentence in place of the tiles, table, gap section and cohort card; "Not in the
+  book" kept.
+- **D7. The date:** the word joiner; a non-breaking hyphen if Chrome breaks there anyway.
+
+### 5. Tests (copied in full, as approved)
+
+1. Each item's checks pass, and each break is caught with its control:
+   - H, WK, DA, CF, PV, HE, SP12, E2, PK1–3, ER, LN, AK, PC, RF, U20, DT;
+   - each file restored byte-identical.
+2. `verify_plain_words`, `verify_plain_refusals` and `verify_plain_server`:
+   - the new plan-code patterns;
+   - the check over every `RAISE` in `hardening.sql`;
+   - the source check is clean, and the rendered sweep is clean on the 14 Nov copy.
+3. The walks in section 2 re-run, each changed only where it reads the old text, and each passing.
+4. `verify_story` on a fresh restore of `lvrf-pre-os-20261126T161631Z.dump`. It must pass with every existing break caught. The story's words and hashes are unchanged, and only the record line's date joiner is new.
+5. `verify_s3_print_family`, `verify_value_case` and `verify_story`'s PDF checks: the record line whole, with the date on one line, on every page. Also `verify_s3_print_family` run on its own with the system's `TMPDIR`.
+6. The full regression on a fresh 14 Nov restore: 65 passed and `verify_story` not run. Then `lvrf_prodcopy` is restored to 14 Nov again. The tree is checked by hand at start and end.
+7. Equivalence against the deployed commit (`859a871`) on the 26 Nov copy:
+   - every GET identical, apart from the one added key, `errata_kinds` on `/api/runs`, which the report names;
+   - no route added or removed.
+8. Print each template to PDF and look at every page:
+   - the value case by the button and by the browser's print;
+   - the story in both forms;
+   - the point of view.
+
+   Each page carries the banner and the hash. The record line is whole, with its date on one line. The erratum sentences appear on the value case and not on the story.
+9. At 390, 1024, 1250 and 1440 px: no sideways scroll on Accounts home, an account, Runs, the War Room, a pack page and the value case, with Sign out reachable at each.
+10. Before Gate A, diff the branch against main for every file a verify script breaks.
+11. A clean build in a fresh worktree gives the bundle names Gate B expects.
+
+### 6. Gate B (Brad, on prod, after the deploy)
+
+No migration and no hardening change. The box steps follow W6's form: backup (TOC 990), pull, 57 migrations none
+pending, deploy with the expected bundle, the read-only checks. Then Brad's look:
+1. **Sign in.** Writes **one session**.
+2. **At about 1250 px wide,** Sign out is visible. Writes nothing.
+3. **Runs:** Walked as plain dates; scores "n / 100"; Scotts run 1 with its plain label and "recorded as: Scott's:
+   scotts_outide_in"; Health "· N% measured"; each erratum with its plain sentence. Writes nothing.
+4. **Curia's account:** the frame names its line; the workspace score with its top asks beneath; Health's sentence; no
+   "(3.0 item 3)" in Research. Writes nothing.
+5. **War Room:** the empty state said once; the confirmation gap's sentence. Writes nothing.
+6. **A pack page:** the contents list, short headings, "as a hypothesis, not as a result", citations in the body font.
+   Writes nothing.
+7. **Curia's value case, printed by the button:** writes **one `print_request`**; on every page the date on one line,
+   and the erratum sentences.
+8. **Curia's issued story, printed:** writes nothing; its words unchanged, the date on one line.
+
+**Gate C** then counts exactly one new session and one new `print_request`, and no other write. U-20's refusal is
+proven on a clone only; no access grant is attempted on prod (rule 9).
