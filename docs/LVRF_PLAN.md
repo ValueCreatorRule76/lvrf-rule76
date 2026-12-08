@@ -8271,3 +8271,134 @@ first):
    confidence card; "Not in the book" lists Curia and Scotts (reference examples) and the tenant's own account. Writes nothing.
 7. **Curia's value case, printed by the button:** writes **one `print_request`**; on every page the banner, the hash and
    the record line whole, its date on one line. **No erratum sentence** (item 8, narrowed: §41).
+
+## 41. The value case discloses its run's current errata (planned 8 Dec 2026, from §40's Gate A; **approved by Brad, 8 Dec 2026, with D1–D5 as recommended and D4's ask reworded**; branch `case-errata`)
+
+**Spine stage:** `verify` and `return`. A value case is what the CFO reads, and "a sealed score never appears without
+its current errata" (Brad, 8 Dec 2026, §40 Gate A ruling).
+
+**Why:** the value case has never shown errata. Its banners come from its own route: the reference marker,
+outside-in, and unverified. Curia run 13's printed case carries three current errata and says nothing of them. Curia
+run 1's case, printed this week, has the same gap. The story already shows each run's current errata, using the
+platform's lines. **Until §41 is deployed, no value case is given to anyone outside Brad** (§40, Gate A rulings, 1);
+whether that lifts at §41's close is Brad's call at Gate C.
+
+### 1. What changes
+
+**The route, `GET /api/value-runs/:runId/case`** (`server/routes/valueCase.ts`):
+- It adds `errata`: the run's **current** errata only (never a superseded one), each as `{ id, kind, line,
+  recorded_on }`.
+- `line` is `lvrf_erratum_line()` with "erratum: " dropped, exactly as `story.ts` does, and in
+  `lvrf_run_erratum_line`'s order (recorded_at, kind, id). The words are therefore byte-equal to the story's and the
+  Runs list's.
+- It is read only. Nothing sealed changes and nothing is recomputed.
+- Following ruling (c), the erratum's recorded text (what was wrong, what is right, why) is not shown. That stays on
+  the run page.
+
+**Where they sit (D1):**
+- **On every printed page, and on screen,** one line in the banner stack, under UNVERIFIED, in `--warning` like the
+  story's erratum lines. For example: "3 ERRATA, recorded after sealing; the sealed record is unchanged: a link
+  corrected since sealing; not recomputed · 45 of these points rest on a person who is not customer-side · its
+  baseline, 214, has no source on record".
+- The banner stack is already the print header that repeats on every page, so the line reaches the cover and every
+  page, including every page that shows the score.
+- One erratum reads "ERRATUM, recorded after sealing; …".
+- The longest such line on the copy is 179 characters; it wraps, never clips.
+- **On the executive page, beside the score:** a short list under the stats, "Errata on this run". It shows each line
+  with its §40 plain sentence beneath it.
+- **A run with no current errata** shows neither.
+
+**The CFO lens (D2):** a run with any current erratum is **refused under the CFO lens**. It gets a new reason,
+`current_errata`, and its ask (D4), alongside any other reasons.
+- **Why:** the lens never shows a CFO a sealed score that the record itself marks as wrong.
+- **No arithmetic:** the threshold still compares the **sealed** score. Nothing subtracts the errata's points, because
+  C3 forbids a recomputed total.
+- **The general lens** shows the case, with its errata.
+
+**The register:**
+- **New route row, LRF-DOC-51:** "Show a value case under the CFO lens while its run has a current erratum"
+  (`valueCase.ts`). Its proof is the new check, with break EC.
+- **New page-layer row, version 2, LRF-DOC-52:** "Render a value case's sealed score without its run's current
+  errata". Page only. Its proof is the walk, with breaks EB and EM.
+
+**The walks** (the `CLAUDE.md` rule): at build start, the build searches every walk that reads what the value case no
+longer shows, or shows differently, taken from the rendered page.
+- **Candidates already found:** `verify_s3_print_family` (it compares case text with main, so it must declare the new
+  lines), `verify_value_case` (every CFO reason code needs an ask), `wording_walk`, `l41_walk`, `s1_walk`, `s5_walk`,
+  `promised_walk`, `plain_words_page`, `verify_plain_words` and `verify_s1_hypothesis_rule`.
+- The Gate A record lists the terms searched and the walks found.
+
+### 2. Decisions (Brad, 8 Dec 2026: D1–D5 as recommended, D4's ask reworded)
+
+- **D1. Placement:** the bounded line on every page, plus the sentences once on the executive page.
+- **D2. CFO lens:** refuse while any current erratum stands.
+- **D3. Which errata:** current only, in the story's words and order ("as the story does").
+- **D4. The CFO ask** (vendor-side, like `no_lens`), as reworded by Brad:
+  - need: "A new run, sealed after this run's errata, so the CFO lens shows a score with no errata standing against
+    it."
+  - question: "This is ours to fix before the review: can the corrected record be sealed in a new run?"
+- **D5. Out of scope:** the point of view already shows erratum lines (without sentences), and Accounts home is
+  already on 3.1. Neither is in §41.
+
+### 3. The checks: `verify_case_errata.sh` (new)
+
+It runs on a clone of the 14 Nov copy, plus a story mode on the 26 Nov copy.
+
+- **Route:** for all 26 runs, `errata` equals SQL: current only, `lvrf_erratum_line`, in order, `[]` where there are
+  none. One erratum is superseded through its route on the clone; then only its successor shows.
+- **Page, on screen and printed by the button:**
+  - Curia run 13: the line on every page and the three sentences on the executive page. The button writes one print
+    request.
+  - A run without errata: no line and no list.
+- **Browser print:** the same content, and it writes nothing.
+- **CFO:** the CFO-shown fixture (as s3's: shown at 55 or more, actual from a system of record) is shown first. Then a
+  link-correction erratum is recorded on it through `POST /api/value-runs/:runId/errata` as the steward (by route, on
+  the clone, and so named, not proven through the page). After that it is refused with `current_errata` and its ask,
+  and the general lens shows the erratum.
+- **Story mode (26 Nov copy):** for every run in Curia's issued story, the case's lines are byte-equal to the story's,
+  `misstated_finding` included.
+- **Breaks:**
+  - **EB:** the line taken out of the print header;
+  - **ES:** the superseded filter removed;
+  - **EM:** a sentence missing;
+  - **EC:** the CFO errata reason removed;
+  - **EO:** the order reversed.
+
+### 4. Equivalence against `cca7409` (the 26 Nov copy)
+
+- Every GET is identical apart from the added key `errata` on `/api/value-runs/:id/case`, under both lenses.
+- Under `?lens=cfo`, each run with current errata gains one entry in `cfo.reasons` (`current_errata`).
+- `cfo.refused` is unchanged on that copy, because every such run is a reference example and already refused.
+- The report names each of these. No route is added or removed.
+
+### 5. Tests
+
+1. `verify_case_errata` on a fresh 14 Nov restore: every check passes, each break (EB, ES, EM, EC, EO) is caught with its control, and each file is restored byte-identical.
+2. `verify_case_errata`'s story mode on a fresh restore of `lvrf-pre-os-20261126T161631Z.dump`: for every run in Curia's issued story, the value case's errata lines are byte-equal to the story's, `misstated_finding` included.
+3. The walks found by the search are re-run. Each is changed only where it reads what §41 changes, and each passes. The Gate A record lists the terms and walks.
+4. `verify_value_case`: every CFO reason code, `current_errata` included, has its ask.
+5. `verify_plain_words`: the source check and the rendered sweep are clean with the new text.
+6. The full regression on a fresh 14 Nov restore: 67 passed and `verify_story` not run (68 scripts). Then `lvrf_prodcopy` is restored to 14 Nov again. The tree is checked by hand at start and end.
+7. `verify_story` on a fresh restore of the 26 Nov dump: it passes with every break caught, and the story's words and hashes are unchanged.
+8. Equivalence against `cca7409` on the 26 Nov copy: every GET identical, apart from the added `errata` key and the added `current_errata` entries in `cfo.reasons`, each named in the report. No route is added or removed.
+9. Print each to PDF and look at every page:
+   - Curia run 1's and run 13's value cases, each by the button and by the browser's print, under the general and CFO lenses;
+   - the CFO fixture's case after its erratum;
+   - a run with no errata.
+
+   Each page carries the banner, the hash, the record line whole, and the errata line where the run has errata. The sentences sit on the executive page. A run with no errata shows none.
+10. At 390, 1024, 1250 and 1440 px: no sideways scroll on a value case with three errata, and its errata line wraps whole.
+11. Before Gate A, diff the branch against main for every file a verify script breaks.
+12. A clean build in a fresh worktree gives the bundle names Gate B expects.
+
+### 6. Gate B
+
+- **Deploy:** client and server, no migration, 57 migrations, 233 triggers.
+- **Brad's look:**
+  1. Sign in: writes one session. A Sign out, if pressed, revokes one.
+  2. Open Curia run 1's value case, general lens: the errata line on screen, and the list beside the score.
+  3. Press Print: writes one `print_request`. On every page, check the errata line, the banner, the hash, and the
+     record line whole.
+  4. Print with Cmd+P: writes nothing.
+  5. Switch to the CFO lens: refused, with the errata ask among its reasons. Writes nothing.
+- **Gate C** counts exactly those writes.
