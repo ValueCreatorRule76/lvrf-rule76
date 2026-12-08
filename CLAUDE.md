@@ -258,7 +258,11 @@ spines happened because canonical values were restated with nothing declaring au
   state:** each testid and string, taken from the rendered page rather than the diff, including everything newly hidden
   behind a condition. It searches every file that can hold a walk (`scripts/*.sh` heredocs included), changes each match
   with the page, and lists the terms and walks in the Gate A record. (Brad, 8 Dec 2026: §40's D6 hid `BookConfidence`
-  and `CohortCard`; only the regression found `verify_cohort`.)
+  and `CohortCard`; only the regression found `verify_cohort`.) **It also finds every walk that reads a container's
+  whole text** (`innerText`, `textContent`, a clone's text) **where the change adds an element inside that container**,
+  even when the walk strips some of the container's children first, and lists those too. (Brad, 8 Dec 2026: §42 put
+  the erratum's sentence inside the span whose whole text `verify_accounts_home` reads; the search passed it as a
+  sibling, and only the regression found it.)
 - **Gate B steps that ask Brad to act in the browser name every row the act writes,** and Gate C counts them: pressing
   the value case's Print writes a print request; signing in writes a session (Brad, 7 Dec 2026: deps-dec's Gate C found
   a print request the steps had not named).

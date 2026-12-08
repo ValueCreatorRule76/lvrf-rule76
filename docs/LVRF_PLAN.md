@@ -8436,7 +8436,7 @@ Recorded after Gate A at `0a1b015` (`BUILD_STATUS.md`, "The value case discloses
 5. **"with" for one reason.** The executive line read "for one reason …, each with the question that clears it"; it
    now reads "with" for one reason and "each with" for more. Found in Test 9, fixed with F1.
 
-## 42. 3.1 cleanup: errata sentences, one word, the record line, the ledger, run 13's page one (planned 8 Dec 2026, from §40's Gate A and Gate B and §41's Gate C; **approved by Brad, 8 Dec 2026, with D1–D3 as recommended**; branch `cleanup-dec`; target: closed by 12 Dec, and no gate is shortened to meet it)
+## 42. 3.1 cleanup: errata sentences, one word, the record line, the ledger, run 13's page one (planned 8 Dec 2026, from §40's Gate A and Gate B and §41's Gate C; **approved by Brad, 8 Dec 2026, with D1–D3 as recommended**; branch `cleanup-dec`; target: closed by 12 Dec, and no gate is shortened to meet it; **Gate A 8 Dec 2026** at `9d390ba`, with the walk fix `412c13a` (`BUILD_STATUS.md`, "3.1 cleanup (LVRF_PLAN §42) — Gate A"))
 
 **Spine stage:** `verify` and `return`. Every item is about how a sealed record and its errata read, on screen or on paper.
 
@@ -8552,3 +8552,44 @@ At build start, each testid and string is taken from the rendered page, not the 
   5. Curia run 1's value case, Print by the button: writes one `print_request`. On every page, "printed" and its date are on one line. Note the short id.
   6. `fb473904`, one page, printed by the browser: the gap row in the ledger. Writes nothing.
 - **Gate C** counts exactly those writes.
+
+### Gate A rulings and departures (8 Dec 2026)
+
+Recorded after Gate A at `9d390ba`, with the walk fix `412c13a` (`BUILD_STATUS.md`, "3.1 cleanup (LVRF_PLAN §42) —
+Gate A"). Each is Brad's ruling, or a departure recorded for him, during the gate.
+
+1. **A walk the search missed: `verify_accounts_home`** (Brad, 8 Dec 2026: fix it as its own commit, rerun it on a fresh
+   14 Nov restore, record the miss). The full regression at `9d390ba` failed it, 61/2: its check "every engagement line
+   is "run N · n / 100 · Band"" reads the whole text of each row's `span.block` and strips `headline-erratum` first.
+   §42 put `ErratumMeaning` (`erratum-meaning`) beside that line inside the same span, so the sentence ran into the run
+   line ("…· MediumSome of this score's points…"). The build's search had listed the walk as unchanged, reasoning that
+   the sentence is a sibling element; it is a sibling of the line but inside the container the walk reads whole. The
+   fix (`412c13a`) strips `erratum-meaning` too; the page is unchanged. Rerun on a fresh 14 Nov restore: 63/0. No
+   other walk strips an erratum line out of a container it then reads. Brad's two sharpenings follow from it, in the
+   same commit as this record: `CLAUDE.md`'s walk-search rule now also finds every walk that reads a container's whole
+   text where the change adds an element inside it, and 3.1's testid inventory records each walk's whole-text
+   containers.
+2. **`CohortCard`'s empty line says "accounts" too.** Beyond §1 item 2, `CohortCard.tsx`'s "No live customer
+   engagements." became "No live customer accounts.", by D3. `wording_walk` now reads the empty card by its testid
+   (`book-empty`), not its words.
+3. **The point of view's day-form date is joined too.** `joinDates` also joins "8 Dec 2026" (day, month, year) with
+   no-break spaces, so the point of view's "Printed 8 Dec 2026" keeps together like the ISO form. `verify_pov_print`
+   and `plain_words_page` read the text with the no-break space turned back into a space.
+4. **The misstated-findings batch runs by route in `verify_cleanup_dec`,** on its clone, named "not proven through the
+   page". On the 14 Nov copy Curia's runs carry no `misstated_finding` errata and W7's run had none; the batch (41
+   errata on the clone) gives W7 a line to check and run 13 its fourth erratum. Curia's internal story is issued by
+   route on the clone too, for the one-page ledger on the 14 Nov copy.
+5. **The one-erratum comparison with main is made first,** before any act on the clone: main's client served from a
+   worktree at `e2f0665` on the same Vite port (the server's same-origin check names one), its page one and print
+   header compared byte-equal to the branch's (run 2, 1,237 bytes). After the batch no run on the clone has exactly one
+   erratum.
+6. **Run 13 has four errata, not three:** four on the 14 Nov clone after the batch, four on the 26 Nov copy, and four on
+   prod (read-only, 8 Dec 2026). Where §4 and §7 say three, the checks read each of the run's current errata from SQL,
+   and Gate B's step 4 says four. On prod 25 runs carry two or more current errata (Curia run 1 `535387da` among them,
+   with two), and each prints in D2's form once §42 is deployed.
+7. **The one-page story's gaps depend on the copy.** On the 14 Nov clone (the story issued there) the ledger has 16
+   entries, and the one-page form shows 1–7 with "8–10 … What outside-in research found" and "11–16 … How it went"; on
+   the 26 Nov copy, `fb473904` has 22, shown as 1–7, "8–10 …", 11–16 and "17–22 … How it went". The full story shows
+   every entry and no gap row on both.
+8. **W7 sits inside workspace step 5, folded once done.** `cleanup_dec_walk` opens the step by its toggle before
+   reading W7 (`section[data-step]`).

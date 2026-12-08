@@ -19301,3 +19301,114 @@ until there is a real engagement; Curia's and Scotts' cases are reference exampl
 condition (until §41 is deployed, no value case is given to anyone outside Brad) ends; no value case goes to a customer
 before a real engagement, and Curia's and Scotts' cases go to Skillsoft only. One finding from Gate C is on 3.1, beside the Accounts home item: the workspace's W7 shows erratum lines
 without their plain sentences.
+
+### 3.1 cleanup (LVRF_PLAN §42) — Gate A, 8 Dec 2026
+
+Branch `cleanup-dec`. Client and scripts only: no migration, route, guard or hardening change.
+- `4e51197`, docs: §42 recorded, its Tests copied in full and byte-equal to the Tests as approved;
+- `9d390ba`: the build, with `verify_cleanup_dec` and its breaks, and the walks changed with the page;
+- `412c13a`: the walk the search missed, `verify_accounts_home` (below);
+- this commit, docs: the register's LRF-DOC-53, §42's Gate A rulings in the plan, this record, and Brad's two
+  sharpenings (`CLAUDE.md`'s walk-search rule; 3.1's testid inventory).
+
+Brad's `scripts/demo/` is in none of them.
+
+**The miss: `verify_accounts_home`** (LVRF_PLAN §42, "Gate A rulings and departures", 1). The full regression at
+`9d390ba` failed it, **61/2** (`9d390ba/regression/04_verify_accounts_home.log:15`, `:32`): "every engagement line is
+"run N · n / 100 · Band"" read "run 13 · 55 / 100 · MediumSome of this score's points rest on…" at 1280 and 390 px. The
+walk reads the whole text of each row's `span.block`, stripping `headline-erratum` first (`verify_accounts_home.sh:113`);
+§42's `ErratumMeaning` sits inside the same span. The build's search had found the walk by `headline-erratum` and
+passed it as unchanged because the sentence is the line's sibling; it did not ask what the walk reads whole. Brad's
+ruling (8 Dec 2026): the one-line fix as its own commit, a rerun on a fresh 14 Nov restore, the miss recorded here.
+`412c13a` strips `erratum-meaning` too; the page is unchanged. **Rerun at `412c13a`, a fresh 14 Nov restore: 63/0**
+(`9d390ba/rerun_accounts_home_412c13a/regression/01_verify_accounts_home.log:15`, `:32`). No other walk strips an
+erratum line from a container it then reads (searched over `scripts/`). From it, in this commit: `CLAUDE.md`'s
+walk-search rule also finds every walk that reads a container's whole text where the change adds an element inside
+it, and 3.1's testid inventory records each walk's whole-text containers and flags such a change before the
+regression starts.
+
+**Test 5, the full regression** (`run_regression.sh`, a fresh 14 Nov restore, at `9d390ba`, 21:16:15–22:45:14 UTC):
+69 of 69 run in 88 min. **67 passed, 1 failed** (`verify_accounts_home`, above), **1 not run** (`verify_story`, as
+expected), 0 refused by the port guard, 0 left a server running; **7,328 checks passed.** Afterwards: 0 listeners on
+watched ports, 0 npm exec/vite/tsx processes; `lvrf_prodcopy` restored to 14 Nov. With the rerun, every script passes.
+
+**Tests 1, 3, 4 in that regression:**
+- **Test 1,** `verify_cleanup_dec` **85/0** (`9d390ba/regression/12_verify_cleanup_dec.log`). Accounts home, each of its
+  4 lines with its sentence `:34`, the band "No live customer accounts yet" `:36`, "engagements yet" nowhere `:37`; W7
+  `:38`; "printed" and its date on one line on every page of the value case by the button and by the browser, the
+  point of view and the story both ways, with no date broken `:79`–`:93`; the one-page story's gap rows `:55`, `:94`;
+  run 13 (4 errata) in brief on page one, the run beginning there, the 4 full texts after "Errata, in full" `:96`,
+  `:97`; a run with one erratum (run 2) byte-equal on page one and in its print header to main's client at `e2f0665`
+  (1,237 bytes) `:21`. Every break caught with its control, each file restored byte-identical: AS `:101`/`:103`, WS
+  `:104`/`:106`, AW `:107`/`:109`, RP (on the PDF) `:110`/`:112`, LG `:113`/`:115`, RE `:116`/`:119`; print requests
+  as expected `:76`, `:120`; every edited file byte-identical to before the run `:124`–`:129`. The misstated-findings
+  batch and Curia's story are made by route on the clone, named "not proven through the page" (`:26`, `:27`).
+- **Test 3, the walk search.** Terms, taken from the rendered page: `headline-erratum`, `book-confidence`, "No live
+  customer engagements", `book-empty`, `w7-erratum`, `erratum-meaning`, `print-record-line`, `data-record-line`,
+  "printed ", `ledger-entry`, `ledger-n`, `ledger-ref`, `print-page-one`, `banner-erratum`, `banner-erratum-line`,
+  "Full text on page 1". Searched over `scripts/*.sh` (heredocs included), `scripts/lib/*` and every `.mjs`/`.ts` that
+  drives a page. **Changed with the page:** `verify_run_page` (the multi-errata header, the brief list on page one,
+  "Errata, in full"), `verify_pov_print` (the no-break space read as a space), `s6_walk` ("accounts yet"),
+  `wording_walk` (the empty cohort card by `book-empty`), `plain_words_page` (the no-break space), and, after the
+  regression, `verify_accounts_home` (above). **Read and unchanged:** the other `headline-erratum` readers
+  (`verify_c3`, `c3_walk`, `c3b_walk`, `wording_walk`), which read the line by its testid; the ledger readers
+  (`verify_story`, `story_walk`), which read the full story; the single-erratum "Full text on page 1" readers
+  (`verify_c2`, `verify_c3`, `verify_corrections`), whose text is unchanged; `verify_cohort`, `verify_s5_account_frame`,
+  `verify_s3_print_family`, `verify_case_errata`. All passed: in the regression, `verify_run_page` 274/0,
+  `verify_pov_print` 121/0, `verify_s6_war_room` 160/0, `verify_wording` 108/0, `verify_cohort` 79/0;
+  `verify_accounts_home` in its rerun.
+- **Test 4,** `verify_plain_words` **52/0**, the source check and the rendered sweep clean.
+
+**Test 2, story mode** on a fresh 26 Nov restore at `412c13a`: **31/0**
+(`9d390ba/story_26nov_412c13a/verify_cleanup_dec_story.out`). `fb473904`'s one-page ledger keeps its sealed numbers 1–22
+with two gap rows, "8–10: in the full story, under “What outside-in research found”." and "17–22: in the full story,
+under “How it went”."; every ledger reference resolves; the full story lists all 22 and no gap row; every story's
+payload hash unchanged (3 stories).
+
+**Test 6, `verify_story` on the 26 Nov copy** at `412c13a`: **699/0**, every break caught, the story's words and hashes
+unchanged (`9d390ba/story_26nov_412c13a/regression/01_verify_story.log`).
+
+**Test 7, equivalence against `dfcb586`, the deployed commit** (the 26 Nov dump), at `412c13a`: GETs 219, **identical
+219**, differing 0, added keys 0; non-200 on either side 10, the same 10 as at §41; GET routes at `dfcb586` 38, none
+added or removed (`9d390ba/equivalence_dfcb586_412c13a/`).
+
+**Test 8, every page looked at,** 7 PDFs, 41 pages, kept with the notes in `9d390ba/test8/` (`test8_notes.md`): Curia
+run 1's value case by the button and by the browser's print (4 pages each); run 13's run page (8); a run page with one
+erratum, Scotts run 2 (6, from `verify_run_page` rerun at `412c13a` with its PDFs kept, 274/0,
+`9d390ba/run_page_pdfs_412c13a/`); `fb473904` full (7) and one page (5); Curia's point of view (7). On every page the
+banner, the hash, and "printed" with its date on one line. Run 13's page one carries the four lines with their
+sentences and the run begins there; "Errata, in full" closes it. The one-page story shows its two gap rows; the full
+story none. Scotts run 2 prints as before §42, its erratum in full on page one. The case, point of view and run 13 PDFs
+come from `verify_cleanup_dec`'s run on the working tree just before the `9d390ba` commit, and the stories from its
+story mode just after; their check lines, ids and times aside, equal the runs at `9d390ba` and `412c13a` (105 and 39
+lines; the notes say how). Seen, not §42's: in a break's failure text, errata recorded by one batch at one instant
+are ordered by their ids, which differ between clones.
+
+**Test 9:** at 390, 1024, 1250 and 1440 px, no sideways scroll on Accounts home or on Curia's W7, each sentence beneath
+its line (`9d390ba/regression/12_verify_cleanup_dec.log:39`–`:46`).
+
+**Test 10, before the gate:** the branch against `main` for every file a verify script breaks
+(`9d390ba/test10/`: the diff of the 9 changed client files, and for each the verify scripts that name it). Every break
+anchor into them matched once in the build's check (66 anchors), and every script that breaks them passed in the
+regression, the rerun or the story run, each break applied and caught.
+
+**Test 11, the bundle:** a clean build in a fresh worktree at `412c13a` (`npm ci`, then `npm run build`, root and
+client): **`index-BbUH1d6u.js`** (806,494 bytes, sha256 `3bc7b930785e5ac7…`) / **`index-r16KBGh7.css`**
+(`9d390ba/test11/`). The JS changes from §41's deployed `index-B9tzjXe0.js`; the CSS does not. The bundle carries "No
+live customer accounts yet" ×3, "Full text at the end" ×2, "Errata, in full" ×1.
+
+**The tree, checked by hand** (the regression does not check it; 3.1): `git status --porcelain` empty and HEAD unchanged
+at the start and end of each run (`9d390ba`, 21:16:15 and 22:45:14 UTC; `412c13a`, the rerun 22:45:41–22:47:55, the
+story runs 22:48:10–22:54:55, `verify_run_page` 22:55:06–22:58:29, the equivalence 22:58:52–22:59:04). `412c13a` was
+committed with no run in progress; during the runs no repo file was written (only the scratchpad and the logs under
+`~/lvrf-backups/`). The clean build ran in its own worktree during the story runs.
+
+**Read from the box** (read-only, as `lvrf_app`, rolled back, 8 Dec 2026): HEAD `dfcb586`; 25 runs with two or more
+current errata, Curia run 13 (`0cb2bf96`) with four and run 1 (`535387da`) with two. Gate B's other expectations come
+from the record: 57 migrations, 233 triggers; §42 adds no migration.
+
+**Logs:** `~/lvrf-backups/regression-logs/9d390ba/` (the regression, the tree records, the `verify_accounts_home` rerun,
+the 26 Nov story runs, `verify_run_page` with its PDFs, the equivalence, Tests 8, 10 and 11), each file mode 600, with
+`SHA256SUMS` (70,622 files, most of them the Chrome profiles `verify_s3_print_family` leaves, kept as at §41; verified with `shasum -c`).
+
+**§42's Gate A is clean** (8 Dec 2026), at `9d390ba` with the walk fix `412c13a`.

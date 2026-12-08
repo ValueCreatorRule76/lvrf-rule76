@@ -93,7 +93,7 @@ is still on 3.1.
   - 1 in part by the verify scripts' helpers, the rest stated (LRF-REC-32);
   - 3 by a ruling only.
 - **Not counted as rules:** input validation, 225 refusals in 37 route files, one row per file.
-- **Not counted here:** [the page layer (version 2)](#the-page-layer-version-2), 4 rules, 3 of them tested.
+- **Not counted here:** [the page layer (version 2)](#the-page-layer-version-2), 5 rules, 4 of them tested.
 - **The 203 guard refusals reconcile.** The 203 refusals raised inside named database guards are 40 single-refusal
   guards (one row each), plus 161 sub-ids in multi-refusal guards, plus 2 merged into LRF-REC-4 (the act-present rule,
   whose refusal two guards also raise).
@@ -645,11 +645,18 @@ display, not a refusal, and the confirmation gap it no longer shows is refused a
 proofs come from §41's Gate A reruns at `0a1b015`, kept with their `SHA256SUMS` in
 `~/lvrf-backups/regression-logs/0a1b015/`. The page layer's count becomes 4 rules, 3 of them tested.
 
+**§42 (8 Dec 2026) adds LRF-DOC-53:** Accounts home and W7 never show an erratum line without its plain sentence. Its
+proofs come from §42's Gate A regression at `9d390ba`, kept with its `SHA256SUMS` in
+`~/lvrf-backups/regression-logs/9d390ba/`. §42's other items (the band's word "accounts", "printed" kept with its date,
+the one-page story's gap rows, a run's errata printed in brief on page one) are displays, not refusals. The page
+layer's count becomes 5 rules, 4 of them tested.
+
 | Id | What is refused | Where it is enforced | Proof | Status |
 |---|---|---|---|---|
 | LRF-DOC-48 | Print a value case whose print request was not recorded. The page says "The print request was not recorded, so the page was not printed." and does not call the browser's print. | **Page only:** `ValueCasePage.tsx:237` | No check attempts it: no script makes the print request fail and then looks for the print. (The route's own refusal of a request with no outcome is LRF-DOC-46, also untested.) | Enforced (page only, the weakest kind), untested |
 | LRF-DOC-49 | Print a story that is only a draft. A draft page offers no Print; only an issued story prints. | **Page only:** `StoryPage.tsx:232` (`StoryDraftPage` renders no Print control; `IssuedStoryPage` does, line 375) | `story_26nov/01_verify_story.log:38` "draft 1280: draft: no Print control (only an issued story prints)" (`story_walk.mjs:167`), and at 390 (`:65`); break B5, Print put on a draft, caught: `:655` "B5: caught — FAIL  B5: draft: no Print control (only an issued story prints)" (`verify_story.sh:492`) | Enforced (page only, the weakest kind) and tested |
 | LRF-DOC-52 | Render a value case's sealed score without its run's current errata. The page shows each current erratum's line in the banner stack (on screen, and in the print header on the cover and every printed page) and, on the executive page beside the score, "Errata on this run" with each line's §40 plain sentence. | **Page only:** `ValueCasePage.tsx:225` (the banner line, `banner-errata`) and `:301` (the list, `case-errata`); the errata from the route (`valueCase.ts:81`, read only; its superseded filter and order checked at the route, breaks ES and EO) | At `0a1b015`: `0a1b015/verify_case_errata/01_verify_case_errata.log:49` (the line on screen), `:50` (each line with its sentence), `:53` (the print header under print media), `:123` (the line on every page of the PDF); break EB, the line out of the print header, caught `:234` and on the PDF `:235`; break EM, a sentence missing, caught `:238`; ES `:242`, EO `:247` | Enforced (page only, the weakest kind) and tested |
+| LRF-DOC-53 | Show an erratum line on Accounts home or on the workspace's W7 without its plain sentence. Beneath each line the page shows the §40 sentence for each of its errata's kinds, the kinds read from `/api/runs` (`errata_kinds`) and joined by run id. | **Page only:** `AccountsIndexPage.tsx:53` (`headline-erratum`, then `ErratumMeaning`); `OutsideInWalk.tsx:471` (`w7-erratum`, then `ErratumMeaning`); the kinds from `useErrataKinds` (`client/src/lib/errataKinds.ts`) | At `9d390ba`: `9d390ba/regression/12_verify_cleanup_dec.log:34` (Accounts home, each of its 4 lines with its sentence), `:38` (W7), `:39`–`:46` (each sentence beneath its line at 390, 1024, 1250 and 1440 px); break AS, Accounts home's sentence removed, caught `:101`, its control `:103`; break WS, W7's, caught `:104`, its control `:106` | Enforced (page only, the weakest kind) and tested |
 | LRF-EVD-90 | Record the baseline's evidence in W6 once the run is locked without it. W6 reads "Closed", says the evidence would not be in the run, and offers no form. | **Page only:** `OutsideInWalk.tsx:430` (the sentence) and `:436` (the form only while no run is locked); the state from `workspaceStatus.ts` (`s6`, `closed`) | `regression/30_verify_outside_in_walk.log:116` "W6 closed: the run was locked without the baseline's evidence", `:119` "...and no form" (`outside_in_walk.mjs:206`); break W, closed mapped back to next, caught: `:126` "W: caught — W6 closed: the run was locked without the baseline's evidence — next" (`verify_outside_in_walk.sh:221`) | Enforced (page only, the weakest kind) and tested |
 
 - **The route underneath LRF-EVD-90 still accepts the write.** A link of evidence to the baseline after the lock is

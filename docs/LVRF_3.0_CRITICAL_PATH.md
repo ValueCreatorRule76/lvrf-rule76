@@ -545,7 +545,12 @@ cut line applied first.
   - record, from the walks' own runs, the testids each walk reads and the testids each page state renders;
   - before the regression starts, name every testid a walk reads that its page state no longer renders, and refuse to
     start;
-  - a break: a testid removed from a page a walk reads must stop the run before it starts.
+  - a break: a testid removed from a page a walk reads must stop the run before it starts;
+  - **whole-text containers** (Brad, 8 Dec 2026, from §42's Gate A, where `verify_accounts_home` read the whole text of
+    a row's `span.block` and §42 added the erratum's sentence inside it): record, for each walk, the containers whose
+    whole text it reads (`innerText`, `textContent`, a clone's text, with the children it strips first), and before the
+    regression starts flag any page change that adds an element inside one of them;
+  - a break: an element added inside a container a walk reads whole must be flagged before the run starts.
 - **Next, beside the `ports.sh` item: a break is walked only once it is served** (Brad, 7 Dec 2026, from §39's Gate A).
   In the regression at `35f25af`, `verify_steward_safety`'s break S2 (a muted row's acts shown without "Show actions")
   was not caught: its walk found nothing wrong and exited 0, as if the break had not been applied. It was caught in three reruns on fresh
