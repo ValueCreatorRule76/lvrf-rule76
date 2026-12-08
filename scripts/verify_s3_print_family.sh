@@ -36,7 +36,9 @@ VERIFY_DB=lvrf_verifys3
 VERIFY_URL="${LOCAL_URL%/*}/${VERIFY_DB}"
 PORT=3341; VITE_PORT=5341; MAIN_PORT=5342; CDP_PORT=9441; CDP_COLD_PORT=9443
 BASE="http://127.0.0.1:${PORT}"
-W="$(mktemp -d "${TMPDIR:-/tmp}/lvrf_s3.XXXXXX")"
+# Its real path (§39's Gate A, 7 Dec 2026): a TMPDIR ending in "/" gave "…/T//lvrf_s3.…", which never appears in the
+# argv of the main worktree's vite (node resolves the path), so finish could not tell that listener was this script's.
+W="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/lvrf_s3.XXXXXX")" && pwd -P)"
 OUT="${1:-$W/out}"; mkdir -p "$OUT"
 CSS=client/src/index.css; FAM=client/src/components/print/PrintFamily.tsx; TXT=client/src/components/print/printText.ts
 POVP=client/src/pages/PovPage.tsx; CASEP=client/src/pages/ValueCasePage.tsx; HTML=client/index.html; MAIN=client/src/main.tsx
