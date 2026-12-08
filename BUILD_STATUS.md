@@ -19295,6 +19295,9 @@ reprinted PDFs), each file mode 600, with `SHA256SUMS` (67,669 and 9,090 files; 
     0 heartbeat events, 0 evidence rows, 0 credentials created or revoked.
 
 **§41 is closed** (8 Dec 2026 UTC): a value case on prod now shows its run's current errata, on screen and on every
-printed page, and the CFO lens refuses while any stands. Whether value cases may now go to anyone outside Brad is
-Brad's call. One finding from Gate C is on 3.1, beside the Accounts home item: the workspace's W7 shows erratum lines
+printed page, and the CFO lens refuses while any stands. **Brad's ruling on the condition (8 Dec 2026):** "the
+condition is lifted. Value cases may now be given to Skillsoft's people (Matt included). Nothing is given to a customer
+until there is a real engagement; Curia's and Scotts' cases are reference examples, for Skillsoft only." So §40's
+condition (until §41 is deployed, no value case is given to anyone outside Brad) ends; no value case goes to a customer
+before a real engagement, and Curia's and Scotts' cases go to Skillsoft only. One finding from Gate C is on 3.1, beside the Accounts home item: the workspace's W7 shows erratum lines
 without their plain sentences.
