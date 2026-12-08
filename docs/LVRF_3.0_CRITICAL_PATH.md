@@ -128,6 +128,12 @@ cut line applied first.
   errata)". Planned straight after §40 closes. The value case (`ValueCasePage`) has never shown errata: Curia run 13's
   printed case carries three current errata and says nothing of them, and the value cases of Curia run 1 printed this
   week show the same gap. **Until §41 is deployed, no value case is given to anyone outside Brad.**
+  **Done:** §41 closed 8 Dec 2026, deployed at `dfcb586`. Brad lifted the condition at its close: value cases may go to
+  Skillsoft's people (Matt included); nothing to a customer until a real engagement; Curia's and Scotts' cases are
+  reference examples, for Skillsoft only.
+- **§42, approved 8 Dec 2026 (LVRF_PLAN §42), takes the five findings below:** Accounts home's and W7's erratum
+  sentences with "No live customer accounts yet", the record line's "printed" with its date, the one-page ledger's
+  numbering, and run 13's errata on its printed page one. Target: closed by 12 Dec.
 - **Two findings seen at §40's Gate A (Brad, 8 Dec 2026):**
   - **The one-page story's ledger numbers jump** from 7 to 11: that form leaves out "What outside-in research found",
     which holds 8–10, but keeps their numbers. The issued story's words and hash are unchanged; any change is to how the
@@ -760,6 +766,11 @@ CVAF. In this order:
    draft, approved by the steward, with every change logged. It builds on value levers, offering attachment and
    capability claims.
    - Raised in priority by Brad's UX review (7 Dec 2026): every pack measure shows "Value levers (0)".
+   - **Designed and approved as §43 (Brad, 8 Dec 2026),** to be recorded in LVRF_PLAN after §42 closes; target
+     deployed by 23 Dec, ahead of Brad's meeting with Skillsoft's CRO in early January. No gate is shortened to meet it.
+   - **A second steward (Brad, 8 Dec 2026, with §43's approval):** when Skillsoft names a catalog owner, approvals of
+     catalog entries and claims move to them as a second steward. Until then Brad drafts and approves, and the record
+     names him in both roles.
 4. **The RFP Analyzer** (**after item 2 and §34**). It proposes needs and facts from a customer's RFP:
    - each one traced to its place in the document;
    - each one verified by the steward before it counts.

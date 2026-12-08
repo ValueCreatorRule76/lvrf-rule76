@@ -8272,7 +8272,7 @@ first):
 7. **Curia's value case, printed by the button:** writes **one `print_request`**; on every page the banner, the hash and
    the record line whole, its date on one line. **No erratum sentence** (item 8, narrowed: §41).
 
-## 41. The value case discloses its run's current errata (planned 8 Dec 2026, from §40's Gate A; **approved by Brad, 8 Dec 2026, with D1–D5 as recommended and D4's ask reworded**; branch `case-errata`)
+## 41. The value case discloses its run's current errata (planned 8 Dec 2026, from §40's Gate A; **approved by Brad, 8 Dec 2026, with D1–D5 as recommended and D4's ask reworded**; branch `case-errata`; **Gate A 8 Dec 2026** at `0a1b015`, with finding F1 fixed within §41; **closed 8 Dec 2026**, deployed at `dfcb586`, Gate C clean (`BUILD_STATUS.md`, "§41 closed"))
 
 **Spine stage:** `verify` and `return`. A value case is what the CFO reads, and "a sealed score never appears without
 its current errata" (Brad, 8 Dec 2026, §40 Gate A ruling).
@@ -8435,3 +8435,120 @@ Recorded after Gate A at `0a1b015` (`BUILD_STATUS.md`, "The value case discloses
    On the 26 Nov copy (and on prod) run 1 has current errata, and Gate B looks at it there.
 5. **"with" for one reason.** The executive line read "for one reason …, each with the question that clears it"; it
    now reads "with" for one reason and "each with" for more. Found in Test 9, fixed with F1.
+
+## 42. 3.1 cleanup: errata sentences, one word, the record line, the ledger, run 13's page one (planned 8 Dec 2026, from §40's Gate A and Gate B and §41's Gate C; **approved by Brad, 8 Dec 2026, with D1–D3 as recommended**; branch `cleanup-dec`; target: closed by 12 Dec, and no gate is shortened to meet it)
+
+**Spine stage:** `verify` and `return`. Every item is about how a sealed record and its errata read, on screen or on paper.
+
+**Scope:** client only. No migration, no route and no server file changes.
+
+### 1. What changes
+
+1. **Accounts home's erratum lines get their sentences.**
+   - Where: `AccountsIndexPage.tsx:51`, `headline-erratum`.
+   - That page's rows carry only `erratum_line`, so the kinds come from `/api/runs` (`errata_kinds`), joined by run id. That is how the account frame did it in §40 (`accountFrame.ts:93`).
+   - The page renders `<ErratumMeaning kinds=…>`, the component Runs and the frame already use.
+2. **Accounts home's band says "No live customer accounts yet".**
+   - Today the band (`BookConfidence`, `WarRoomPage.tsx:39`) says "engagements" in both its compact and full forms.
+   - The War Room's sentence at `:198` already says "accounts".
+3. **W7's erratum lines get their sentences.**
+   - Where: `OutsideInWalk.tsx:468`, `w7-erratum`.
+   - The walk route gives only the line, so the kinds come from `/api/runs` in the same way.
+4. **The record line keeps "printed" with its date.**
+   - `joinDates` (`printText.ts`) already holds the date itself together.
+   - It will also join "printed" to the date that follows it, with a no-break space.
+   - This covers the value case, the story and the point of view, because all three go through `PrintRecordLine`.
+   - The attribute copy and the PDF checks compare with the joiners removed, as §40 did.
+5. **The one-page story's ledger** (D1 below).
+6. **Run 13's errata push the run onto page 2 of its print** (D2 below).
+
+### 2. Decisions (Brad, 8 Dec 2026: D1–D3 as recommended)
+
+- **D1. The one-page story's ledger numbers** (today they jump from 7 to 11).
+  - *Recommended: keep the sealed numbers and mark the gap.* A row in the ledger, set in ink-45, reads "8–10: in the full story, under “What outside-in research found”."
+  - Why: the numbers are the issued payload's own, so the same figure keeps the same number in both forms of one issued story.
+  - The other option, numbering the one-page form 1…n, would give a figure two numbers in two prints of one hash.
+  - Neither option touches any story's words or hash.
+- **D2. A run with several errata, printed.**
+  - *Recommended: with two or more current errata, page one prints each erratum's bounded line with its plain sentence. That is the value case's "Errata on this run" form.*
+  - The full texts (what was wrong, what is right, why) print in a closing section, "Errata, in full".
+  - The header line reads "N ERRATA. Full text at the end." instead of "Full text on page 1."
+  - A run with one erratum prints as today.
+  - This amends C1b ("printed once, at the top of page 1") for runs with two or more errata.
+- **D3. The word: "accounts"**, matching the War Room and §40's wording. *Recommended.*
+
+### 3. Refusal register
+
+- **New page-layer row (version 2), LRF-DOC-53:** "Show an erratum line on Accounts home or W7 without its plain sentence." Page only. Proved by breaks AS and WS.
+- **Items 2, 4, 5 and 6 are displays, not refusals.** The page-layer intro says so, as it did at §40.
+
+### 4. The checks: `verify_cleanup_dec.sh` (new)
+
+It runs on a clone of the 14 Nov copy, and on the 26 Nov copy for the story.
+
+- **Accounts home:** Curia's and Scotts' rows show each erratum line with its sentence. The band reads "No live customer accounts yet", and "engagements" appears nowhere on the page.
+- **W7:** each run with errata shows its line with its sentence.
+- **The record line:**
+  - printed by the value case's button, by the browser, by the story (full and one page) and by the point of view;
+  - on every page, "printed" and its date are on one text line in the PDF, at the widths where it used to break.
+- **The one-page story** (26 Nov copy, `fb473904`):
+  - the ledger shows 1–7, the gap row "8–10…", then 11 onward;
+  - every `ledger-ref` in the body resolves;
+  - the payload hash is unchanged.
+- **Run 13's print:**
+  - page one carries the three bounded lines with their sentences, and the run's first section begins on page 1;
+  - "Errata, in full" carries the three full texts;
+  - a run with one erratum prints exactly as before (its page-one text is compared with main).
+- **Breaks, each caught with its control, each file restored byte-identical:**
+  - **AS:** Accounts home's sentence removed.
+  - **WS:** W7's sentence removed.
+  - **AW:** "engagements" put back.
+  - **RP:** the printed/date joiner removed (caught on the PDF).
+  - **LG:** the gap row removed.
+  - **RE:** run 13's full texts put back on page one (caught: the run begins on page 2).
+
+### 5. The walk search (`CLAUDE.md` rule)
+
+At build start, each testid and string is taken from the rendered page, not the diff, including anything newly hidden behind a condition. The search covers every file that can hold a walk, `scripts/*.sh` heredocs included.
+
+- **Terms:**
+  - from Accounts home: `headline-erratum`, `book-confidence`, "No live customer engagements yet";
+  - from W7: `w7-erratum`;
+  - from the record line: `print-record-line`, `data-record-line`, "printed ";
+  - from the ledger: `ledger-entry`, `ledger-n`, the ledger's numbering;
+  - from the run page: `print-page-one`, `banner-erratum`, `banner-erratum-line`, "Full text on page 1".
+- **Candidates already seen:** `verify_cohort`, `verify_wording`, `verify_s5_account_frame`, `verify_story`, `verify_run_page`, `verify_corrections`, `verify_s3_print_family`, `verify_pov_print`, `verify_case_errata`.
+- The Gate A record lists the terms and the walks.
+
+### 6. Tests
+
+1. `verify_cleanup_dec` on a fresh 14 Nov restore: every check passes, each break (AS, WS, AW, RP, LG, RE) is caught with its control, and each file is restored byte-identical.
+2. `verify_cleanup_dec`'s story mode on a fresh restore of `lvrf-pre-os-20261126T161631Z.dump`: the one-page ledger of `fb473904` shows its sealed numbers with the gap row, every ledger reference resolves, and every story's payload hash is unchanged.
+3. The walks found by the search are re-run. Each is changed only where it reads what §42 changes, and each passes. The Gate A record lists the terms and walks.
+4. `verify_plain_words`: the source check and the rendered sweep are clean with the new text.
+5. The full regression on a fresh 14 Nov restore: 68 passed and `verify_story` not run (69 scripts). Then `lvrf_prodcopy` is restored to 14 Nov again. The tree is checked by hand at start and end.
+6. `verify_story` on a fresh restore of the 26 Nov dump: it passes with every break caught, and the story's words and hashes are unchanged.
+7. Equivalence against `dfcb586` on the 26 Nov copy: every GET identical. No route is added or removed.
+8. Print each to PDF and look at every page:
+   - Curia run 1's value case by the button and by the browser's print;
+   - run 13's run page;
+   - a run page with one erratum;
+   - `fb473904`, full and one page;
+   - Curia's point of view.
+
+   On each page: "printed" and its date on one line, the banner, the hash. On run 13's page one, the run begins on page 1. On the one-page story, the gap row.
+9. At 390, 1024, 1250 and 1440 px: no sideways scroll on Accounts home and on Curia's workspace at W7, and each erratum's sentence sits beneath its line.
+10. Before Gate A, diff the branch against main for every file a verify script breaks.
+11. A clean build in a fresh worktree gives the bundle names Gate B expects.
+
+### 7. Gate B
+
+- **Deploy:** client only in content, through the usual deploy script. No migration: 57 migrations, 233 triggers. The bundle names come from Test 11.
+- **Brad's look:**
+  1. Sign in: writes one session. If you press Sign out first, it revokes one.
+  2. Accounts home: Curia's erratum line with its sentence, and the band reads "No live customer accounts yet". Writes nothing.
+  3. Curia's workspace, W7: each erratum line with its sentence. Writes nothing.
+  4. Curia run 13's run page, printed by Cmd+P: page one carries the three lines with sentences, the run begins on page 1, and "Errata, in full" is at the end. Writes nothing.
+  5. Curia run 1's value case, Print by the button: writes one `print_request`. On every page, "printed" and its date are on one line. Note the short id.
+  6. `fb473904`, one page, printed by the browser: the gap row in the ledger. Writes nothing.
+- **Gate C** counts exactly those writes.
