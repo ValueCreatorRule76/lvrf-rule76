@@ -19101,3 +19101,42 @@ each show the first two asks on their own lines, each with its full stop, then "
 `verify_s6_war_room` 160/0, `verify_plain_refusals` 81/0 (242 raises read clean), `verify_plain_server` 113/0,
 `verify_workspace_path` 107/0, `verify_s5_account_frame` 289/0. Logs: `~/lvrf-backups/regression-logs/d5fbbc0/`, mode
 600, with `SHA256SUMS`.
+
+### §40 closed: wording, deployed at `cca7409`; Gate C clean — 8 Dec 2026 (UTC)
+
+**Gate B, run by Brad:**
+- Main at `cca7409` (fast-forwarded from `4dc73c9` on Brad's go); the box pulled from `859a871` to `cca7409`; 57
+  migrations, none pending.
+- Deploy OK, bundle **`index-DArEGJ8B.js` / `index-r16KBGh7.css`**; the API active from 16:07:43 UTC.
+- 233 triggers; health ok; the served bundle matches the clean build (802,127 bytes, sha256 `2370f740…`) with each of
+  the five new phrases; the edited refusal sentence is in `screenMessage.ts`.
+
+**Brad's look:**
+- **Sign out** visible on Accounts home, the account and the War Room at about 1290 px. **Item 1 closes as not a
+  defect:** the earlier screenshots were cropped.
+- **Curia's account:** the frame names its line, with the erratum's sentence; "Next asks:" as a list, with "and 3 more";
+  step 2 "Closed".
+- **The War Room:** the one empty sentence, and "Not in the book".
+- **The value case** by Cmd+P ("not a recorded print", the date on one line) and by the Print button (print request
+  `e6df7a68` on all 4 pages, the date whole).
+- Runs, the pack page and the story print were covered by Gate A on the same bundle.
+
+**Gate C (read-only, as `lvrf_app`, over ssh with the LVRF key alone, inside `BEGIN READ ONLY`):**
+- **The box:** head `cca7409`, tree clean; the served `index.html` names `index-DArEGJ8B.js` / `index-r16KBGh7.css`;
+  health 200, `origin_check` configured, `actor_header` off, `ai_research` off; 401 with no session.
+- **Drift none** (57 migrations, newest `0056_s7b2_one_current_story`; 1,381 schema objects match
+  `0056_snapshot.json`); **233 triggers**, none disabled; ownership clean; runs 27, all locked, **`check_run_hashes`
+  27/27**. The three story rows' hashes still match; `fb473904` the only current one.
+- **Since 16:05:32 UTC:**
+  - **one `print_request`,** `e6df7a68`, by Brad Piver at 16:15:53, on Curia's run 1, general lens, with its one audit
+    row (`record_documents` insert). 16 print requests in all.
+  - **one new session,** Brad Piver's, created 16:10:06, not revoked;
+  - **one session revoked:** the morning's (created 04:12:07), at 16:09:54, by Brad's Sign out (no credential created
+    or revoked in the window). Not named by Gate B's steps; **ruled an expected write by Brad** (8 Dec 2026), as
+    deps-dec's print request was. Gate B steps that ask Brad to check Sign out name its revocation from now on.
+  - Nothing else: 0 governance acts (243 in all), 0 other audit rows, 0 refusals, 0 research-process refusals,
+    0 heartbeat events, 0 evidence rows.
+
+**§40 is closed** (8 Dec 2026 UTC). Item 8 was narrowed by Brad: **§41 (the value case discloses its run's current
+errata) is next, before anything else on 3.1, and until it is deployed no value case is given to anyone outside Brad.**
+Three findings from Gate B are on 3.1 (`fd3bbe8`).

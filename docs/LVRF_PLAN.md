@@ -7985,7 +7985,7 @@ Each step says what it writes:
 
 **Gate C** then counts exactly one new session and one new `print_request`, and no other write.
 
-## 40. Wording: plain words and small layout from 3.1 (planned 8 Dec 2026, from 3.1 and Brad's UX review; **approved by Brad, 8 Dec 2026, with D1–D7 as recommended and two changes: D2's `non_customer_credit` sentence, and a 3.1 item for D1**; branch `wording`; **Gate A 8 Dec 2026** at `d43c405`, with item 8 narrowed by Brad (below))
+## 40. Wording: plain words and small layout from 3.1 (planned 8 Dec 2026, from 3.1 and Brad's UX review; **approved by Brad, 8 Dec 2026, with D1–D7 as recommended and two changes: D2's `non_customer_credit` sentence, and a 3.1 item for D1**; branch `wording`; **Gate A 8 Dec 2026** at `d43c405`, with item 8 narrowed by Brad (below); **closed 8 Dec 2026**, deployed at `cca7409`, Gate C clean (`BUILD_STATUS.md`, "§40 closed"))
 
 **Value spine stage:** `return`, mostly: the screens and the printed record a value engineer takes to the CFO. Items
 10 and 11 serve `measure` and `verify` (what the score rests on and what it is waiting for).
