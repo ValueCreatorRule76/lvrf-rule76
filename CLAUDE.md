@@ -262,3 +262,7 @@ spines happened because canonical values were restated with nothing declaring au
 - **Every slice's Gate A adds or updates the refusal register's rows for the rules it touches, with their proof**
   (`docs/LVRF_REFUSAL_REGISTER.md`, the one list of refusals; LVRF_PLAN §38). A rule changed without its row is not done
   (Brad, 7 Dec 2026).
+- **No repo file changes while a gate's run is in progress, docs included.** Anything asked for mid-run waits in the
+  scratchpad and is applied after the run, as its own commit. No script checks the whole tree yet, so until
+  `run_regression.sh` does (3.1), each Gate A record says the tree check was done by hand (Brad, 7 Dec 2026: during §39's
+  Gate A a 3.1 entry was written into `docs/` inside the s3-alone run, and nothing in the run would have seen it).

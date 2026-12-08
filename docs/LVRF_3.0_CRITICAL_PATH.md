@@ -484,6 +484,45 @@ cut line applied first.
   (5198 and 5197 refused `verify_corrections` and `verify_pov_print`; nineteen in all were stopped by hand). Twenty Vite
   servers from earlier runs were still listening (npx's node child outlives the wrapper a script stops). The other half
   is done in S7b: every script refuses to start when one of its ports is taken (`scripts/lib/ports.sh`).
+- **Next after story-print closes, a test-only commit: `ports.sh` takes the work dir by its real path** (Brad, 7 Dec 2026,
+  from §39's targeted runs). Run on its own, `verify_s3_print_family` left `main`'s client Vite listening on 5342
+  (pid 33626, `node /private/var/folders/…/T/lvrf_s3.BSkoXn/main/client/node_modules/.bin/vite --port 5342`). The
+  system's `TMPDIR` ends in "/", so `$W` was `…/T//lvrf_s3.BSkoXn`. That Vite was started by `cd` into `$W/main/client`,
+  and node prints the resolved path, with one slash, so `owned_pid` never found `$W/` in its command line. `finish.sh`
+  refused, as designed, to stop a listener it could not prove its own, and failed the script naming it. Latent since
+  `ff31a8b` (26 Nov), when s3's cleanup began checking ownership; under `run_regression.sh` each script's `TMPDIR` has
+  no trailing slash, so it never showed there; `verify_port_stops`' own-dir cases (`tsx "$W/listen.cjs"`, Chrome's
+  `--user-data-dir="$W/chrome"`) carry `$W` literally, so a doubled slash still matched. s3's worktree Vite is the
+  only server any verify script starts by `cd` into `$W`. Fixed in s3 alone at `211a050` (`pwd -P`); at `35f25af`,
+  s3 run on its own with the system's `TMPDIR` passed 133/0 with 5342 free afterwards. To do:
+  - `ports.sh` normalises `$W` to its real path (`pwd -P`) before matching, covering every script; s3 keeps its own
+    `pwd -P`;
+  - `verify_port_stops` gains a case: `TMPDIR` set with a trailing slash, a listener started by `cd` into `$W`, stopped
+    by `stop_port` as the script's own, the port free afterwards;
+  - a break that removes the normalisation, which must fail that case.
+- **Next, beside the `ports.sh` item: `run_regression.sh` checks the tree** (Brad, 7 Dec 2026, from §39's Gate A). No
+  script checks the whole tree: each "restored byte-identical" check covers only the files that script breaks, so a file
+  changed mid-run by anything else is not caught. During §39's Gate A a 3.1 entry was written into `docs/` at 21:12:32
+  and restored at 21:13:13 EST, inside the s3-alone run, and nothing in the run would have seen it. To do:
+  - at start, record the tree: `git status --porcelain` and HEAD;
+  - refuse a dirty tree unless its changes are declared;
+  - at the end, fail the run if the tree or HEAD differs from the start, naming each file;
+  - a break: a file changed mid-run must fail the run.
+
+  Until it exists, every Gate A record says the tree check was done by hand, not by the regression.
+- **Next, beside the `ports.sh` item: a break is walked only once it is served** (Brad, 7 Dec 2026, from §39's Gate A).
+  In the regression at `35f25af`, `verify_steward_safety`'s break S2 (a muted row's acts shown without "Show actions")
+  was not caught: its walk found nothing wrong and exited 0, as if the break had not been applied. It was caught in three reruns on fresh
+  14 Nov restores, so 1 miss in 4 runs, cause unknown. It failed in the safe direction: a break not applied, reported
+  as not caught, never a pass. The S2 walk's own output is lost, because `broke` writes every break's walk to one
+  `brk.log`, which S3 and S4 overwrote. To do:
+  - a shared helper in `scripts/lib/` that, after a break's edit (and after its restore), confirms the served module
+    contains the edit (for a client file, the module as Vite serves it) before the walk runs, and fails the break as
+    "not applied" if it does not;
+  - adopted by every script that now waits a fixed time after a break (37 scripts edit files and sleep a fixed time; the
+    exact list, and how a server-file break shows it is served, settled when the slice is planned);
+  - each break's walk log kept under its own name, never overwritten by the next break's;
+  - a break of the helper itself: an edit it is told to expect but that is not served must fail as "not applied".
 - **DONE (26 Nov 2026, deployed at `c8a143e`, Gate C clean; LVRF_PLAN §36): S7b.2, one current story per account and
   audience** (Brad, 26 Nov 2026, from S7b.1's Gate C, widened at approval from one per hash). Brad issued the same
   version-2 story twice, 44 s apart (`fb473904`, `78c1a025`), and withdrew the second as a duplicate. As planned before
