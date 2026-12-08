@@ -108,7 +108,9 @@ async function openPack() {
   await send('Page.navigate', { url: `${APP}/packs/${SLUG}` });
   return waitFor(bodyHas('Generate research prompt'));
 }
-const entry = `([...document.querySelectorAll('h4')].find(h=>h.textContent===${JSON.stringify(ENTRY_NAME)})?.parentElement?.parentElement)`;
+// §40 item 7(b) (D4): the heading shows the name up to " (", the parenthetical opens the line below (measureName.ts).
+const ENTRY_SHORT = ENTRY_NAME.indexOf(' (') > 0 ? ENTRY_NAME.slice(0, ENTRY_NAME.indexOf(' (')) : ENTRY_NAME;
+const entry = `([...document.querySelectorAll('[data-testid=measure-heading]')].find(h=>h.textContent===${JSON.stringify(ENTRY_SHORT)})?.parentElement?.parentElement)`;
 const levers = `(${entry}?.querySelector('[data-testid=levers]'))`;
 const leverNamed = (name) => `([...(${levers}).querySelectorAll('[data-testid=lever]')].find(l=>l.querySelector('span')?.textContent===${JSON.stringify(name)}))`;
 const LEVER = {

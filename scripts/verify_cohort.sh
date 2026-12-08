@@ -198,16 +198,19 @@ await send('Network.enable');
 await send('Network.setCookie', { name: 'lvrf_session', value: TOKEN, domain: 'localhost', path: '/', httpOnly: true });
 // S6 (LVRF_PLAN §25, D6): book confidence's headline and detail live on the War Room (/book) now.
 await send('Page.navigate', { url: `http://localhost:${VITE}/book` });
-let ok = false; for (let i = 0; i < 75 && !ok; i++) { await sleep(200); ok = await ev("!!document.querySelector('[data-testid=book-confidence][data-floor=empty]') && !!document.querySelector('[data-testid=book-scope]')"); }
-const empty = await ev("document.querySelector('[data-testid=book-confidence] span')?.textContent ?? ''");
-const scope = await ev("document.querySelector('[data-testid=book-scope]')?.textContent.replace(/\\s+/g,' ').trim() ?? ''");
+let ok = false; for (let i = 0; i < 75 && !ok; i++) { await sleep(200); ok = await ev("!!document.querySelector('[data-testid=book-empty-note]') && !!document.querySelector('[data-testid=not-in-book-row]')"); }
+// §40 item 6 (D6): the empty book is said once, in one sentence; the reference examples are listed, never counted.
+const notes = await ev("document.querySelectorAll('[data-testid=book-empty-note]').length");
+const empty = await ev("document.querySelector('[data-testid=book-empty-note]')?.textContent.replace(/\\s+/g,' ').trim() ?? ''");
+const card = await ev("!!document.querySelector('[data-testid=book-confidence]')");
+const refs = await ev("document.querySelectorAll('[data-testid=not-in-book-row][data-reason=reference_example]').length");
 await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1400, deviceScaleFactor: 1, mobile: false }); await sleep(400);
 const r = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(SHOT, Buffer.from(r.result.data, 'base64'));
-console.log(JSON.stringify({ empty, scope })); ws.close(); process.exit(0);
+console.log(JSON.stringify({ notes, empty, card, refs })); ws.close(); process.exit(0);
 JS
 CARD="$(node "$W/card.mjs" "$CDP_PORT" "$VITE_PORT" "$TOKEN" "${SHOT_DIR:-$W}/q4n_book_empty.png")"
-node -e "const c=JSON.parse(process.argv[1]);process.exit(c.empty==='No live customer engagements yet.'?0:1)" "$CARD" && ok "the War Room says 'No live customer engagements yet.' (no number)" || bad "card: $CARD"
-node -e "const c=JSON.parse(process.argv[1]);process.exit(c.scope.includes('neither is a reference example ($NACC accounts are marked one)')||c.scope.includes('neither is a reference example ($NACC account is marked one)')?0:1)" "$CARD" && ok "  ...and says why: '$(node -e "console.log(JSON.parse(process.argv[1]).scope.slice(-120))" "$CARD")'" || bad "scope: $CARD"
+node -e "const c=JSON.parse(process.argv[1]);process.exit(c.notes===1&&c.empty==='No live customer accounts yet: the War Room counts only those. Reference examples and your own account are listed below, never counted.'&&!c.card?0:1)" "$CARD" && ok "the War Room says it once: 'No live customer accounts yet: …' (no number, no confidence card)" || bad "card: $CARD"
+node -e "const c=JSON.parse(process.argv[1]);process.exit(c.refs===Number('$NACC')?0:1)" "$CARD" && ok "  ...and lists why: $NACC reference examples, not counted" || bad "scope: $CARD"
 echo "  screenshot: ${SHOT_DIR:-$W}/q4n_book_empty.png"
 
 step "7. Deliberate break"

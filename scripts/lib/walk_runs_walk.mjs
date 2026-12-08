@@ -189,7 +189,7 @@ if (MODE === 'main' && PHASE === 'before-lever') {
   check(await ev(`!(${hyp}).querySelector('[data-testid=state-hypothesis]')`), '  ...and no form opens that could not be submitted');
   await markShot(hyp); await shot('q4l_1_hypothesis_waits_for_lever', '[data-shot="1"]');
   await ev(`(${hyp}).querySelector('[data-testid=needs-lever-link]').click()`);
-  check(await waitFor(`location.pathname === '/packs/manufacturing' && document.body.textContent.includes('Q4l TRIR (fixture)')`), '  ...the link opens the Manufacturing pack, showing the entry');
+  check(await waitFor(`location.pathname === '/packs/manufacturing' && [...document.querySelectorAll('[data-testid=measure-heading]')].some(h=>h.textContent==='Q4l TRIR' && h.parentElement.parentElement.querySelector('[data-testid=measure-name-rest]')?.textContent.startsWith('(fixture)'))`), '  ...the link opens the Manufacturing pack, showing the entry');
   await send('Page.navigate', { url: `${APP}/accounts/${INST}` });
   await waitFor(`!!${hyp} && !!${step('w9')}`);
   // The marker's kind starts unchosen.
