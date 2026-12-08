@@ -11,6 +11,9 @@ PASS/FAIL lines for:
       run hash wrapped over two lines is read whole from the page's words in order);
   (3) each heading on the same page as the first words of what follows it (its first four words of three letters or
       more: a footnote number runs into the word before it in the PDF's text).
+  (4) §39: each published-figure row on one page: some single page holds every word of the row;
+  (5) §39: each run hash in the ledger whole on one line of a page (pdftotext -layout keeps a line's cells on it);
+  (6) §39: the on-screen Margins note is on no printed page.
 Words are compared, not strings: pdftotext lays a table's cells out as separate blocks and interleaves them, so a cell
 that wraps is never one string. A row's last line is its ids (short ids and run hashes, near-unique), so a row split at a
 page break leaves those on the next page and fails (2).
@@ -62,3 +65,19 @@ for pdf in pdfs:
             strand.append(h['heading'] + ('' if pages else ' (heading not found)'))
     print(('PASS  ' if not strand else 'FAIL  ') + f'{tag}: each of its {len(meta["headings"])} headings on the page of what follows it'
           + (f' — stranded: {strand}' if strand else ''))
+
+    # (4) §39: each published-figure row on one page
+    psplit = [i + 1 for i, r in enumerate(meta.get('published', [])) if not any(set(words(r)) <= bags[p] for p in range(n))]
+    print(('PASS  ' if not psplit else 'FAIL  ') + f'{tag}: each of its {len(meta.get("published", []))} published rows on one page'
+          + (f' — split: row(s) {psplit}' if psplit else ''))
+
+    # (5) §39: each run hash whole on one line
+    lines = [nows(l) for t in text for l in t.split('\n')]
+    broken = [h[:8] for h in meta.get('hashes', []) if not any(nows(h) in l for l in lines)]
+    print(('PASS  ' if not broken else 'FAIL  ') + f'{tag}: each of its {len(meta.get("hashes", []))} run hashes whole on one line'
+          + (f' — broken: {broken}' if broken else ''))
+
+    # (6) §39: the Margins note is on screen only
+    onpaper = [p + 1 for p in range(n) if 'marginsdefault' in re.sub(r'[^0-9a-z]', '', flat[p])]
+    print(('PASS  ' if not onpaper else 'FAIL  ') + f'{tag}: the Margins note on none of its {n} pages'
+          + (f' — on page(s) {onpaper}' if onpaper else ''))

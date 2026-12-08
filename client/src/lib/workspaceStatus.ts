@@ -14,7 +14,8 @@ import { fetchAccountResearch } from '../api/accountResearch';
 import type { AccountResearchState } from '../api/accountResearch';
 import type { StepStatus } from '../components/workbench/Workspace';
 
-export type StepState = 'done' | 'next' | 'waiting';
+/** §39 (D4): 'closed' is W6 when a run was locked without the baseline's evidence: never done, never next, never primary. */
+export type StepState = 'done' | 'next' | 'waiting' | 'closed';
 
 export interface WalkState {
   institution: { id: string; name: string; industry_slug: string | null; industry_name: string | null };
@@ -101,7 +102,7 @@ export function deriveWalk(w: WalkState) {
   const s3: StepState = claims.length > 0 ? 'done' : s2 === 'done' ? (w.pack.length ? 'next' : 'waiting') : 'waiting';
   const s4: StepState = outcome ? 'done' : s3 === 'done' ? 'next' : 'waiting';
   const s5: StepState = outcome?.metric.industry_measure_id ? 'done' : s4 === 'done' ? 'next' : 'waiting';
-  const s6: StepState = hasBaselineEvidence ? 'done' : s5 === 'done' ? 'next' : 'waiting';
+  const s6: StepState = hasBaselineEvidence ? 'done' : lockedRun ? 'closed' : s5 === 'done' ? 'next' : 'waiting';
   const s7: StepState = eng && eng.runs.length > 0 ? 'done' : s6 === 'done' ? 'next' : 'waiting';
   const s8: StepState = lockedRun ? 'done' : s7 === 'done' ? 'next' : 'waiting';
   const s9: StepState = eng?.retired ? 'done' : s8 === 'done' ? 'next' : 'waiting';
@@ -187,11 +188,15 @@ export function deriveSteps(r: ResearchStatus | null, w: WalkStatus | null, p: P
     : 'No researched fact is accepted until the entity is pinned.');
   // 2. The walk, to the baseline's evidence.
   const walkDone = Boolean(w && (['w1', 'w2', 'w3', 'w4', 'w5', 'w6'] as const).every((k) => w.steps[k] === 'done'));
-  done.push(walkDone);
-  const nextWalk = w ? (['w1', 'w2', 'w3', 'w4', 'w5', 'w6'] as const).find((k) => w.steps[k] !== 'done') : undefined;
+  // §39 (D4): a closed W6 is not the next act. The walk has gone as far as it can before a new run, so step 2 is not the
+  // open step, and its summary says why it closed.
+  const walkClosed = Boolean(w && w.steps.w6 === 'closed' && (['w1', 'w2', 'w3', 'w4', 'w5'] as const).every((k) => w.steps[k] === 'done'));
+  done.push(walkDone || walkClosed);
+  const nextWalk = w ? (['w1', 'w2', 'w3', 'w4', 'w5', 'w6'] as const).find((k) => w.steps[k] !== 'done' && w.steps[k] !== 'closed') : undefined;
   summaries.push(w?.baseline && walkDone
     ? `${w.baseline.metric} baseline ${Number(w.baseline.value)} ${unitText(w.baseline.unit)}, recorded ${day(w.baseline.measured_at)} · ${w.evidence.opened_verified} of ${w.evidence.total} citations opened and verified`
-    : nextWalk ? `Next: ${WALK_NEXT[nextWalk]}.` : '');
+    : nextWalk ? `Next: ${WALK_NEXT[nextWalk]}.`
+    : walkClosed && lockedRun ? `Closed: run ${lockedRun.run_number} was locked without the baseline's evidence.` : '');
   // 3. A current hypothesis. Its real precondition (a lever) is said, not hidden (Q4l).
   const hyp = p?.hypotheses[p.hypotheses.length - 1];
   done.push(Boolean(p && p.hypotheses.length > 0));

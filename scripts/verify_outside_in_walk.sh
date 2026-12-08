@@ -34,7 +34,8 @@ ROUTE=server/routes/outsideInWalk.ts
 CARD=client/src/components/OutsideInWalk.tsx
 EVCARD=client/src/components/workbench/AddEvidenceCard.tsx
 REFUSAL=server/lib/refusal.ts
-for f in "$ROUTE" "$CARD" "$EVCARD" "$REFUSAL"; do cp "$f" "$W/$(basename "$f").orig"; done
+WSTATUS=client/src/lib/workspaceStatus.ts
+for f in "$ROUTE" "$CARD" "$EVCARD" "$REFUSAL" "$WSTATUS"; do cp "$f" "$W/$(basename "$f").orig"; done
 PASS=0; FAIL=0; SERVER_PID=""; VITE_PID=""; CHROME_PID=""
 step() { echo; echo "==> $*"; }
 ok()   { PASS=$((PASS + 1)); echo "  PASS  $*"; }
@@ -44,7 +45,7 @@ cleanup() {
   stop_server
   [ -n "$VITE_PID" ] && kill "$VITE_PID" 2>/dev/null || true
   [ -n "$CHROME_PID" ] && kill "$CHROME_PID" 2>/dev/null || true
-  for f in "$ROUTE" "$CARD" "$EVCARD" "$REFUSAL"; do
+  for f in "$ROUTE" "$CARD" "$EVCARD" "$REFUSAL" "$WSTATUS"; do
     cmp -s "$W/$(basename "$f").orig" "$f" || { cp "$W/$(basename "$f").orig" "$f"; echo "  (EXIT trap restored $f)"; }
   done
   sleep 1; dropdb --if-exists "$VERIFY_DB" 2>/dev/null || true
@@ -207,6 +208,21 @@ import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) == 1, a; open(p, 'w').write(s.replace(a, b))
 PY
 }
+# §39 item 8 (D4): a run locked without the baseline's evidence closes W6. The fixture: the walk's locked account, its
+# baseline links withdrawn by the steward through the route (C2c), as a correction after the lock would leave it.
+OUT_UI="$(q "SELECT id FROM value_outcomes WHERE institution_id = '$A_UI' AND deleted_at IS NULL AND superseded_by_id IS NULL")"
+for EVB in $(q "SELECT evidence_id FROM value_outcome_evidence WHERE value_outcome_id = '$OUT_UI' AND supports = 'baseline' AND withdrawn_at IS NULL"); do
+  expect POST "/api/value-outcomes/$OUT_UI/evidence/$EVB/withdraw" '{"reason":"Verification: the baseline link withdrawn after the lock, so W6 closes (§39)."}' 200 "§39: the baseline's link to ${EVB:0:8} withdrawn after the lock (the steward, by the route)"
+done
+[ "$(q "SELECT count(*) FROM value_outcome_evidence WHERE value_outcome_id = '$OUT_UI' AND supports = 'baseline' AND withdrawn_at IS NULL")|$(q "SELECT count(*) FROM value_runs r JOIN engagements e ON e.id = r.engagement_id WHERE e.institution_id = '$A_UI' AND r.locked_at IS NOT NULL")" = "0|1" ] \
+  && ok "  ...no baseline evidence now, and one locked run" || bad "  ...fixture: $(q "SELECT count(*) FROM value_outcome_evidence WHERE value_outcome_id = '$OUT_UI' AND supports = 'baseline' AND withdrawn_at IS NULL") baseline links"
+walk w6-closed "$A_UI"
+# W — 'closed' mapped back to 'next': the badge says "Next" again.
+edit "$WSTATUS" "lockedRun ? 'closed' :" "lockedRun ? 'next' :"
+sleep 5; p0=$PASS; f0=$FAIL; walk w6-closed "$A_UI" > /dev/null; PASS=$p0; FAIL=$f0
+grep -q "^  FAIL  W6 closed" "$W/walk.w6-closed.log" && ok "W: caught — $(grep -m1 '^  FAIL  W6 closed' "$W/walk.w6-closed.log" | sed 's/^  FAIL  //' | cut -c1-160)" || bad "W: NOT caught ($(grep -c '^  FAIL' "$W/walk.w6-closed.log") failures)"
+restore "$WSTATUS"; sleep 3
+walk w6-closed "$A_UI"
 # B1 — the client's steward gate on W9 removed: X submits; the server still 403s.
 edit "$CARD" "const stewardReason = actor?.is_steward ? undefined :" "const stewardReason = true ? undefined :"
 sleep 5; walk break-retire-gate "$A_UI"; restore "$CARD"
@@ -226,7 +242,7 @@ stop_server; start_server
 expect POST "/api/institutions/$A_W1/inputs" "{\"persons\":[{\"full_name\":\"The steward, again\",\"email\":\"$S_EMAIL\"}]}" 409 "B4: without the mapping, the raw Postgres text is shown — the mapping is what keeps it plain" "duplicate key value violates unique constraint \"persons_email_key\""
 restore "$REFUSAL"; stop_server; start_server
 expect POST "/api/institutions/$A_W1/inputs" "{\"persons\":[{\"full_name\":\"The steward, again\",\"email\":\"$S_EMAIL\"}]}" 409 "B4 restored: plain again" "is already in LVRF; select them instead"
-for f in "$ROUTE" "$CARD" "$EVCARD" "$REFUSAL"; do cmp -s "$W/$(basename "$f").orig" "$f" && ok "$f byte-identical to before the run" || bad "$f differs"; done
+for f in "$ROUTE" "$CARD" "$EVCARD" "$REFUSAL" "$WSTATUS"; do cmp -s "$W/$(basename "$f").orig" "$f" && ok "$f byte-identical to before the run" || bad "$f differs"; done
 echo "  screenshots: $SHOTS"
 
 echo

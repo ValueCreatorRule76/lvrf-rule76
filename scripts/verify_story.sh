@@ -306,6 +306,12 @@ editall "$PAGE" " print:break-after-avoid';" "';"; sleep 3
 printed head2 "$ST" "$SH" "$SCALES" "HEAD v2"; HEADLOGS=("$W/head2.check.log")
 if [ -n "${V1:-}" ]; then printed head1 "$V1" "$V1H" "$SCALES" "HEAD v1"; HEADLOGS+=("$W/head1.check.log"); fi
 pbroke "HEAD" "headings on the page of what follows it" "${HEADLOGS[@]}"; restore "$PAGE"
+echo "  HASH (§39): a run hash in the ledger free to break across lines"
+edit "$PAGE" 'className="print:whitespace-nowrap print:[overflow-wrap:normal]" data-testid="ledger-hash"' 'data-testid="ledger-hash"'; sleep 3
+printed hash2 "$ST" "$SH" "$SCALES" "HASH v2"; pbroke "HASH" "run hashes whole on one line" "$W/hash2.check.log"; restore "$PAGE"
+echo "  PUB (§39): a published-figure row free to split across pages"
+edit "$PAGE" 'data-class={e.class} className="print:break-inside-avoid">' 'data-class={e.class}>'; sleep 3
+printed pub2 "$ST" "$SH" "$SCALES" "PUB v2"; pbroke "PUB" "published rows on one page" "$W/pub2.check.log"; restore "$PAGE"
 
 step "4. Issuing and withdrawing"
 [ "$(q "SELECT (payload_hash = encode(sha256(convert_to(payload::text, 'UTF8')), 'hex'))::text || stage || audience FROM story_records WHERE id = '$ST'")" = "truereferenceinternal" ] \
@@ -433,6 +439,7 @@ walk issue "fixture: the new story" "$W/f7.log" INST="$INST"; tally "$W/f7.log";
 [ -n "$SF2" ] && [ "$(q "SELECT (a.payload_hash <> b.payload_hash)::text FROM story_records a, story_records b WHERE a.id = '$SF1' AND b.id = '$SF2'")" = true ] \
   && ok "  ...after the withdrawal the new story issues (${SF2:0:8}), with the changed record's hash" || bad "  ...the new story: $SF2"
 walk withdraw "fixture: withdraw ${SF2:0:8}" "$W/f8.log" STORY="$SF2" REASON="Verification: withdrawn, to issue the identical story again."; tally "$W/f8.log"
+for w in 1280 390; do walk withdrawn "fixture: ${SF2:0:8} withdrawn, $w" "$W/f8w$w.log" WIDTH=$w STORY="$SF2"; tally "$W/f8w$w.log"; done
 walk issue "fixture: identical to a withdrawn one" "$W/f9.log" INST="$INST"; tally "$W/f9.log"; SF3="$(grep '^ISSUED' "$W/f9.log" | cut -d' ' -f2)"
 [ -n "$SF3" ] && [ "$(q "SELECT (a.payload_hash = b.payload_hash)::text FROM story_records a, story_records b WHERE a.id = '$SF2' AND b.id = '$SF3'")" = true ] \
   && ok "  ...a story identical to a withdrawn one issues (${SF3:0:8}, ${SF2:0:8}'s hash): the rule is about current stories" || bad "  ...identical after withdrawal: $SF3"
@@ -580,6 +587,31 @@ edit "$ROUTE" "current_story: await currentStory(pool, institutionId, audience, 
 restart_server; walk current "S7b.2 B4" "$W/o4.log" INST="$INST" EXPECT_CURRENT=same CURRENT="$SF3" CURRENT_ON="$SF3_ON"; broke "S7b.2 B4" "$W/o4.log" "no issue control"
 restore "$ROUTE"; restart_server
 walk current "S7b.2 B4 restored" "$W/o4r.log" INST="$INST" EXPECT_CURRENT=same CURRENT="$SF3" CURRENT_ON="$SF3_ON"; [ "$(fails "$W/o4r.log")" = 0 ] && ok "  ...S7b.2 B4: restored, the page shows \"Issued as ${SF3:0:8}\" and no button" || bad "  ...S7b.2 B4 restored: $(grep -m1 '^FAIL' "$W/o4r.log")"
+
+step "7c. §39 breaks: the list, the withdrawal line, the matching draft, the story's record line"
+SF3_ON="$(day_of "$SF3")"; WD="$(q "SELECT id FROM story_records WHERE institution_id = '$INST' AND withdrawn_at IS NOT NULL ORDER BY withdrawn_at DESC LIMIT 1")"
+cur() { walk current "$1" "$2" INST="$INST" EXPECT_CURRENT="${3:-same}" CURRENT="$SF3" CURRENT_ON="$SF3_ON"; }
+cur "§39 control" "$W/s0.log"; [ "$(fails "$W/s0.log")" = 0 ] && ok "  ...§39 control: the fixture's page passes before the breaks (${SF3:0:8} current, ${WD:0:8} withdrawn)" || bad "  ...§39 control: $(grep -m1 '^FAIL' "$W/s0.log")"
+echo "  L1: the current mark taken off"
+edit "$PAGE" '{!s.withdrawn_at && <> · <span className="font-semibold text-ink" data-testid="issued-story-current">current</span></>}' ''; sleep 3
+cur "L1" "$W/l1.log"; broke "L1" "$W/l1.log" "the current mark on exactly"; restore "$PAGE"
+echo "  L2: the list's (UTC) dropped"
+edit "$PAGE" '· issued {s.issued_at.slice(0, 10)} (UTC) by' '· issued {s.issued_at.slice(0, 10)} by'; sleep 3
+cur "L2" "$W/l2.log"; broke "L2" "$W/l2.log" 'every date says'; restore "$PAGE"
+echo "  L3: the withdrawal line's (UTC) dropped"
+edit "$PAGE" 'Withdrawn {s.withdrawn.at.slice(0, 10)} (UTC) by' 'Withdrawn {s.withdrawn.at.slice(0, 10)} by'; sleep 3
+walk withdrawn "L3" "$W/l3.log" STORY="$WD"; broke "L3" "$W/l3.log" 'withdrawal line says'; restore "$PAGE"
+echo "  D1: the matching banner shown when the record has changed (the composer reports every draft changed, on the clone)"
+edit "$COMP" "payload_hash = encode(sha256(convert_to(\$3::jsonb::text, 'UTF8')), 'hex') AS same" "false AS same"; restart_server
+cur "D1 control" "$W/d1c.log" changed; [ "$(fails "$W/d1c.log")" = 0 ] && ok "  ...D1 control: with the record reported changed, the page shows DRAFT and \"a draft, not issued\"" || bad "  ...D1 control: $(grep -m1 '^FAIL' "$W/d1c.log")"
+edit "$PAGE" "const sameAs: SameAs = current?.same ? {" "const sameAs: SameAs = current ? {"; sleep 3
+cur "D1" "$W/d1.log" changed; broke "D1" "$W/d1.log" "the DRAFT banner, not the issued one"; restore "$PAGE"; restore "$COMP"; restart_server
+echo "  D2: \"a draft, not issued\" kept when the draft matches"
+edit "$PAGE" ' : sameAs ? ` · issued as ${sameAs.id.slice(0, 8)} on ${sameAs.issued_on} (UTC), unchanged`' ''; sleep 3
+cur "D2" "$W/d2.log"; broke "D2" "$W/d2.log" 'the stage line reads "issued as'; restore "$PAGE"
+echo "  SP: the story's record line without \"not a recorded print\""
+edit "$PAGE" '(UTC) · ${NOT_RECORDED}`;' '(UTC)`;'; sleep 3
+walk issued "SP" "$W/sp.log" WIDTH=1280 STORY="$ST" HASH="$SH" "${CURIA[@]}"; broke "SP" "$W/sp.log" "not a recorded print"; restore "$PAGE"
 
 step "8. The code restored, and the page passes again"
 for f in "${EDITED[@]}"; do cmp -s "$W/$(basename "$f").orig" "$f" && ok "$f byte-identical to the start" || bad "$f differs"; done

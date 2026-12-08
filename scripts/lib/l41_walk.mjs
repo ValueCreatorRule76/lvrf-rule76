@@ -595,10 +595,24 @@ if (MODE === 'valuecase') {
   // B4 addendum: exact texts on the case (E.EXPECT_TEXT, '||'-separated), the OUTSIDE-IN banner word for word, and Print pressed.
   if (E.EXPECT_TEXT) for (const t of E.EXPECT_TEXT.split('||')) check(await ev(`(document.querySelector('[data-testid=value-case]')?.textContent ?? '').includes(${JSON.stringify(t)})`), `  ...the case reads "${t}"`);
   if (E.EXPECT_BANNER) { const bt = await ev(`document.querySelector('[data-testid=banner-outside-in]')?.textContent ?? 'none'`); check(bt === E.EXPECT_BANNER, '  ...the OUTSIDE-IN banner reads, word for word, as ruled', bt); }
+  // §39 (D1, D3): beside Print, the two notes; before Print is pressed, the record line says it is not a recorded print.
+  const NOT_REC = ' · not a recorded print: only LVRF’s Print button records one';
+  const rline = () => ev(`document.querySelector('[data-testid=print-record-line]')?.dataset.recordLine ?? ''`);
+  const pm = await ev(`document.querySelector('[data-testid=print-margins]')?.textContent ?? ''`);
+  check(pm === 'Only this button records a print. Print with Margins: Default. With Margins: None the browser drops the banners and the record line from every page.', '  ...beside Print: "Only this button records a print. Print with Margins: Default …"', pm);
+  const rl0 = await rline();
+  check(rl0.endsWith(NOT_REC) && !rl0.includes('print request'), '  ...before Print is pressed, the record line says it is not a recorded print', rl0);
   if (E.PRESS_PRINT === '1') {
     await ev(`(()=>{window.print=()=>{};return true})()`);
     await ev(`document.querySelector('[data-testid=print-case]').click()`);
     await sleep(1500);
+    // §39 (D1): the record line names the request just recorded; the shell matches it to the newest print_request row.
+    const rl1 = await rline(); const m = rl1.match(/ · print request ([0-9a-f]{8}) · printed \d{4}-\d{2}-\d{2} \(UTC\)$/);
+    check(Boolean(m), '  ...after Print, the record line names its print request', rl1);
+    if (m) console.log(`PRINTREQ ${m[1]}`);
+    await ev(`(()=>{window.dispatchEvent(new Event('afterprint'));return true})()`); await sleep(300);
+    const rl2 = await rline();
+    check(rl2.endsWith(NOT_REC) && !rl2.includes('print request'), '  ...after the print, the record line is back to "not a recorded print"', rl2);
     check(!(await ev(`!!document.querySelector('[data-testid=print-note]')`)), '  ...act 7: "Print" pressed on the page, and not refused', await ev(`document.querySelector('[data-testid=print-note]')?.textContent ?? ''`));
   }
   if (E.EXPECT_NOT_SHOWN) check((await ev(`document.querySelector('[data-testid=not-shown]')?.textContent ?? ''`)).includes(E.EXPECT_NOT_SHOWN), '  ...the customer-side item on record but not shown is named', await ev(`document.querySelector('[data-testid=not-shown]')?.textContent ?? 'none'`));

@@ -247,7 +247,7 @@ function Step({ id, title, state, waitsFor, children, testId }: {
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h4 className="m-0 text-[13.5px] font-semibold text-ink"><span className="mr-1.5 font-mono text-gold-ink">{id}</span>{title}</h4>
         <Badge tone={state === 'done' ? 'healthy' : state === 'next' ? 'watch' : 'neutral'}>
-          {state === 'done' ? 'Done' : state === 'next' ? 'Next' : 'Waiting'}
+          {state === 'done' ? 'Done' : state === 'next' ? 'Next' : state === 'closed' ? 'Closed' : 'Waiting'}
         </Badge>
       </div>
       {state === 'waiting' ? <p className="m-0 mt-1 text-[12px] text-ink-45">Waits for: {waitsFor}</p> : <div className="mt-2">{children}</div>}
@@ -427,7 +427,10 @@ export function OutsideInWalk({ institutionId, onChanged, onStatus, targets, pri
           {outcome && outcome.withdrawn_links.length > 0 && (
             <ul className="m-0 mb-2 list-none p-0">{outcome.withdrawn_links.map((l) => <li key={`${l.evidence_id}-${l.supports}`} className="py-0.5 text-[12px] text-ink-45" data-testid="w6-withdrawn"><s>supports {supportsShort(l.supports)} — {l.summary}</s> <ShortId id={l.evidence_id} /> · withdrawn by {l.withdrawn_by}, {l.withdrawn_on}: {l.reason}</li>)}</ul>
           )}
-          {s6 !== 'waiting' && outcome && lockedRun && (
+          {s6 === 'closed' && outcome && (
+            <p className="m-0 text-[11.5px] text-ink-45" data-testid="w6-closed">The run is locked without the baseline's evidence: evidence added now would not be in it. A new run is a later, separate act.</p>
+          )}
+          {s6 === 'done' && outcome && lockedRun && (
             <p className="m-0 text-[11.5px] text-ink-45">The run is locked: evidence added now would not be in it. A new run is a later, separate act.</p>
           )}
           {s6 !== 'waiting' && outcome && !lockedRun && (

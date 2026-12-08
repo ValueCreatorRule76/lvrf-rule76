@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useFrameAccount } from '../components/accountFocusContext';
 import { apiFetch } from '../api/http';
@@ -11,7 +12,7 @@ import { CaseInputs } from '../components/valueCase/CaseInputs';
 import { num, money } from '../lib/caseFormat';
 import { PrintClose, PrintCover, PrintRecordLine, PrintStats } from '../components/print/PrintFamily';
 import { printFontsReady } from '../components/print/printFonts';
-import { KICKER_PRINT } from '../components/print/printText';
+import { KICKER_PRINT, MARGINS_NOTE, NOT_RECORDED } from '../components/print/printText';
 
 /**
  * B3 (P6; LVRF_PLAN §19) — /runs/:id/case: one run's value case, read from its sealed payload, through a lens.
@@ -148,6 +149,14 @@ export function ValueCasePage() {
   const [d, setD] = useState<ValueCase | 'not_found' | 'error' | null>(null);
   const [curve, setCurve] = useState<Parameters<typeof ConfidenceCurve>[0]['points'] | null>(null);
   const [printNote, setPrintNote] = useState<string | null>(null);
+  // §39 (D1): the print request this print is recorded as, set only by the Print button once the request is recorded, and
+  // cleared after the print, so the browser's own print (Cmd+P, File › Print) prints "not a recorded print".
+  const [printRequest, setPrintRequest] = useState<string | null>(null);
+  useEffect(() => {
+    const done = () => setPrintRequest(null);
+    window.addEventListener('afterprint', done);
+    return () => window.removeEventListener('afterprint', done);
+  }, []);
   const load = useCallback(() => {
     setD(null);
     apiFetch(`/api/value-runs/${id}/case?lens=${lens}`).then(async (r) => {
@@ -193,7 +202,7 @@ export function ValueCasePage() {
   const printedOn = new Date().toISOString().slice(0, 10);
   const lensWords = d.lens === 'cfo' ? 'CFO lens' : 'general';
   // The record line, as the print footer read before S3, word for word; now at the foot of every page (Brad, 19 Nov 2026).
-  const recordLine = `${d.account.name} · value case, run ${d.run.run_number} · ${lensWords} · record hash ${d.run.payload_hash} · printed ${printedOn} (UTC)`;
+  const recordLine = `${d.account.name} · value case, run ${d.run.run_number} · ${lensWords} · record hash ${d.run.payload_hash} · ${printRequest ? `print request ${printRequest.slice(0, 8)} · printed ${printedOn} (UTC)` : `printed ${printedOn} (UTC) · ${NOT_RECORDED}`}`;
   // S3, change 3: the disclaimer as drafted (unverified), and its verified counterpart.
   const disclaimer = d.banners?.unverified
     ? `This document renders from sealed run ${d.run.run_number}, record hash ${d.run.payload_hash}. It is unverified until a named person at ${d.account.name} verifies its measured result against their own records. Each figure carries its basis; none is applied beyond it. Rule 76 Consulting LLC · Learning Value Realization Framework.`
@@ -227,6 +236,7 @@ export function ValueCasePage() {
     const r = await postGoverned<{ record_document_id: string }>(`/api/value-runs/${d.run.id}/print-request`, { lens: d.lens });
     if (r.status !== 'ok') { setPrintNote('The print request was not recorded, so the page was not printed.'); return; }
     setPrintNote(null);
+    flushSync(() => setPrintRequest(r.data.record_document_id));  // the record line names this request before printing
     await printFontsReady();  // S3 Gate C finding: never print with a print-only face still loading
     window.print();
   }
@@ -249,7 +259,8 @@ export function ValueCasePage() {
                 <button key={l} type="button" onClick={() => setParams(l === 'cfo' ? { lens: 'cfo' } : {})} aria-pressed={d.lens === l}
                   className={'border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[.1em] ' + (d.lens === l ? 'border-ink bg-ink text-offwhite' : 'border-silver text-ink-45 hover:border-ink hover:text-ink') + ' ' + FOCUS_RING}
                   data-testid={`lens-${l}`}>{l === 'cfo' ? 'CFO' : 'General'}</button>))}
-              <button type="button" onClick={print} className={'ml-auto border border-ink px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[.1em] text-ink hover:bg-ink hover:text-offwhite ' + FOCUS_RING} data-testid="print-case">Print</button>
+              <span className="ml-auto text-[11px] text-ink-45" data-testid="print-margins">Only this button records a print. {MARGINS_NOTE}</span>
+              <button type="button" onClick={print} className={'border border-ink px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[.1em] text-ink hover:bg-ink hover:text-offwhite ' + FOCUS_RING} data-testid="print-case">Print</button>
               <Link to={`/runs/${d.run.id}`} className={'text-[11.5px] text-gold-ink underline ' + FOCUS_RING}>Run {d.run.run_number}</Link>
             </div>
             {printNote && <p className="mb-3 text-[12px] text-ink-70 print:hidden" data-testid="print-note">{printNote}</p>}

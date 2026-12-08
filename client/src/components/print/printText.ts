@@ -21,3 +21,12 @@ export function recordLineFeet(lines: string[]): { body: number; cover: number }
 }
 
 export const TAGLINE = 'Rule 76 — No Excuses. Play Like A Champion.';
+
+/**
+ * §39 (Brad, 7 Dec 2026, D1 and its addition): only a value case's Print button records a print (a print_request, O4).
+ * The browser's own print, and any print of a story (whose print record is still on 3.1), records nothing, and the
+ * record line on every printed page says so.
+ */
+export const NOT_RECORDED = 'not a recorded print: only LVRF’s Print button records one';
+/** §39 (D3): with Margins: None the browser drops the @page margin boxes that carry the banners and the record line. */
+export const MARGINS_NOTE = 'Print with Margins: Default. With Margins: None the browser drops the banners and the record line from every page.';

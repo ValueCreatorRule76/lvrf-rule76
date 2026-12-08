@@ -7,7 +7,7 @@ import { FOCUS_RING } from '../components/GovernedForm';
 import { MARKER_KIND, type MarkerKind } from '../api/pov';
 import { PrintClose, PrintCover, PrintRecordLine } from '../components/print/PrintFamily';
 import { printFontsReady } from '../components/print/printFonts';
-import { KICKER_PRINT } from '../components/print/printText';
+import { KICKER_PRINT, MARGINS_NOTE, NOT_RECORDED } from '../components/print/printText';
 import type { CurrentStory, IssuedStory, StoryAudience, StoryEngagement, StoryListItem, StoryPayload, StoryRun, StoryStage } from '../api/story';
 
 /**
@@ -44,7 +44,10 @@ function stageWhy(stage: StoryStage, s: StoryStage): string {
 /** "Prepared by …, with LVRF" (S7b.1, D2): v2 names the firm for the tenant, with a comma; v1 reads as it was issued. */
 const preparedLine = (p: StoryPayload) => `Prepared by ${p.prepared_by}${p.storyVersion >= 2 ? ',' : ''} with LVRF`;
 
-function StoryBody({ p, form, hash, issuedOn, withdrawn }: { p: StoryPayload; form: 'full' | 'onepage'; hash: string | null; issuedOn: string | null; withdrawn: boolean }) {
+/** §39 item 3 (D2): a draft whose hash is the current story's is that story, unchanged. */
+type SameAs = { id: string; issued_on: string } | null;
+
+function StoryBody({ p, form, hash, issuedOn, withdrawn, sameAs = null }: { p: StoryPayload; form: 'full' | 'onepage'; hash: string | null; issuedOn: string | null; withdrawn: boolean; sameAs?: SameAs }) {
   const L = (key: string) => {
     const n = p.refs[key];
     return n === undefined
@@ -89,7 +92,7 @@ function StoryBody({ p, form, hash, issuedOn, withdrawn }: { p: StoryPayload; fo
       {p.subtitle && <p className="m-0 mt-1 text-[13px] italic text-ink-70" data-testid="story-subtitle">{p.subtitle}.</p>}
       <p className="m-0 mt-1 text-[12px] text-ink-45" data-testid="story-meta">
         Stage: {STAGE_WORD[p.stage]} · {p.engagements.reduce((n, g) => n + g.runs.length, 0)} runs read, none a system exercise
-        {issuedOn ? ` · issued ${issuedOn} (UTC)` : ' · a draft, not issued'}{withdrawn ? ' · withdrawn' : ''}
+        {issuedOn ? ` · issued ${issuedOn} (UTC)` : sameAs ? ` · issued as ${sameAs.id.slice(0, 8)} on ${sameAs.issued_on} (UTC), unchanged` : ' · a draft, not issued'}{withdrawn ? ' · withdrawn' : ''}
       </p>
       <p className="m-0 mt-1 font-condensed text-[11px] font-semibold tracking-[.08em] text-ink-45" data-testid="story-prepared">{preparedLine(p)}</p>
 
@@ -141,7 +144,7 @@ function StoryBody({ p, form, hash, issuedOn, withdrawn }: { p: StoryPayload; fo
           <thead><tr><th className={TH}>What it says</th><th className={TH}>Class</th><th className={TH}>It can support</th><th className={TH}>It cannot support</th></tr></thead>
           <tbody>
             {p.published.map((e) => (
-              <tr key={e.id} data-testid="published-row" data-evidence={e.id} data-class={e.class}>
+              <tr key={e.id} data-testid="published-row" data-evidence={e.id} data-class={e.class} className="print:break-inside-avoid">
                 <td className={TD}>“{e.quote ?? e.summary}”{LU(`evidence:${e.id}`)}
                   {e.quote && <span className="mt-0.5 block text-[12px] text-ink-70" data-testid="published-states">It states: {e.summary}</span>}
                   <span className="mt-0.5 block text-[11px] text-ink-45" data-testid="published-basis">Basis: {e.basis.replace(/_/g, ' ')}{e.basis === 'inferred' ? ' (the vendor’s own publication about another company)' : ''}. {e.open_state === 'verified' ? 'Verified: the source was opened and says what it states.' : e.open_state === 'not_supported' ? 'Opened: the source does not support it.' : 'Unverified: the source has not been opened.'}</span></td>
@@ -198,7 +201,7 @@ function StoryBody({ p, form, hash, issuedOn, withdrawn }: { p: StoryPayload; fo
               <td className={TD + ' w-[3.2em] whitespace-nowrap font-mono text-gold-ink [overflow-wrap:normal]'} data-testid="ledger-n">{l.n}</td>
               <td className={TD}>{l.figure}</td>
               <td className={TD}>{l.source}
-                <span className="mt-0.5 block font-mono text-[10.5px] text-ink-45 [overflow-wrap:anywhere]" data-testid="ledger-ids">{l.ids.map((x) => x.slice(0, 8)).join(', ')}{l.full_hash ? ` · run hash ${l.full_hash}` : ''}</span></td>
+                <span className="mt-0.5 block font-mono text-[10.5px] text-ink-45 [overflow-wrap:anywhere]" data-testid="ledger-ids">{l.ids.map((x) => x.slice(0, 8)).join(', ')}{l.full_hash && <> · run hash <span className="print:whitespace-nowrap print:[overflow-wrap:normal]" data-testid="ledger-hash">{l.full_hash}</span></>}</span></td>
             </tr>))}
         </tbody>
       </table>
@@ -207,11 +210,12 @@ function StoryBody({ p, form, hash, issuedOn, withdrawn }: { p: StoryPayload; fo
   );
 }
 
-function Banners({ p, withdrawn, draft }: { p: StoryPayload; withdrawn: boolean; draft: boolean }) {
+function Banners({ p, withdrawn, draft, sameAs = null }: { p: StoryPayload; withdrawn: boolean; draft: boolean; sameAs?: SameAs }) {
   const name = p.account.name;
   return (
     <div data-testid="banners" className="text-[10.5px] tracking-[.03em]">
-      {draft && <div className="border-b border-warning px-4 py-1 font-mono sm:px-6 print:px-1 text-warning" data-testid="banner-draft">DRAFT — on screen only; a story prints once the steward issues it</div>}
+      {draft && sameAs && <div className="border-b border-rule px-4 py-1 font-mono sm:px-6 print:px-1 text-ink-70" data-testid="banner-draft-issued">ISSUED AS {sameAs.id.slice(0, 8)} ON {sameAs.issued_on} (UTC) — this draft is that story, unchanged; print it from the issued story</div>}
+      {draft && !sameAs && <div className="border-b border-warning px-4 py-1 font-mono sm:px-6 print:px-1 text-warning" data-testid="banner-draft">DRAFT — on screen only; a story prints once the steward issues it</div>}
       {withdrawn && <div className="border-b border-critical px-4 py-1 font-mono sm:px-6 print:px-1 text-critical" data-testid="banner-withdrawn">WITHDRAWN — this story is on the record as it was issued, and no longer stands</div>}
       {p.marker && MARKER_KIND[p.marker.kind as MarkerKind] && <div className="border-b border-rule px-4 py-1 font-mono sm:px-6 print:px-1 text-ink-70" data-testid="banner-reference">{MARKER_KIND[p.marker.kind as MarkerKind].banner}</div>}
       {p.banners.outside_in && <div className="border-b border-rule px-4 py-1 font-mono sm:px-6 print:px-1 text-ink-70" data-testid="banner-outside-in">OUTSIDE-IN HYPOTHESIS — {p.marker ? 'built from published sources only; ' : ''}no figure rests on {name}’s own records or on a named person at {name}</div>}
@@ -255,9 +259,10 @@ export function StoryDraftPage() {
 
   const stewardOnly = actor?.is_steward ? undefined : `Issuing a story of record is the steward's act — ${actor?.steward_name ?? 'the steward'}'s alone.`;
   if (draft === null) return <Frame><p className="text-[13px] text-ink-45">Composing the draft…</p></Frame>;
+  const sameAs: SameAs = current?.same ? { id: current.id, issued_on: current.issued_at.slice(0, 10) } : null;
   return (
     <div className="min-h-screen bg-offwhite" data-testid="story-draft-page">
-      {typeof draft !== 'string' && <Banners p={draft} withdrawn={false} draft />}
+      {typeof draft !== 'string' && <Banners p={draft} withdrawn={false} draft sameAs={sameAs} />}
       <Frame>
         <div className="mb-4 flex flex-wrap items-center gap-2" data-testid="story-controls">
           <span className="text-[10px] font-semibold uppercase tracking-[.16em] text-ink-45">For</span>
@@ -273,9 +278,13 @@ export function StoryDraftPage() {
             <h2 className="m-0 text-[13px] font-semibold">Issued stories</h2>
             <ul className="m-0 mt-1 list-none p-0">
               {stories.map((s) => (
-                <li key={s.id} className="py-0.5 text-[12.5px]" data-testid="issued-story">
+                // §39 (Brad, 26 Nov 2026): each entry's short id, the current one marked (not withdrawn: one per account and
+                // audience, story_records_one_current), and every date in UTC.
+                <li key={s.id} className="py-0.5 text-[12.5px]" data-testid="issued-story" data-story={s.id} data-audience={s.audience} data-current={s.withdrawn_at ? 'no' : 'yes'}>
                   <Link to={`/stories/${s.id}`} className={'text-gold-ink underline ' + FOCUS_RING}>{STAGE_WORD[s.stage]}, for {s.audience === 'internal' ? 'your company' : 'the client'}</Link>
-                  {' '}· issued {s.issued_at.slice(0, 10)} by {s.issued_by}{s.withdrawn_at ? ` · withdrawn ${s.withdrawn_at.slice(0, 10)}` : ''}
+                  {' '}· <span className="font-mono text-[11.5px]" title={s.id}>{s.id.slice(0, 8)}</span>
+                  {!s.withdrawn_at && <> · <span className="font-semibold text-ink" data-testid="issued-story-current">current</span></>}
+                  {' '}· issued {s.issued_at.slice(0, 10)} (UTC) by {s.issued_by}{s.withdrawn_at ? ` · withdrawn ${s.withdrawn_at.slice(0, 10)} (UTC)` : ''}
                 </li>))}
             </ul>
           </section>)}
@@ -305,7 +314,7 @@ export function StoryDraftPage() {
                     </div>}
                 {note && <p className="m-0 mt-2 text-[12.5px] text-critical" data-testid="issue-note">{note}</p>}
               </div>
-              <StoryBody p={draft} form="full" hash={null} issuedOn={null} withdrawn={false} />
+              <StoryBody p={draft} form="full" hash={null} issuedOn={null} withdrawn={false} sameAs={sameAs} />
             </>}
       </Frame>
     </div>
@@ -342,7 +351,7 @@ export function IssuedStoryPage() {
   const p = s.payload;
   const issuedOn = s.issued_at.slice(0, 10);
   const printedOn = new Date().toISOString().slice(0, 10);
-  const recordLine = `${preparedLine(p)} · ${p.account.name} · story, ${form === 'onepage' ? 'one page' : 'full'} · composer version ${p.storyVersion} · story record hash ${s.payload_hash} · printed ${printedOn} (UTC)`;
+  const recordLine = `${preparedLine(p)} · ${p.account.name} · story, ${form === 'onepage' ? 'one page' : 'full'} · composer version ${p.storyVersion} · story record hash ${s.payload_hash} · printed ${printedOn} (UTC) · ${NOT_RECORDED}`;
   const banners = <Banners p={p} withdrawn={Boolean(s.withdrawn)} draft={false} />;
   const stewardOnly = actor?.is_steward ? undefined : `Withdrawing a story of record is the steward's act — ${actor?.steward_name ?? 'the steward'}'s alone.`;
   const btn = 'border border-ink px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[.1em] text-ink hover:bg-ink hover:text-offwhite ' + FOCUS_RING;
@@ -362,11 +371,12 @@ export function IssuedStoryPage() {
                 <button key={f} type="button" onClick={() => setParams(f === 'onepage' ? { form: 'onepage' } : {})} aria-pressed={form === f}
                   className={'border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[.1em] ' + (form === f ? 'border-ink bg-ink text-offwhite' : 'border-silver text-ink-45 hover:border-ink hover:text-ink') + ' ' + FOCUS_RING}
                   data-testid={`form-${f}`}>{f === 'onepage' ? 'One page' : 'Full story'}</button>))}
-              <button type="button" onClick={print} className={'ml-auto ' + btn} data-testid="print-story">Print</button>
+              <span className="ml-auto text-[11px] text-ink-45" data-testid="print-margins">{MARGINS_NOTE}</span>
+              <button type="button" onClick={print} className={btn} data-testid="print-story">Print</button>
               <Link to={`/accounts/${p.account.id}/story`} className={'text-[11.5px] text-gold-ink underline ' + FOCUS_RING}>The account’s stories</Link>
             </div>
             {s.newer_evidence && <p className="mb-3 text-[12.5px] text-warning print:hidden" data-testid="newer-evidence">{s.newer_evidence.note}</p>}
-            {s.withdrawn && <p className="mb-3 text-[12.5px] text-critical" data-testid="withdrawn-note">Withdrawn {s.withdrawn.at.slice(0, 10)} by {s.withdrawn.by}: {s.withdrawn.reason}</p>}
+            {s.withdrawn && <p className="mb-3 text-[12.5px] text-critical" data-testid="withdrawn-note">Withdrawn {s.withdrawn.at.slice(0, 10)} (UTC) by {s.withdrawn.by}: {s.withdrawn.reason}</p>}
             {!s.withdrawn && (
               <div className="mb-4 print:hidden" data-testid="withdraw-panel">
                 {!withdrawing

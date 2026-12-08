@@ -15,6 +15,7 @@
 //            'same' shows "Issued as <id> on E.CURRENT_ON (UTC). Nothing on the record has changed since.", 'changed'
 //            shows "The record has changed since <id> was issued. Withdraw it to issue the new story.", each with the id
 //            linked to /stories/E.CURRENT and no issue control; 'none' shows the issue control and neither line
+//   withdrawn §39: /stories/E.STORY, withdrawn: its withdrawal line says "(UTC)"
 //   withdraw /stories/E.STORY as the steward: "Withdraw…", the reason E.REASON, "Yes, withdraw it"; the withdrawn note
 // issue takes E.AUDIENCE (internal unless 'client').
 //
@@ -159,7 +160,10 @@ for (const s of SECTIONS) {
   if (s === 'draft') {
     await go(`/accounts/${E.INST}/story`);
     await waitFor(`!!document.querySelector('[data-testid=story-body]')`);
-    check(await ev(`!!document.querySelector('[data-testid=banner-draft]')`), 'draft: marked DRAFT');
+    // §39 item 3: a draft that matches the current story is marked as that story; any other draft, DRAFT.
+    const same = await ev(`!!document.querySelector('[data-testid=issued-as]')`);
+    if (same) check(await ev(`!!document.querySelector('[data-testid=banner-draft-issued]') && !document.querySelector('[data-testid=banner-draft]')`), 'draft: it matches the current story, so it is marked as that story, not DRAFT');
+    else check(await ev(`!!document.querySelector('[data-testid=banner-draft]') && !document.querySelector('[data-testid=banner-draft-issued]')`), 'draft: marked DRAFT');
     check(!(await ev(`!!document.querySelector('[data-testid=print-story]')`)), 'draft: no Print control (only an issued story prints)');
     await body('draft');
     await shot('story-draft');
@@ -187,6 +191,10 @@ for (const s of SECTIONS) {
     const line = await ev(`document.querySelector('[data-testid=print-record-line]')?.dataset.recordLine ?? ''`);
     check(line.includes(`story record hash ${E.HASH}`) && line.includes('Prepared by '), 'issued: the record line on every printed page carries the full hash and "Prepared by … with LVRF"', line);
     check(line.includes(` · composer version ${V} · `), `issued: the record line names "composer version ${V}"`, line);
+    // §39, the addition to D1: a story's print is not recorded yet, and its record line says so; D3: the Margins note.
+    check(line.endsWith(' · not a recorded print: only LVRF’s Print button records one'), 'issued: the record line says it is not a recorded print', line);
+    const mn = await ev(`document.querySelector('[data-testid=print-margins]')?.textContent ?? ''`);
+    check(mn === 'Print with Margins: Default. With Margins: None the browser drops the banners and the record line from every page.', 'issued: beside Print, "Print with Margins: Default …"', mn);
     if (E.TENANT) {
       const meta = await ev(`document.querySelector('[data-testid=cover-meta]')?.textContent ?? ''`);
       check(meta.endsWith(`for ${E.TENANT}’s people`), `issued: the cover reads "for ${E.TENANT}’s people"`, meta);
@@ -227,7 +235,10 @@ for (const s of SECTIONS) {
             return el;
           };
           return { heading: h.innerText.trim(), follow: first(x).innerText.trim() };
-        }).filter(Boolean) })`));
+        }).filter(Boolean),
+        // §39: each published-figure row's text, and each run hash in the ledger
+        published: [...document.querySelectorAll('[data-testid=published-row]')].map(tr=>tr.innerText),
+        hashes: [...document.querySelectorAll('[data-testid=ledger-hash]')].map(x=>x.textContent) })`));
       await send('Emulation.setEmulatedMedia', { media: '' }); await sleep(300);
       for (const scale of (E.SCALES ?? '1').split(',')) {
         const pdf = await send('Page.printToPDF', { printBackground: true, preferCSSPageSize: true, scale: Number(scale) });
@@ -267,6 +278,26 @@ for (const s of SECTIONS) {
       check((await href('record-changed')) === `/stories/${E.CURRENT}`, `current: ${id8} links to its issued story, where it is withdrawn`, await href('record-changed'));
       check(!(await line('issued-as')), 'current: not "Issued as"');
     }
+    // §39 item 3 (D2): the banner and the stage line say whether this draft is the current story, unchanged.
+    const banner = await line('banner-draft-issued');
+    const meta = (await line('story-meta')) ?? '';
+    if (want === 'same') {
+      const b = `ISSUED AS ${id8} ON ${E.CURRENT_ON} (UTC) — this draft is that story, unchanged; print it from the issued story`;
+      check(banner === b && !(await line('banner-draft')), `current: the banner reads "${b}", not DRAFT`, banner);
+      check(meta.includes(` · issued as ${id8} on ${E.CURRENT_ON} (UTC), unchanged`) && !meta.includes('a draft, not issued'), `current: the stage line reads "issued as ${id8} on ${E.CURRENT_ON} (UTC), unchanged"`, meta);
+    } else {
+      check(!banner && !!(await line('banner-draft')), `current (${want}): the DRAFT banner, not the issued one`, banner);
+      check(meta.includes(' · a draft, not issued') && !meta.includes('issued as '), `current (${want}): the stage line reads "a draft, not issued"`, meta);
+    }
+    // §39 items 1-2: each issued story's short id, the current one marked (one per audience), every date in UTC.
+    const items = JSON.parse(await ev(`JSON.stringify([...document.querySelectorAll('[data-testid=issued-story]')].map(li=>({id:li.dataset.story,aud:li.dataset.audience,cur:li.dataset.current,mark:!!li.querySelector('[data-testid=issued-story-current]'),text:li.textContent})))`));
+    if (items.length) {
+      check(items.every((x) => x.text.includes(x.id.slice(0, 8))), `list: each of its ${items.length} entries shows its short id`, JSON.stringify(items.map((x) => x.text)));
+      check(items.every((x) => x.mark === (x.cur === 'yes') && x.mark === !x.text.includes(' · withdrawn ')), 'list: the current mark on exactly the entries not withdrawn', JSON.stringify(items.map((x) => [x.id.slice(0, 8), x.mark, x.text])));
+      check(['internal', 'client'].every((a) => items.filter((x) => x.aud === a && x.mark).length <= 1), 'list: at most one current per audience');
+      check(items.every((x) => (x.text.match(/\(UTC\)/g) ?? []).length === (x.text.includes(' · withdrawn ') ? 2 : 1)), 'list: every date says "(UTC)"', JSON.stringify(items.map((x) => x.text)));
+      if (want !== 'none' && E.CURRENT) check(items.some((x) => x.id === E.CURRENT && x.mark), `list: ${id8} is marked current`);
+    }
     if (want === 'none') {
       check(button, 'current: no story is current, so "Issue this story…" is offered');
       check(!(await line('issued-as')) && !(await line('record-changed')), 'current: neither line');
@@ -274,6 +305,14 @@ for (const s of SECTIONS) {
       check(!button, `current: no issue control while ${id8} is current`);
     }
     await shot(`story-current-${want}`);
+  }
+  if (s === 'withdrawn') {
+    // §39 item 2: a withdrawn story's withdrawal line says "(UTC)", as its issue line does.
+    await go(`/stories/${E.STORY}`);
+    const w = await waitFor(`!!document.querySelector('[data-testid=withdrawn-note]')`);
+    const t = w ? await ev(`document.querySelector('[data-testid=withdrawn-note]').textContent`) : '';
+    check(/^Withdrawn \d{4}-\d{2}-\d{2} \(UTC\) by /.test(t), 'withdrawn: the withdrawal line says "(UTC)"', t);
+    check((await ev('document.documentElement.scrollWidth')) <= WIDTH, `withdrawn: at ${WIDTH}, no sideways scroll`);
   }
   if (s === 'withdraw') {
     await go(`/stories/${E.STORY}`);
@@ -286,6 +325,7 @@ for (const s of SECTIONS) {
     const w = await waitFor(`!!document.querySelector('[data-testid=withdrawn-note]')`);
     const t = w ? await ev(`document.querySelector('[data-testid=withdrawn-note]').textContent`) : '';
     check(w && t.includes(E.REASON ?? '\u0000'), 'withdraw: withdrawn through the page, with its reason', t);
+    check(/^Withdrawn \d{4}-\d{2}-\d{2} \(UTC\) by /.test(t), 'withdraw: the withdrawal line says "(UTC)"', t);
     if (w) console.log(`WITHDRAWN ${E.STORY}`);
   }
   if (s === 'refused') {

@@ -194,6 +194,19 @@ if (MODE === 'steward-to-lock' || MODE === 'break-evidence') {
     check(/steward/i.test(said) && !said.includes('Retired.'), 'B-retire: with the client gate removed, X submits and the server still refuses (403)', said.slice(-200));
     check(psql(`SELECT count(*) FROM engagements WHERE institution_id = '${INST}' AND deleted_at IS NULL`) === '1', '  ...the engagement is still current');
   }
+} else if (MODE === 'w6-closed') {
+  // §39 item 8 (D4): a run locked without the baseline's evidence: W6 is closed, not next; the workspace's step 2 says so.
+  check(await signIn(S_EMAIL), 'the steward signs in by session');
+  await openAccount();
+  check(await waitFor(`${step('w6')}?.getAttribute('data-state') === 'closed'`), "W6 closed: the run was locked without the baseline's evidence", await stateOf('w6'));
+  const head = await ev(`(${step('w6')})?.querySelector('h4')?.parentElement?.textContent ?? ''`);
+  check(head.endsWith('Closed') && !head.includes('Next'), '  ...badged "Closed", not "Next"', head);
+  const said = await ev(`(${step('w6')})?.querySelector('[data-testid=w6-closed]')?.textContent ?? ''`);
+  check(said === "The run is locked without the baseline's evidence: evidence added now would not be in it. A new run is a later, separate act.", '  ...its sentence', said);
+  check(!(await ev(`!!(${step('w6')})?.querySelector('textarea')`)), '  ...and no form');
+  const s2 = await ev(`document.querySelector('[data-testid=ws-step-2]')?.textContent ?? ''`);
+  check(s2.includes("Closed: run 1 was locked without the baseline's evidence.") && !s2.includes('Next:'), `  ...the workspace's step 2: "Closed: run 1 was locked without the baseline's evidence.", not "Next"`, s2.slice(0, 300));
+  await shot('s39_w6_closed', '[data-testid=w6]');
 } else if (MODE === 'steward-retire') {
   await signIn(S_EMAIL);
   await openAccount();

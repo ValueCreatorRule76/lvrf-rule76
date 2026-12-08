@@ -259,7 +259,7 @@ TOKEN="$(curl -s -c - -o /dev/null -X POST -H 'content-type: application/json' -
 [ -n "$TOKEN" ] && ok "the steward signed in by session" || { bad "no session"; exit 1; }
 cw() {  # MODE
   local log="$W/walk.$1.$RANDOM.log"
-  local rc=0; node scripts/lib/l41_walk.mjs "$1" "$VITE_PORT" "$CDP_PORT" "$SHOTS" "$TOKEN" > "$log" 2>&1 || rc=$?
+  local rc=0; LASTLOG="$log"; node scripts/lib/l41_walk.mjs "$1" "$VITE_PORT" "$CDP_PORT" "$SHOTS" "$TOKEN" > "$log" 2>&1 || rc=$?
   PASS=$((PASS + $(grep -c '^  PASS' "$log" || true))); FAIL=$((FAIL + $(grep -c '^  FAIL' "$log" || true)))
   grep -E '^  (PASS|FAIL)' "$log" || true
   [ "$rc" = "0" ] || bad "the $1 walk exited $rc (see $log)"
@@ -434,6 +434,35 @@ sleep 5
 RUN="$RA" LENS=general TAG=break EXPECT_ASKS="baseline_not_system_of_record+q,no_actual+q,committer_not_customer_side+q,no_verifier+q" EXPECT_PACK_LABEL="proposed, sourced at 0 of 2 institutions" HASH="$HASHA" cw valuecase > "$W/c11.out" 2>&1 || true
 grep -q 'FAIL    ...the pack entry reads' "$W/c11.out" && ok "C11: the \"sourced at x of N\" label dropped → caught" || bad "C11: $(grep -c FAIL "$W/c11.out")"
 FAIL=$((FAIL - $(grep -c '^  FAIL' "$W/c11.out" || true))); PASS=$((PASS - $(grep -c '^  PASS' "$W/c11.out" || true)))
+restore "$PAGE"; sleep 3
+
+step "12b. §39: Print, its record line and its notes (D1, D3)"
+PRQ_N() { q "SELECT count(*) FROM record_documents WHERE value_run_id = '$RA' AND kind = 'print_request'"; }
+PRQ_NEW() { q "SELECT left(id::text, 8) FROM record_documents WHERE value_run_id = '$RA' AND kind = 'print_request' ORDER BY rendered_at DESC, id DESC LIMIT 1"; }
+printwalk() {  # TAG — the case walked, Print pressed; sets SHOWN (the id the record line named) and the count before/after
+  N0="$(PRQ_N)"
+  RUN="$RA" LENS=general TAG="$1" EXPECT_ASKS="baseline_not_system_of_record+q,no_actual+q,committer_not_customer_side+q,no_verifier+q" EXPECT_PACK_LABEL="proposed, sourced at 0 of 2 institutions" HASH="$HASHA" PRESS_PRINT=1 cw valuecase
+  SHOWN="$(grep -m1 '^PRINTREQ' "$LASTLOG" | cut -d' ' -f2)"; N1="$(PRQ_N)"
+}
+printwalk print
+[ -n "$SHOWN" ] && [ "$N1" = "$((N0 + 1))" ] && [ "$SHOWN" = "$(PRQ_NEW)" ] \
+  && ok "  ...Print recorded one print request ($N0 -> $N1), and the record line named it: $SHOWN" || bad "  ...print request: shown '$SHOWN', newest '$(PRQ_NEW)', $N0 -> $N1"
+brk() {  # LABEL NEEDLE — run the print walk under a break; caught when the walk FAILs on NEEDLE; its tallies taken back out
+  local p0=$PASS f0=$FAIL; printwalk "$1" > "$W/brk.out" 2>&1
+  PASS=$p0; FAIL=$f0
+  grep -q "FAIL .*$2" "$LASTLOG" && ok "$1: caught — $(grep -m1 "FAIL .*$2" "$LASTLOG" | sed 's/^ *//' | cut -c1-200)" || bad "$1: NOT caught ($(grep -c FAIL "$LASTLOG") failures)"
+}
+echo "  M: the Margins note taken off"
+edit "$PAGE" 'records a print. {MARGINS_NOTE}</span>' 'records a print. </span>'; sleep 5
+brk M "beside Print"; restore "$PAGE"; sleep 3
+echo "  P1: the record line keeps its print request after the print (the afterprint reset removed)"
+edit "$PAGE" "    window.addEventListener('afterprint', done);" "    void done;"; sleep 5
+brk P1 "back to \"not a recorded print\""; restore "$PAGE"; sleep 3
+echo "  P2: an id shown with no print request recorded"
+edit "$PAGE" "const r = await postGoverned<{ record_document_id: string }>(\`/api/value-runs/\${d.run.id}/print-request\`, { lens: d.lens });" "const r = { status: 'ok' as const, data: { record_document_id: crypto.randomUUID() } };"; sleep 5
+p0=$PASS; f0=$FAIL; printwalk P2 > "$W/brk.out" 2>&1; PASS=$p0; FAIL=$f0
+[ -n "$SHOWN" ] && { [ "$N1" != "$((N0 + 1))" ] || [ "$SHOWN" != "$(PRQ_NEW)" ]; } \
+  && ok "P2: caught — the record line named $SHOWN, but the newest print request is $(PRQ_NEW) and the count stayed $N0 -> $N1" || bad "P2: NOT caught (shown '$SHOWN', newest '$(PRQ_NEW)', $N0 -> $N1)"
 restore "$PAGE"; sleep 3
 
 step "13. What held"
