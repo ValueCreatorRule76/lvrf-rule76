@@ -37,7 +37,7 @@ export interface FrameData {
    * disagree with the frame. It is the workspace's own headline: the latest locked run that is not a system exercise,
    * of the engagement the walk works (deriveWalk).
    */
-  confidence: { run_id: string; run_number: number; score: string; band: string; erratum_line: string | null } | null;
+  confidence: { run_id: string; run_number: number; score: string; band: string; erratum_line: string | null; errata_kinds: string[]; line: string | null } | null;
   /** When there is no headline run, why, in words; never a 0. */
   no_confidence: string;
   standing: string;
@@ -88,7 +88,10 @@ export function frameFrom(view: { id: string; name: string; self: boolean; indus
   return {
     id: view.id, name: view.name, self: view.self, pack, reference,
     classifiable: !view.self && !reference && view.industry_id === null,
-    confidence: head ? { run_id: head.id, run_number: head.run_number, score: head.confidence_score ?? '', band: head.confidence_band, erratum_line: head.erratum_line } : null,
+    // §40 item 9 (Brad, 8 Dec 2026): the score names the line it belongs to: the engagement, and its outcome's metric.
+    confidence: head ? { run_id: head.id, run_number: head.run_number, score: head.confidence_score ?? '', band: head.confidence_band, erratum_line: head.erratum_line,
+      errata_kinds: allRuns.find((r) => r.id === head.id)?.errata_kinds ?? [],
+      line: d.eng ? `${d.eng.name}${d.outcome ? ` · ${d.outcome.metric.name}` : ''}` : null } : null,
     no_confidence, standing, runs: mine.length,
   };
 }

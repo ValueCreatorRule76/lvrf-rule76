@@ -4,6 +4,7 @@ import { useAccountFocus } from './accountFocusContext';
 import { FOCUS_RING } from './GovernedForm';
 import { ConfidenceBadge } from './workbench/Workspace';
 import { ClassifyAccount } from './CreateAccountCard';
+import { ErratumMeaning } from './ErratumMeaning';
 import { FRAME_REFERENCE_LABEL, FRAME_UNAVAILABLE, type FrameData } from '../lib/accountFrame';
 
 /**
@@ -64,9 +65,9 @@ function Meta({ d, onClassify, classifyOpen }: { d: FrameData; onClassify: () =>
       <span aria-hidden="true">·</span>
       {d.confidence
         ? <span data-testid="frame-confidence">
-            <span data-testid="frame-confidence-run">Latest locked run, run {d.confidence.run_number}:</span>{' '}
+            <span data-testid="frame-confidence-run">{d.confidence.line ? <>Latest locked run on <span data-testid="frame-line">{d.confidence.line}</span>, run {d.confidence.run_number}:</> : <>Latest locked run, run {d.confidence.run_number}:</>}</span>{' '}
             <ConfidenceBadge score={d.confidence.score} band={d.confidence.band} />
-            {d.confidence.erratum_line && <span className="ml-1.5 text-[11px] text-warning" data-testid="frame-erratum">{d.confidence.erratum_line}</span>}
+            {d.confidence.erratum_line && <><span className="ml-1.5 text-[11px] text-warning" data-testid="frame-erratum">{d.confidence.erratum_line}</span><ErratumMeaning kinds={d.confidence.errata_kinds} className="ml-1.5 text-[11px] text-ink" /></>}
           </span>
         : <span data-testid="frame-confidence">{d.no_confidence}</span>}
       <span aria-hidden="true">·</span>

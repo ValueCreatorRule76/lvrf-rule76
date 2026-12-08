@@ -27,11 +27,14 @@ VERIFY_URL="${LOCAL_URL%/*}/${VERIFY_DB}"
 PORT=3081
 BASE="http://127.0.0.1:${PORT}"
 W="$(mktemp -d "${TMPDIR:-/tmp}/lvrf_grants.XXXXXX")"
+GRANT=scripts/grant_access.ts; cp "$GRANT" "$W/grant_access.ts.orig"  # §40 break U20 edits it in place, restored byte-identical
 PASS=0; FAIL=0; SERVER_PID=""
 step() { echo; echo "==> $*"; }
 ok()   { PASS=$((PASS + 1)); echo "  PASS  $*"; }
 bad()  { FAIL=$((FAIL + 1)); echo "  FAIL  $*"; }
-cleanup() { [ -n "$SERVER_PID" ] && kill "$SERVER_PID" 2>/dev/null || true; sleep 1; dropdb --if-exists "$VERIFY_DB" 2>/dev/null || true; rm -rf "$W"; }
+cleanup() { [ -n "$SERVER_PID" ] && kill "$SERVER_PID" 2>/dev/null || true
+  cmp -s "$W/grant_access.ts.orig" "$GRANT" || { cp "$W/grant_access.ts.orig" "$GRANT"; echo "  (EXIT trap restored $GRANT)"; }
+  sleep 1; dropdb --if-exists "$VERIFY_DB" 2>/dev/null || true; rm -rf "$W"; }
 . scripts/lib/finish.sh
 trap finish EXIT
 q() { psql -At -d "$VERIFY_DB" -c "$1"; }
@@ -115,7 +118,19 @@ run grant_access.ts -- "new.$TS@banda.example" --reason "Verification: a new ana
 run grant_access.ts -- "not-an-email" --reason "Verification: a new analyst" --name "N"
 [ "$RC" = "1" ] && said "not a plausible email" && ok "an implausible address -> refused" || bad "implausible: $OUT"
 run grant_access.ts -- "$(echo "$RETIRED_EMAIL" | tr '[:lower:]' '[:upper:]')" --reason "Verification: a new analyst" --name "N"
-[ "$RC" = "1" ] && said "0 current persons" && ok "an email matching a retired person case-insensitively -> refused (unique across ALL persons)" || bad "retired email: $OUT"
+# §40 item 12 (U-20): the script checks the grantee first and says so in one sentence (was "0 current persons ...").
+[ "$RC" = "1" ] && said "is not current vendor staff, so they can't be granted access." && ok "an email matching a retired person case-insensitively -> refused (unique across ALL persons), in one plain sentence" || bad "retired email: $OUT"
+run grant_access.ts -- "cust.$TS@account.example" --reason "Verification: a customer-side person"
+[ "$RC" = "1" ] && said "^Refused: Customer (verification) is not current vendor staff, so they can't be granted access.$" && ! said "LVRF:" && ok "U-20: a customer-side person -> refused by the script first, in one plain sentence (no table, no id)" || bad "U-20 customer-side: $OUT"
+# U20 (§40 item 12): the script's own check taken out; the grantee is then refused later, not in the plain sentence.
+python3 - "$GRANT" <<'PY'
+import sys; p = sys.argv[1]; s = open(p).read()
+a = "      if (now.length !== 1 || !now[0].staff) refuse("; assert s.count(a) == 1, a
+open(p, 'w').write(s.replace(a, "      if (false) refuse("))
+PY
+run grant_access.ts -- "cust.$TS@account.example" --reason "Verification: a customer-side person"
+[ "$RC" = "1" ] && ! said "is not current vendor staff, so they can't be granted access." && ok "U20: without the script's check, the plain sentence is gone: $(printf '%s' "$OUT" | grep -m1 -E 'Refused|Failed' | cut -c1-110)" || bad "U20: not caught: $OUT"
+cp "$W/grant_access.ts.orig" "$GRANT"; cmp -s "$W/grant_access.ts.orig" "$GRANT" && ok "  ...$GRANT restored byte-identical" || bad "  ...$GRANT restore differs"
 run grant_access.ts "wrong-1" "wrong-2" "wrong-3" -- "new.$TS@banda.example" --reason "Verification: a new analyst" --name "New Analyst N"
 [ "$RC" = "1" ] && said "was not proven" && ok "three wrong steward passwords -> refused" || bad "wrong steward pw: $OUT"
 [ "$(q "SELECT count(*) FROM persons")" = "$P0" ] && [ "$(q "SELECT count(*) FROM access_grants")" = "$G0" ] && ok "  ...no person and no grant written by any refusal" || bad "a refused grant wrote rows"

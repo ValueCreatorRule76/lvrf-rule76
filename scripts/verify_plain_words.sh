@@ -34,7 +34,8 @@ BASE="http://127.0.0.1:${PORT}"
 W="$(mktemp -d "${TMPDIR:-/tmp}/lvrf_plain.XXXXXX")"
 OUT="${1:-$W/out}"; mkdir -p "$OUT"
 SPINE=client/src/components/OutcomeSpine.tsx; GAPR=server/routes/gapRegister.ts; HARD=db/hardening.sql; STORY=client/src/pages/StoryPage.tsx
-EDITED=("$SPINE" "$GAPR" "$HARD" "$STORY")
+ACCR=client/src/components/AccountResearch.tsx
+EDITED=("$SPINE" "$GAPR" "$HARD" "$STORY" "$ACCR")
 for f in "${EDITED[@]}"; do cp "$f" "$W/$(basename "$f").orig"; done
 PASS=0; FAIL=0; CHROME_PID=""
 step() { echo; echo "==> $*"; }
@@ -128,7 +129,11 @@ plainbreak "$HARD" "published, and not simulated.'" "published, and not simulate
 # §29 (Brad, 24 Nov 2026): "tenant" is refused in client strings; B4 also proves JSX text with an entity is read.
 plainbreak "$SPINE" "No one can commit to or verify your own company&apos;s outcomes yet" "No one can commit to or verify the tenant&apos;s own outcomes yet" "B4: \"tenant\" in JSX text with an entity (the tenant page's sentence)" "client/src/components/OutcomeSpine.tsx"
 plainbreak "$SPINE" "Withdrawing is the steward's act — \${actor?.steward_name ?? \"the steward\"}'s alone." "Withdrawing is the steward's act — \${actor?.steward_name ?? \"the tenant's steward\"}'s alone." "B5: \"tenant\" in a client string (the steward fallback)" "client/src/components/OutcomeSpine.tsx"
-node scripts/check_plain_words.mjs > /dev/null 2>&1 && ok "  ...clean again after the breaks" || bad "  ...not clean after the breaks"
+# §40 item 11 (Brad, 8 Dec 2026): a build reference ("3.0 item 3", "(3.1") is a plan code too.
+plainbreak "$ACCR" "this account's legal entity is
+          pinned." "this account's legal entity is
+          pinned (3.0 item 3)." "PC: \"(3.0 item 3)\" back in the entity card" "client/src/components/AccountResearch.tsx"
+node scripts/check_plain_words.mjs > /dev/null 2>&1 && ok "  ...clean again after the breaks"
 
 step "2. Clone the prod copy, migrate, harden"
 dropdb --if-exists "$VERIFY_DB"
@@ -206,6 +211,9 @@ PY
 classify "$W/sweep.log" "$W/classified.txt"
 APPN="$(grep -c '^APP' "$W/classified.txt" || true)"; RECN="$(grep -c '^RECORD' "$W/classified.txt" || true)"
 [ "$APPN" = "0" ] && ok "the sweep: 0 plan codes in app text" || { bad "the sweep: $APPN plan code(s) in app text"; grep '^APP' "$W/classified.txt" | sort -u | head -20; }
+# §40 item 3 (Brad, 8 Dec 2026): an empty value is "—" only, and a score is never bare. Every VALUE line fails.
+VALN="$(grep -c '^VALUE ' "$W/sweep.log" || true)"
+[ "$VALN" = "0" ] && ok "the sweep: no value shown as \"-\", \"–\" or \"n/a\", and no bare score" || { bad "the sweep: $VALN value(s) shown as a dash, n/a or a bare score"; grep '^VALUE ' "$W/sweep.log" | sort -u | head -20 | cut -c1-200; }
 echo "  listed, not failed: $RECN hit(s) in the record's own words (people's text, sealed text, ids), by code and text:"
 grep '^RECORD' "$W/classified.txt" | cut -f3,4 | sort | uniq -c | sort -rn | head -30 | sed 's/^/    /'
 echo "  B6: a plan code in the story page's own text, read by the sweep (S7b.1)"
@@ -221,7 +229,7 @@ restore "$STORY"
 env VITE_PORT="$VITE_PORT" CDP_PORT="$CDP_PORT" S_EMAIL="$S_EMAIL" PW="$PW" PATHS="$W/story_paths.txt" node scripts/lib/plain_words_sweep.mjs > "$W/b6r.log" 2>&1 || true
 classify "$W/b6r.log" "$W/b6r.txt"
 [ "$(grep -c '^APP' "$W/b6r.txt" || true)" = 0 ] && grep -q "^PASS  sweep: $NSTORY pages read" "$W/b6r.log" && ok "  ...restored: the $NSTORY story pages swept again, 0 plan codes in app text" || bad "  ...after the restore: $(grep -c '^APP' "$W/b6r.txt" || true) app hit(s); $(grep -oE 'sweep: [0-9]+ pages read.*' "$W/b6r.log")"
-cover "$LOG" 'B6: caught' 'check_plain_words: plain words' 'B1: a "§" in a client string' 'B2: "(C3)" in an ask' 'B3: "(D2)" back' 'B4: "tenant" in JSX text' 'B5: "tenant" in a client string' 'pages to read' 'coverage: all' 'the sweep: 0 plan codes'
+cover "$LOG" 'PC: "(3.0 item 3)" back' 'no bare score' 'B6: caught' 'check_plain_words: plain words' 'B1: a "§" in a client string' 'B2: "(C3)" in an ask' 'B3: "(D2)" back' 'B4: "tenant" in JSX text' 'B5: "tenant" in a client string' 'pages to read' 'coverage: all' 'the sweep: 0 plan codes'
 
 echo "  screenshots: $OUT"
 

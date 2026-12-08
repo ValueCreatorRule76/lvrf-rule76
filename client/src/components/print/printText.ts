@@ -20,6 +20,16 @@ export function recordLineFeet(lines: string[]): { body: number; cover: number }
   return { body: Math.max(54, rows(430) * 9.75 + 26), cover: Math.max(43.2, rows(390) * 9.75 + 26) };
 }
 
+/**
+ * §40 item 13 (D7, Brad 8 Dec 2026): a date in the record line never breaks across lines ("2026-" then "12-08"). A word
+ * joiner (U+2060) after each of its hyphens forbids the break; the text a reader copies is otherwise the same, and the
+ * PDF checks compare with U+2060 removed.
+ */
+export const DATE_JOINER = '\u2060';
+export function joinDates(s: string): string {
+  return s.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, `$1-${DATE_JOINER}$2-${DATE_JOINER}$3`);
+}
+
 export const TAGLINE = 'Rule 76 — No Excuses. Play Like A Champion.';
 
 /**

@@ -138,7 +138,7 @@ function EntityCard({ state, onCorrected }: { state: Extract<FetchAccountResearc
       ) : (
         <p className="m-0 text-[12.5px] text-ink">
           Not pinned: research the entity first. No researched fact is accepted until this account's legal entity is
-          pinned (3.0 item 3).
+          pinned.
         </p>
       )}
       <div className="mt-3 border-t border-rule-soft pt-3">

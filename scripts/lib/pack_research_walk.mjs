@@ -206,7 +206,7 @@ if (MODE === 'full') {
   await sleep(200);
   await click(pendingEntry('Walk first-contact resolution'), 'Accept');
   check(await waitFor(bodyHas('Walk first-contact resolution: accepted into the pack')), 'S accepts a result');
-  check(await waitFor(`(${card('What you can claim against')})?.textContent.includes('Walk first-contact resolution')`), 'the accepted entry is on the pack, refreshed in place');
+  check(await waitFor(`(${card('What you can claim, as a hypothesis, not as a result')})?.textContent.includes('Walk first-contact resolution')`), 'the accepted entry is on the pack, refreshed in place');
   await ev(`(()=>{const e=${pendingEntry('Walk reopen rate')};const r=[...e.querySelectorAll('input[type=radio]')][1];r.click();return true})()`);
   await setField(pendingEntry('Walk reopen rate'), 'Review note', 'Verification: rejected by the steward in the walk.');
   await sleep(200);
@@ -324,7 +324,7 @@ if (MODE === 'full') {
     await setField(entry, 'Why it is being retired', REASON);
     await sleep(200);
     await click(entry, 'Retire');
-    check(await waitFor(`!(${card('What you can claim against')}).textContent.includes(${JSON.stringify(RETIRE_NAME)}) && !!document.querySelector('[data-testid=retired-details]')`),
+    check(await waitFor(`!(${card('What you can claim, as a hypothesis, not as a result')}).textContent.includes(${JSON.stringify(RETIRE_NAME)}) && !!document.querySelector('[data-testid=retired-details]')`),
       'retired: the entry leaves the current lists, refreshed in place');
     await ev(`(()=>{const d=document.querySelector('[data-testid=retired-details]');d.open=true;return true})()`);
     await sleep(300);

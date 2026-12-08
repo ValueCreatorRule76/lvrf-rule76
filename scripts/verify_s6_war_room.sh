@@ -193,7 +193,7 @@ step "3. P0, prod's shape: no member"
 FOCUS=""; expect
 node -e "process.exit(require('$W/exp.json').members.length===0?0:1)" && ok "P0: the clone, like prod, has no live customer account in the book" || bad "P0: members on the copy"
 walk empty,money s6p0 "$W/p0.log"; tally "$W/p0.log"
-cover "$W/p0.log" 'empty: "In the book" is 0' 'empty: "Not in the book" lists' 'empty: the band says' 'money: no money on the War Room' 'money: GET /api/book carries no money field'
+cover "$W/p0.log" 'empty: the War Room says it once' 'empty: "Not in the book" lists' 'empty: the band says' 'money: no money on the War Room' 'money: GET /api/book carries no money field'
 
 step "4. P1: the steward unmarks Curia (a fixture act on the clone, by route)"
 CURIA="$(q "SELECT id FROM institutions WHERE name = 'Curia' AND deleted_at IS NULL AND superseded_by_id IS NULL")"

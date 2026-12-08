@@ -127,8 +127,9 @@ async function frameSection(list, deep) {
     check(f.pack === packWant, `${W}: its pack, as recorded ("${packWant}")`, f.pack);
     check(a.reference ? f.reference === 'Reference example, not a customer engagement' : f.reference === null, `${W}: ${a.reference ? 'the reference-example label, in words' : 'no reference-example label'}`, f.reference);
     if (a.head) {
-      check(f.run === `Latest locked run, run ${a.head.run_number}:` && f.badge === `${Number(a.head.score)} / 100 · ${BAND(a.head.band)}`,
-        `${W}: the confidence names its run: "Latest locked run, run ${a.head.run_number}: ${Number(a.head.score)} / 100 · ${BAND(a.head.band)}"`, JSON.stringify([f.run, f.badge]));
+      // §40 item 9: the line names its engagement and metric (verify_wording checks Curia's word for word).
+      check(new RegExp(`^Latest locked run on .+ · .+, run ${a.head.run_number}:$`).test(f.run ?? '') && f.badge === `${Number(a.head.score)} / 100 · ${BAND(a.head.band)}`,
+        `${W}: the confidence names its run: "Latest locked run on … · …, run ${a.head.run_number}: ${Number(a.head.score)} / 100 · ${BAND(a.head.band)}"`, JSON.stringify([f.run, f.badge]));
     } else {
       check(f.run === null && f.confidence === a.no_confidence, `${W}: no headline run, said in words ("${a.no_confidence}"), never a 0`, f.confidence);
     }
@@ -179,7 +180,7 @@ async function frameSection(list, deep) {
       await T.go(`/runs/${a.older.id}`);
       check(await T.waitFor(`!!document.querySelector('[data-testid=run-page]') && ${frameReady(a.id)}`, 30000), `${W}: another of its runs (run ${a.older.run_number}) frames the same account`);
       const o = await T.ev(readFrame('frame-desktop'));
-      check(o && o.run === `Latest locked run, run ${a.head.run_number}:`, `${W}: on run ${a.older.run_number}'s page, the frame still names the run its confidence is from (${a.head.run_number}), so the two cannot silently disagree`, o?.run);
+      check(o && new RegExp(`^Latest locked run on .+ · .+, run ${a.head.run_number}:$`).test(o.run ?? ''), `${W}: on run ${a.older.run_number}'s page, the frame still names the run its confidence is from (${a.head.run_number}), so the two cannot silently disagree`, o?.run);
       await T.shot(`${TAG}_frame_${a.key}_older_run_1280`);
     }
     if (!a.self) {

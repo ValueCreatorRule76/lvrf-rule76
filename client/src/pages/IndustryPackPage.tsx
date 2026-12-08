@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { splitMeasureName } from '../lib/measureName';
 import { useParams } from 'react-router-dom';
 import { useActor } from '../actor/ActorContext';
 import {
@@ -113,8 +114,8 @@ function MeasureEntry({ measure, onRetired, offerings }: { measure: IndustryMeas
   return (
     <div className="border-b border-rule-soft py-4 last:border-b-0">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h4 className="m-0 font-display text-[17px] tracking-[.01em] text-ink">{m.name}</h4>
-        <div className="flex items-center gap-2">
+        <h4 className="m-0 font-display text-[17px] tracking-[.01em] text-ink" id={`measure-${m.id}`} data-testid="measure-heading">{splitMeasureName(m.name).short}</h4>
+        <div className="flex flex-wrap items-center gap-2">
           <span className="font-mono text-[11px] text-ink-45">
             {m.unit} · {m.direction}
           </span>
@@ -128,12 +129,13 @@ function MeasureEntry({ measure, onRetired, offerings }: { measure: IndustryMeas
               vocabulary appears. */}
           <Badge tone={STATUS_TONE[m.status] ?? 'neutral'}>{m.status}</Badge>
           <Badge tone={m.addressable ? 'neutral' : 'watch'}>
-            {m.addressable ? 'Claimable' : 'Not addressable'}
+            {m.addressable ? 'Claimable as a hypothesis' : 'Not addressable'}
           </Badge>
         </div>
       </div>
 
-      <p className="m-0 mt-1.5 text-[12.5px] text-ink-45">{m.definition}</p>
+      {/* §40 item 7(b): the name's parenthetical opens the line below, before the definition. */}
+      <p className="m-0 mt-1.5 text-[12.5px] text-ink-45" data-testid="measure-definition">{splitMeasureName(m.name).rest && <span data-testid="measure-name-rest">{splitMeasureName(m.name).rest} — </span>}{m.definition}</p>
 
       {m.addressable ? (
         <p className="m-0 mt-3 text-[14px] leading-snug text-ink">{m.why_it_pays}</p>
@@ -153,7 +155,7 @@ function MeasureEntry({ measure, onRetired, offerings }: { measure: IndustryMeas
         <p className="m-0 mt-1 text-[12.5px] text-ink-45">{m.confounders}</p>
       </div>
 
-      <p className="m-0 mt-3 font-mono text-[10.5px] text-ink-45">{m.citation}</p>
+      <p className="m-0 mt-3 text-[11.5px] text-ink-45 [overflow-wrap:anywhere]" data-testid="pack-citation">{m.citation}</p>
 
       {/* The reviewer's word, beside the research it judged. A caveat raised
           at review (a threshold to confirm, a figure that is trade press) is
@@ -189,22 +191,25 @@ function MeasureGroup({
   emptyText,
   onRetired,
   offerings,
+  note,
 }: {
   n: string;
   title: string;
+  note?: string;
   measures: IndustryMeasure[];
   emptyText: string;
   onRetired: () => void;
   offerings: CatalogOffering[];
 }) {
   return (
-    <Card n={n} title={title} badge={<Badge tone="neutral">{measures.length}</Badge>}>
+    <div id={`group-${n}`}><Card n={n} title={title} badge={<Badge tone="neutral">{measures.length}</Badge>}>
+      {note && <p className="m-0 mb-2 text-[12.5px] text-ink" data-testid="claim-note">{note}</p>}
       {measures.length === 0 ? (
         <p className="m-0 text-[12.5px] text-ink-45">{emptyText}</p>
       ) : (
         measures.map((m) => <MeasureEntry key={m.id} measure={m} onRetired={onRetired} offerings={offerings} />)
       )}
-    </Card>
+    </Card></div>
   );
 }
 
@@ -219,7 +224,7 @@ function ExclusionEntry({ exclusion }: { exclusion: IndustryExclusion }) {
     <div className="border-b border-rule-soft py-3 last:border-b-0">
       <h4 className="m-0 text-[13.5px] font-semibold text-ink">{x.name}</h4>
       <p className="m-0 mt-1 text-[12.5px] text-ink">{x.reason}</p>
-      {x.citation && <p className="m-0 mt-1.5 font-mono text-[10.5px] text-ink-45">{x.citation}</p>}
+      {x.citation && <p className="m-0 mt-1.5 text-[11.5px] text-ink-45 [overflow-wrap:anywhere]" data-testid="pack-citation">{x.citation}</p>}
       {x.proposal_text && (
         <p className="m-0 mt-1.5 text-[11.5px] text-ink-45">
           Proposed by research ({x.proposed_by_research_tool}): {x.proposal_text}
@@ -285,12 +290,33 @@ function RetiredGroup({ n, retired }: { n: string; retired: IndustryRetiredMeasu
                   {r.review_note ? `, with the note: "${r.review_note}"` : ''}
                 </p>
               )}
-              <p className="m-0 mt-1 font-mono text-[10.5px] text-ink-45">{r.citation}</p>
+              <p className="m-0 mt-1 text-[11.5px] text-ink-45 [overflow-wrap:anywhere]" data-testid="pack-citation">{r.citation}</p>
             </div>
           ))}
         </details>
       )}
     </Card>
+  );
+}
+
+// §40 item 7(c) (Brad, 8 Dec 2026): a contents list at the top of each pack page: its groups, and each measure by its
+// short name, as in-page links.
+function PackContents({ claimable, notClaimable, exclusions, retired }: { claimable: IndustryMeasure[]; notClaimable: IndustryMeasure[]; exclusions: number; retired: number }) {
+  const list = (ms: IndustryMeasure[]) => ms.length > 0 && (
+    <ul className="m-0 mt-0.5 list-none p-0 pl-3">
+      {ms.map((m) => <li key={m.id}><a href={`#measure-${m.id}`} className="text-[12.5px] text-ink underline decoration-rule hover:text-gold-ink" data-testid="contents-measure" data-measure={m.id}>{splitMeasureName(m.name).short}</a></li>)}
+    </ul>
+  );
+  return (
+    <nav className="mb-4 border border-rule bg-white px-5 py-3" aria-label="Contents of this pack" data-testid="pack-contents">
+      <span className="block text-[10px] font-semibold uppercase tracking-[.13em] text-ink-45">Contents</span>
+      <ol className="m-0 mt-1 list-none p-0 text-[13px]">
+        <li><a href="#group-00" className="font-semibold text-ink hover:text-gold-ink">What you can claim, as a hypothesis ({claimable.length})</a>{list(claimable)}</li>
+        <li className="mt-1"><a href="#group-01" className="font-semibold text-ink hover:text-gold-ink">What you cannot, and why ({notClaimable.length})</a>{list(notClaimable)}</li>
+        {exclusions > 0 && <li className="mt-1 text-ink-70">Tested and excluded ({exclusions})</li>}
+        {retired > 0 && <li className="mt-1 text-ink-70">Retired ({retired})</li>}
+      </ol>
+    </nav>
   );
 }
 
@@ -317,9 +343,11 @@ function PackBody({ pack, onRetired }: { pack: IndustryPack; onRetired: () => vo
 
   return (
     <>
+      <PackContents claimable={claimable} notClaimable={notClaimable} exclusions={pack.exclusions.length} retired={pack.retired.length} />
       <MeasureGroup
         n="00"
-        title="What you can claim against"
+        title="What you can claim, as a hypothesis, not as a result"
+        note="A result is claimed only when the customer's own system of record measures it and a named person there verifies it."
         measures={claimable}
         emptyText="Nothing in this pack has tested addressable yet."
         onRetired={onRetired}

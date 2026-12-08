@@ -3,6 +3,7 @@ import { apiFetch } from '../api/http';
 import { useActor } from '../actor/ActorContext';
 import { FOCUS_RING, GovernedForm } from '../components/GovernedForm';
 import { Card, Badge } from '../components/workbench/Card';
+import { scoreWords } from '../lib/score';
 
 /**
  * B3 (P6; LVRF_PLAN §19) — /policies: the governed values the value case reads, each the steward's act. Everyone reads;
@@ -156,7 +157,7 @@ export function PoliciesPage() {
       <Card title="The CFO lens" badge={<Badge tone={cfo ? 'neutral' : 'warning'}>{cfo ? 'ratified' : 'not ratified'}</Badge>}>
         {cfo ? (
           <div data-testid="lens-current">
-            <p className="m-0 text-[13px] text-ink">At least <strong>{cfo.min_confidence_score}</strong> computed confidence; admits {cfo.admitted_bases.map((b) => BASIS_LABEL[b] ?? b).join(', ')} actuals{cfo.suppresses.includes('consumption') ? '; suppresses consumption metrics' : ''}.</p>
+            <p className="m-0 text-[13px] text-ink">At least <strong>{scoreWords(cfo.min_confidence_score)}</strong> computed confidence; admits {cfo.admitted_bases.map((b) => BASIS_LABEL[b] ?? b).join(', ')} actuals{cfo.suppresses.includes('consumption') ? '; suppresses consumption metrics' : ''}.</p>
             <p className="m-0 mt-1 text-[12px] text-ink-70">Refusal text: “{cfo.refusal_text}”</p>
             <p className="m-0 mt-0.5 text-[11.5px] text-ink-45">Ratified by {cfo.ratified_by} on {day(cfo.ratified_at)}: {cfo.reason}</p>
           </div>

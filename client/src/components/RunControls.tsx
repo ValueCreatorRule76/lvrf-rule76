@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { scoreWords } from '../lib/score';
 import { Link } from 'react-router-dom';
 import { apiFetch } from '../api/http';
 import { GovernedForm, FOCUS_RING } from './GovernedForm';
@@ -43,7 +44,8 @@ export function NewRun({ engId, next, banner, onDone }: { engId: string; next: n
           <label className="block"><span className={LABEL_CLASS}>Note (required)</span>
             <input className={INPUT_CLASS} value={v.note} placeholder="What changed since the last run, e.g. the citation was opened" onChange={(e) => setV({ ...v, note: e.target.value })} data-testid="new-run-note" /></label>
           <label className="block sm:col-span-2"><span className={LABEL_CLASS}>Run source label (required)</span>
-            <input className={INPUT_CLASS} value={v.source_fixture} onChange={(e) => setV({ ...v, source_fixture: e.target.value })} data-testid="new-run-source" /></label>
+            <input className={INPUT_CLASS} value={v.source_fixture} onChange={(e) => setV({ ...v, source_fixture: e.target.value })} data-testid="new-run-source" />
+            <span className="mt-1 block text-[11.5px] text-ink-45" data-testid="new-run-source-hint">In plain words, e.g. 'Outside-in walk: published sources only'.</span></label>
         </div>}
         canSubmit={v.banner_title.trim() !== '' && v.note.trim() !== '' && v.source_fixture.trim() !== ''}
         unmet={[...(v.banner_title.trim() === '' ? ['a banner'] : []), ...(v.note.trim() === '' ? ['a note'] : []), ...(v.source_fixture.trim() === '' ? ['a run source label'] : [])]}
@@ -101,7 +103,7 @@ export function EngagementRuns({ engagementId, onChanged }: { engagementId: stri
           {runs.map((r) => (
             <li key={r.id} className="py-0.5 text-[12.5px] text-ink" data-testid="engagement-run" data-locked={r.locked_at ? 'true' : 'false'}>
               <Link to={`/runs/${r.id}`} className={'font-semibold text-gold-ink ' + FOCUS_RING}>Run {r.run_number}</Link>
-              {' '}<span className="font-mono text-[11px] text-ink-45" data-testid="run-short-id">{shortId(r.id)}</span> · {r.locked_at ? `locked ${r.locked_at.slice(0, 10)}` : 'not locked'} · confidence {r.confidence_band ?? '—'}{r.confidence_score !== null ? ` ${r.confidence_score}` : ''}
+              {' '}<span className="font-mono text-[11px] text-ink-45" data-testid="run-short-id">{shortId(r.id)}</span> · {r.locked_at ? `locked ${r.locked_at.slice(0, 10)}` : 'not locked'} · confidence {r.confidence_score !== null ? `${scoreWords(r.confidence_score)} · ` : ''}{r.confidence_band ?? '—'}
               {' · '}<span data-testid="engagement-run-case-links"><CaseLinks runId={r.id} testid="engagement-run-case-link" /></span>
             </li>))}
         </ul>)}

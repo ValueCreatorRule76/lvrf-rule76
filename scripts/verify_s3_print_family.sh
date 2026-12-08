@@ -76,9 +76,10 @@ import sys, subprocess, json, re, os
 pdf, js, *hashes = sys.argv[1:]; r = json.load(open(js))
 info = subprocess.run(['pdfinfo', pdf], capture_output=True, text=True).stdout
 pages = int(re.search(r'Pages:\s+(\d+)', info).group(1)); H = float(re.search(r'Page size:\s+[\d.]+ x ([\d.]+)', info).group(1))
-nows = lambda s: re.sub(r'\s+', '', s)
+# §40 item 13: the record line's dates carry a word joiner (U+2060) after each hyphen; text is compared without it.
+nows = lambda s: re.sub(r'\s+', '', s.replace('\u2060', ''))
 ban = [b['text'] for b in (r['banners']['body'] or [])]
-fails = {'banners': [], 'hash': [], 'pageno': [], 'foot': [], 'whole': [], 'browser': [], 'seam': []}
+fails = {'banners': [], 'hash': [], 'pageno': [], 'foot': [], 'whole': [], 'browser': [], 'seam': [], 'date': []}
 rl = [nows(l) for l in (r.get('record_line') or '').split('\n') if l.strip()]
 for p in range(1, pages + 1):
     t = subprocess.run(['pdftotext', '-f', str(p), '-l', str(p), '-layout', pdf, '-'], capture_output=True, text=True).stdout; T = nows(t)
@@ -91,6 +92,7 @@ for p in range(1, pages + 1):
     ys = [float(y) for y, w in re.findall(r'yMin="([\d.]+)"[^>]*>([^<]*)</word>', bb) if w[:12] == hashes[0][:12]]
     Tw = T.replace(nows(f'Page {p} of {pages}'), '', 1)  # the page number can fall between its words
     if not rl or not all(l in Tw for l in rl): fails['whole'].append(p)  # no line of the record line clipped
+    if any(re.search(r'\b\d{4}-(\d{2}-)?\s*$', l) for l in t.replace('\u2060', '').split('\n')): fails['date'].append(p)  # §40: a date broken at a hyphen
     if not ys or max(ys) < H - 1.4 * 72: fails['foot'].append(p)  # in the bottom margin band (at most 1.4in; a POV's is the tallest)
     if re.search(r'\b\d{1,2}/\d{1,2}/\d{2}\b', t) or re.search(r'^\s*LVRF\s*$', t, re.M) or 'localhost:' in t: fails['browser'].append(p)
 name = pdf.split('/')[-1]
@@ -104,6 +106,7 @@ def line(k, what):
     print(('  PASS  ' if not fails[k] else '  FAIL  ') + f'{name}: {what} on every one of its {pages} pages' + (f' — missing on {fails[k]}' if fails[k] else ''))
 line('banners', 'no disclosure banner (verified, on customer-side evidence: nothing to disclose)' if os.environ.get('NO_BANNERS') == '1' else 'the disclosure banners'); line('hash', f'the full record hash{"es" if len(hashes) > 1 else ""} ({", ".join(h[:12] + "…" for h in hashes)}), as stored')
 line('pageno', '"Page n of N"'); line('foot', 'the record line at the foot of the page'); line('whole', 'every line of the record line, whole (none clipped)'); line('browser', 'no browser header or footer')
+line('date', "the record line's date on one line (no date broken at a hyphen)")
 print(('  PASS  ' if not fails['seam'] else '  FAIL  ') + f'{name}: the cover\'s ink unbroken from its panel to the page foot' + (f' — light rows at {light[:3]}' if fails['seam'] else ''))
 PY
 }

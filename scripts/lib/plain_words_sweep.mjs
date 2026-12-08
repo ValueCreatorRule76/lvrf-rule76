@@ -9,7 +9,7 @@ const E = process.env;
 const APP = `http://localhost:${E.VITE_PORT}`;
 const PATHS = readFileSync(E.PATHS, 'utf8').split('\n').map((s) => s.trim()).filter(Boolean);
 // The same pattern as scripts/check_plain_words.mjs.
-const CODE = String.raw`§|LVRF_PLAN|AMENDMENT-\d|HEARTBEAT-REGISTER|\b(?:SS?[1-9]|B[1-9]|L\d{1,3}|C[1-9]b?|O-D\d+|O\d-D\d+|D\d{1,2}|P\d{1,2})\b`;
+const CODE = String.raw`§|LVRF_PLAN|AMENDMENT-\d|\b\d\.\d item \d+\b|\(3\.[01]\b|HEARTBEAT-REGISTER|\b(?:SS?[1-9]|B[1-9]|L\d{1,3}|C[1-9]b?|O-D\d+|O\d-D\d+|D\d{1,2}|P\d{1,2})\b`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // One tab per page, each with a hard limit: a page that hangs is reported and its tab closed; it never holds the sweep.
 const PAGE_LIMIT_MS = 60000;
@@ -56,17 +56,30 @@ async function readPage(tab, path) {
       let vis=true;for(let e=el;e;e=e.parentElement){const s=getComputedStyle(e);if(s.display==='none'||s.visibility==='hidden'){vis=false;break}}if(!vis)continue;
       out.push({code:m[0],text:t.trim().slice(0,300),mono:getComputedStyle(el).fontFamily.includes('monospace')})}return out})()`);
 }
+// §40 item 3 (Brad, 8 Dec 2026): an empty value is "—" and nothing else; a score is "n / 100", never bare ("25.0").
+// A visible text node that is only "-", "–", "n/a", or only a decimal inside a score or confidence element (a measured
+// figure such as a baseline of 1.4 is not a score), is a VALUE line; the shell fails each one.
+async function readValues(tab) {
+  return tab.ev(`(()=>{const out=[];const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+    for(let x=w.nextNode();x;x=w.nextNode()){const t=x.textContent.trim();let kind=null;
+      if(/^(-|–|n\\/a|N\\/A)$/.test(t))kind='dash';else if(/^\\d{1,3}\\.\\d$/.test(t)&&x.parentElement?.closest('[data-testid*=score],[data-testid*=confidence]'))kind='bare score';if(!kind)continue;
+      const el=x.parentElement;if(!el||!el.getClientRects().length)continue;
+      let vis=true;for(let e=el;e;e=e.parentElement){const s=getComputedStyle(e);if(s.display==='none'||s.visibility==='hidden'){vis=false;break}}if(!vis)continue;
+      out.push({kind,text:t,where:(el.closest('[data-testid]')?.dataset.testid)??el.tagName})}return out})()`);
+}
 
 let pages = 0;
 for (const path of PATHS) {
   console.log(`PAGE ${path}`);
   const tab = await openTab();
   const hits = await Promise.race([readPage(tab, path), sleep(PAGE_LIMIT_MS).then(() => 'limit')]);
+  const values = Array.isArray(hits) ? await readValues(tab) : [];
   await tab.close();
   if (hits === 'limit') { console.log(`FAIL  sweep: ${path} did not finish within ${PAGE_LIMIT_MS / 1000} s`); continue; }
   if (hits === undefined) { console.log(`FAIL  sweep: ${path} did not answer`); continue; }
   pages++;
   for (const h of hits) console.log(`HIT ${JSON.stringify({ path, ...h })}`);
+  for (const v of values ?? []) console.log(`VALUE ${JSON.stringify({ path, ...v })}`);
 }
 console.log(`${pages === PATHS.length ? 'PASS' : 'FAIL'}  sweep: ${pages} pages read at 1280, of ${PATHS.length}`);
 console.log('DONE');

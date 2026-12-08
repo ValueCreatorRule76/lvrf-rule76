@@ -154,7 +154,7 @@ function PromptsCard({ prompts, versionNow }: { prompts: ResearchPrompt[]; versi
                 {p.listed_exclusions} {p.listed_exclusions === 1 ? 'exclusion' : 'exclusions'} ·{' '}
                 {p.results_count} {p.results_count === 1 ? 'result' : 'results'} parsed against it
               </p>
-              <p className="m-0 mt-0.5 font-mono text-[10.5px] text-ink-45">sha256 {p.prompt_sha256}</p>
+              <p className="m-0 mt-0.5 font-mono text-[10.5px] text-ink-45 [overflow-wrap:anywhere]">sha256 {p.prompt_sha256}</p>
               {stale && (
                 <p className="m-0 mt-1 text-[11.5px] text-warning">
                   Generated against contract v{p.contract_version}; the contract is now v{versionNow}.

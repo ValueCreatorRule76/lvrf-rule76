@@ -1,4 +1,10 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { scoreWords } from '../lib/score';
+import { ErratumMeaning } from '../components/ErratumMeaning';
+import { TopAsks } from '../components/TopAsks';
+import { useAsks } from '../lib/asks';
+import { fetchRuns } from '../api/runsIndex';
+import type { RunListItem } from '../types/runsIndex';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { useActor } from '../actor/ActorContext';
 import {
@@ -80,7 +86,7 @@ const STATUS_TONE: Record<string, 'healthy' | 'watch' | 'critical' | 'neutral'> 
 function claimabilityBadge(addressable: boolean) {
   return (
     <Badge tone={addressable ? 'neutral' : 'watch'}>
-      {addressable ? 'Claimable' : 'Not addressable'}
+      {addressable ? 'Claimable as a hypothesis' : 'Not addressable'}
     </Badge>
   );
 }
@@ -176,6 +182,22 @@ function ClassificationSection({ view }: { view: InstitutionView }) {
 // renders. If a future change makes the server return per-measure
 // coverage too, replace this Set with that field and delete this comment
 // along with it — do not let both live side by side "just in case."
+// §40 item 8: a headline's errata kinds, read from /api/runs (a platform line names its kinds, so the line finds them).
+function kindsOf(runs: RunListItem[] | null, institutionId: string, line: string): string[] | undefined {
+  return runs?.find((r) => r.institution_id === institutionId && r.erratum_line === line)?.errata_kinds;
+}
+
+/** §40 item 8: the runs index, re-read whenever `key` changes (an erratum recorded changes the walk). */
+function useRunsIndex(key: string | number | null): RunListItem[] | null {
+  const [runs, setRuns] = useState<RunListItem[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetchRuns().then((r) => { if (live) setRuns(r.status === 'ok' ? r.runs : null); }, () => { if (live) setRuns(null); });
+    return () => { live = false; };
+  }, [key]);
+  return runs;
+}
+
 function measuredIndustryMeasureIds(metrics: InstitutionBusinessMetric[]): Set<string> {
   return new Set(
     metrics
@@ -330,7 +352,7 @@ function GapSection({ gap, pack }: { gap: InstitutionGap; pack: InstitutionPackM
 
         <div>
           <span className="block text-[9.5px] font-semibold uppercase tracking-[.13em] text-ink-45">
-            Claimable, not measured
+            Claimable as a hypothesis, not measured
           </span>
           {pack === null ? (
             <p className="m-0 mt-1.5 text-[12.5px] text-ink-45">No pack to compare against.</p>
@@ -366,6 +388,10 @@ function Workspace({ view, refresh }: { view: InstitutionView; refresh: () => vo
   const id = view.institution.id;
   const [research, setResearch] = useState<ResearchStatus | null>(null);
   const [walk, setWalk] = useState<WalkStatus | null>(null);
+  // Keyed on what the walk says, not on its object (a new one each report): read again only when it changes.
+  const walkKey = walk ? JSON.stringify(walk) : null;
+  const runs = useRunsIndex(walkKey);
+  const asks = useAsks(walk?.outcome_id ?? null, walkKey);
   const [pov, setPov] = useState<PovStatus | null>(null);
   // Portal targets: where each part of a component renders.
   const [hypEl, setHypEl] = useState<HTMLDivElement | null>(null);
@@ -409,7 +435,9 @@ function Workspace({ view, refresh }: { view: InstitutionView; refresh: () => vo
           {locked
             ? <><ConfidenceBadge score={locked.confidence_score} band={locked.confidence_band} /><span className="mt-1 block text-[12px] text-ink-45">from run {locked.run_number}, locked {day(locked.locked_at!)}</span>
                 {/* C3 (Brad's condition): beside a headline from a run that carries a current erratum. */}
-                {locked.erratum_line && <span className="mt-1 block text-[11px] text-warning" data-testid="headline-erratum">{locked.erratum_line}</span>}</>
+                {locked.erratum_line && <><span className="mt-1 block text-[11px] text-warning" data-testid="headline-erratum">{locked.erratum_line}</span><ErratumMeaning kinds={kindsOf(runs, id, locked.erratum_line)} /></>}
+                {/* §40 item 10 (D3): the first two asks, in the gap register's order. */}
+                <TopAsks asks={asks} /></>
             : <ConfidenceBadge score={null} band={null} />}
         </div>
       </header>
@@ -531,6 +559,11 @@ export function InstitutionPage() {
   // tenant's own account is not an account to work (no walk, no research,
   // no POV), so it keeps the plain record view below.
   if (!view.institution.is_tenant_self) return <Workspace view={view} refresh={refresh} />;
+  return <SelfAccount view={view} refresh={refresh} />;
+}
+
+function SelfAccount({ view, refresh }: { view: InstitutionView; refresh: () => void }) {
+  const runs = useRunsIndex(view.runs.latest_erratum_line);
   const measuredIds = measuredIndustryMeasureIds(view.metrics);
 
   return (
@@ -551,14 +584,15 @@ export function InstitutionPage() {
           <div className="flex items-center gap-2.5 pb-1">
             {view.runs.latest_confidence_band ? (
               <Badge tone={CONFIDENCE_TONE[view.runs.latest_confidence_band] ?? 'neutral'}>
-                {view.runs.latest_confidence_score} · {view.runs.latest_confidence_band}
+                {view.runs.latest_confidence_score !== null ? `${scoreWords(view.runs.latest_confidence_score)} · ` : ''}{view.runs.latest_confidence_band}
               </Badge>
             ) : (
               <Badge tone="neutral">Not yet run</Badge>
             )}
             {/* C3 (Brad's condition): beside a headline from a run that carries a current erratum. */}
             {view.runs.latest_confidence_band && view.runs.latest_erratum_line && (
-              <span className="text-[11px] text-warning" data-testid="headline-erratum">{view.runs.latest_erratum_line}</span>
+              <><span className="text-[11px] text-warning" data-testid="headline-erratum">{view.runs.latest_erratum_line}</span>
+                <ErratumMeaning kinds={kindsOf(runs, view.institution.id, view.runs.latest_erratum_line)} className="text-[11px] text-ink" /></>
             )}
             <span className="text-[10.5px] text-ink-45">
               {view.runs.count} {view.runs.count === 1 ? 'run' : 'runs'}

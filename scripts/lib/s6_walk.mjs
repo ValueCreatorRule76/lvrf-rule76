@@ -65,17 +65,17 @@ const MONEY_KEY = /amount|currency|impact|npv|revenue|price|money|usd|dollar|mon
 // ---- empty -------------------------------------------------------------------------------------------------------
 if (SECTIONS.includes('empty')) {
   check(await openBook(), 'empty: the War Room opens, from its own route');
-  check((await ev(T('[data-testid=tile-accounts]'))).includes('0'), 'empty: "In the book" is 0', await ev(T('[data-testid=tile-accounts]')));
-  check(await ev(`document.querySelector('[data-testid=book-confidence]')?.dataset.floor`) === 'empty' && (await ev(T('[data-testid=book-confidence]'))).startsWith('No live customer engagements yet.'),
-    'empty: book confidence says "No live customer engagements yet.", never 0', await ev(T('[data-testid=book-confidence]')));
-  check((await ev(`!!document.querySelector('[data-testid=book-empty-note]')`)) && !(await ev(`!!document.querySelector('[data-testid=book-table]')`)), '  ...with its note, and no table');
+  // §40 item 6 (D6, Brad 8 Dec 2026): an empty book is said once, in one sentence; the tiles, the table, the confirmation
+  // gap and book confidence's card give way to it. "Not in the book" stays.
+  check((await ev(`document.querySelectorAll('[data-testid=book-empty-note]').length`)) === 1
+    && (await ev(T('[data-testid=book-empty-note]'))).trim() === 'No live customer accounts yet: the War Room counts only those. Reference examples and your own account are listed below, never counted.',
+    'empty: the War Room says it once: "No live customer accounts yet: the War Room counts only those. …"', await ev(T('[data-testid=book-empty-note]')));
+  check(!(await ev(`!!document.querySelector('[data-testid=book-tiles]') || !!document.querySelector('[data-testid=book-table]') || !!document.querySelector('[data-testid=confirmation-gap]') || !!document.querySelector('[data-testid=book-confidence]')`)),
+    '  ...with no tiles, no table, no confirmation gap and no book confidence card');
   const rows = await ev(`[...document.querySelectorAll('[data-testid=not-in-book-row]')].map(r=>({name:r.querySelector('span').textContent,reason:r.dataset.reason,text:r.textContent,href:r.querySelector('a')?.getAttribute('href')}))`);
   const want = EXP.outside.map((o) => ({ name: o.name, reason: o.reason }));
   check(JSON.stringify(rows.map((r) => ({ name: r.name, reason: r.reason }))) === JSON.stringify(want), `empty: "Not in the book" lists ${want.map((w) => w.name).join(', ')}, each with its reason`, JSON.stringify(rows));
   check(rows.every((r) => /^\/accounts\/[0-9a-f-]{36}$/.test(r.href ?? '')) && rows.filter((r) => r.reason === 'reference_example').every((r) => r.text.includes('A reference example (')), '  ...each linked; a reference example names its kind');
-  check((await ev(T('[data-testid=confirmation-gap-state]'))) === 'Not reported: 0 verified outcomes in the book; it needs 5.', 'empty: the confirmation gap: "Not reported: 0 verified outcomes in the book; it needs 5."', await ev(T('[data-testid=confirmation-gap-state]')));
-  await waitFor(`!!document.querySelector('[data-testid=book-scope]')`, 20000);
-  check((await ev(`!!document.querySelector('[data-testid=book-scope]')`)) && !(await ev(`!!document.querySelector('[data-testid=war-room] [data-testid=book-empty]')`)), "empty: book confidence's detail is here, with no second headline (D6)");
   await shot(`${TAG}_book_empty_1280`);
   await go('/');
   check(await waitFor(`!!document.querySelector('[data-testid=band-empty]')`, 20000) && (await ev(T('[data-testid=band-empty]'))) === 'No live customer engagements yet', 'empty: the band says "No live customer engagements yet"', await ev(T('[data-testid=book-band]')));
@@ -98,7 +98,7 @@ if (SECTIONS.includes('book')) {
   check(!EXP.outside.some((o) => rowIds.includes(o.id)), "book: neither the tenant's own account nor a reference example is a row");
   for (const m of EXP.members) {
     const r = await ev(`(()=>{const r=document.querySelector('[data-testid=book-row][data-account=${JSON.stringify(m.id)}]');if(!r)return null;const t=(s)=>r.querySelector(s)?.textContent??null;
-      return {name:t('[data-testid=book-row-name]'),stage:t('[data-testid=book-row-stage]'),conf:t('[data-testid=book-row-confidence]'),due:t('[data-testid=book-row-due]'),cr:t('[data-testid=book-row-cr]'),
+      return {name:t('[data-testid=book-row-name]'),stage:t('[data-testid=book-row-stage]'),conf:(()=>{const c=r.querySelector('[data-testid=book-row-confidence]');if(!c)return null;const k=c.cloneNode(true);k.querySelector('[data-testid=top-asks]')?.remove();return k.textContent})(),due:t('[data-testid=book-row-due]'),cr:t('[data-testid=book-row-cr]'),
         outcomes:t('[data-testid=book-row-outcomes]'),delay:r.querySelector('[data-testid=row-delay]')?.dataset.state??null,delayText:t('[data-testid=row-delay]'),standing:t('[data-testid=book-row-standing]'),focus:r.dataset.focus,text:r.textContent}})()`);
     const W = `book, ${m.name}`;
     if (!r) { check(false, `${W}: its row`); continue; }
@@ -120,7 +120,7 @@ if (SECTIONS.includes('book')) {
   // The War Room and the frame never say two things: the focused account's row against its own frame.
   if (EXP.focus) {
     const fr = await ev(`(()=>{const f=document.querySelector('[data-testid=account-frame] [data-testid=frame-desktop]');return f?{run:f.querySelector('[data-testid=frame-confidence-run]')?.textContent??null,badge:f.querySelector('[data-testid=frame-confidence] [data-testid=confidence-badge]')?.textContent??null,standing:f.querySelector('[data-testid=frame-standing]')?.textContent}:null})()`);
-    const row = await ev(`(()=>{const r=document.querySelector('[data-testid=book-row][data-account=${JSON.stringify(EXP.focus)}]');return {conf:r.querySelector('[data-testid=book-row-confidence]').textContent,standing:r.querySelector('[data-testid=book-row-standing]')?.textContent}})()`);
+    const row = await ev(`(()=>{const r=document.querySelector('[data-testid=book-row][data-account=${JSON.stringify(EXP.focus)}]');return {conf:(()=>{const k=r.querySelector('[data-testid=book-row-confidence]').cloneNode(true);k.querySelector('[data-testid=top-asks]')?.remove();return k.textContent})(),standing:r.querySelector('[data-testid=book-row-standing]')?.textContent}})()`);
     check(fr && row && (fr.badge === null ? !row.conf.includes('/ 100') : row.conf.endsWith(fr.badge) && fr.run.includes(`run ${row.conf.match(/^Run (\d+)/)?.[1]}:`)) && fr.standing === row.standing,
       'book: the focused row and the frame above it name the same run, score and next step', JSON.stringify({ fr, row }));
     check(await ev(`document.querySelector('[data-testid=account-frame]')?.dataset.account === ${JSON.stringify(EXP.focus)} && !document.querySelector('[data-testid=frame-switched]')`), 'book: the War Room keeps the account in focus, nothing announced');

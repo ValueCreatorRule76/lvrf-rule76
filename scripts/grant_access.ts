@@ -62,6 +62,15 @@ async function main(): Promise<void> {
     let tenantId: string;
     let created = false;
     if (existing.length > 0) {
+      // §40 item 12, U-20 (Brad, 8 Dec 2026): the grantee is checked here, before anything is written, and the steward
+      // reads one plain sentence. The database guard (lvrf_access_grant_steward_only) stays the second layer.
+      const { rows: people } = await client.query<{ full_name: string; current: boolean; staff: boolean }>(
+        `SELECT full_name, (deleted_at IS NULL AND superseded_by_id IS NULL) AS current, (tenant_id IS NOT NULL AND NOT simulated) AS staff
+           FROM persons WHERE lower(email) = lower(btrim($1)) ORDER BY (deleted_at IS NULL AND superseded_by_id IS NULL) DESC, created_at DESC`,
+        [email],
+      );
+      const now = people.filter((p) => p.current);
+      if (now.length !== 1 || !now[0].staff) refuse(`${(now[0] ?? people[0]).full_name} is not current vendor staff, so they can't be granted access.`);
       grantee = await findStaff(client, email);
       tenantId = grantee.tenant_id;
     } else {

@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { useActor } from '../actor/ActorContext';
 import { fetchBook, dueInWords, LATE_RULE, type Book, type BookAccount } from '../api/book';
 import { fetchRuns } from '../api/runsIndex';
-import { fetchGaps } from '../api/gaps';
+import { TopAsks } from '../components/TopAsks';
+import { readAsks, type AsksRead } from '../lib/asks';
 import type { RunListItem } from '../types/runsIndex';
 import type { CohortMember } from '../api/cohort';
 import { loadBookRow, FRAME_UNAVAILABLE, type FrameData } from '../lib/accountFrame';
@@ -95,7 +96,7 @@ function DelayCell({ facts, acct }: { facts: RowFacts; acct: BookAccount }) {
   return link(`Refused: ${d.reasons[0] ?? 'see the case'}`, 'refused');
 }
 
-function BookRow({ acct, facts, asks, runs, focused }: { acct: BookAccount; facts: RowFacts; asks: number | null | 'error'; runs: RunListItem[]; focused: boolean }) {
+function BookRow({ acct, facts, asks, runs, focused }: { acct: BookAccount; facts: RowFacts; asks: AsksRead; runs: RunListItem[]; focused: boolean }) {
   const d = facts.status === 'ok' ? facts.data : null;
   const stage = d?.confidence ? runs.find((r) => r.id === d.confidence!.run_id)?.terminal_value_stage ?? null : null;
   const o = outcomeWords(acct.outcomes);
@@ -111,18 +112,18 @@ function BookRow({ acct, facts, asks, runs, focused }: { acct: BookAccount; fact
         {d && <span className="mt-1.5 block text-ink-70" data-testid="book-row-standing">{d.standing}</span>}
       </td>
       <td className={td} data-testid="book-row-stage">{stage ? <span className="whitespace-nowrap border border-rule px-1.5 py-px text-[11px] font-semibold uppercase tracking-[.08em] text-ink-70">{STAGE_LABEL[stage] ?? stage}</span> : <span className="text-ink-45">{d ? 'No locked run' : '…'}</span>}</td>
-      <td className={td} data-testid="book-row-confidence">{d ? (d.confidence ? <>Run {d.confidence.run_number}: <ConfidenceBadge score={d.confidence.score} band={d.confidence.band} /></> : <span className="text-ink-45">{d.no_confidence}</span>) : <span className="text-ink-45">loading…</span>}</td>
+      <td className={td} data-testid="book-row-confidence">{d ? (d.confidence ? <>Run {d.confidence.run_number}: <ConfidenceBadge score={d.confidence.score} band={d.confidence.band} /></> : <span className="text-ink-45">{d.no_confidence}</span>) : <span className="text-ink-45">loading…</span>}<TopAsks asks={asks} /></td>
       <td className={td + ' whitespace-nowrap'} data-testid="book-row-due">{`${h.due.in30} · ${h.due.in60} · ${h.due.in90}`}{h.past_due_open > 0 && <span className="block text-warning">{h.past_due_open} past due</span>}</td>
       <td className={td + ' whitespace-nowrap'} data-testid="book-row-cr"><span className={h.refuted > 0 ? 'font-semibold text-critical' : ''}>{`${h.confirmed} · ${h.refuted}`}</span></td>
       <td className={td} data-testid="book-row-outcomes"><span className={o.tone === 'warn' ? 'font-semibold text-warning' : o.tone === 'muted' ? 'text-ink-45' : ''}>{o.text}</span></td>
-      <td className={td} data-testid="book-row-asks">{asks === null ? <span className="text-ink-45">…</span> : asks === 'error' ? <span className="text-ink-45">{FRAME_UNAVAILABLE}</span> : acct.outcomes.total === 0 ? <span className="text-ink-45">—</span> : asks === 0 ? 'None' : asks}</td>
+      <td className={td} data-testid="book-row-asks">{asks === null ? <span className="text-ink-45">…</span> : asks.status === 'error' ? <span className="text-ink-45">{FRAME_UNAVAILABLE}</span> : acct.outcomes.total === 0 ? <span className="text-ink-45">—</span> : asks.asks.length === 0 ? 'None' : asks.asks.length}</td>
       <td className={td}><DelayCell facts={facts} acct={acct} /></td>
       <td className={td + ' text-ink-45'} data-testid="book-row-last">{facts.status === 'ok' ? (facts.last ? `${facts.last.what} · ${day(facts.last.at)}` : 'Nothing recorded yet') : ''}</td>
     </tr>
   );
 }
 
-function BookCard({ acct, facts, asks, runs, focused }: { acct: BookAccount; facts: RowFacts; asks: number | null | 'error'; runs: RunListItem[]; focused: boolean }) {
+function BookCard({ acct, facts, asks, runs, focused }: { acct: BookAccount; facts: RowFacts; asks: AsksRead; runs: RunListItem[]; focused: boolean }) {
   const d = facts.status === 'ok' ? facts.data : null;
   const stage = d?.confidence ? runs.find((r) => r.id === d.confidence!.run_id)?.terminal_value_stage ?? null : null;
   const h = acct.hypotheses;
@@ -133,12 +134,12 @@ function BookCard({ acct, facts, asks, runs, focused }: { acct: BookAccount; fac
       {focused && <span className="ml-1.5 text-[10.5px] font-semibold uppercase tracking-[.1em] text-gold-ink">In focus</span>}
       {d && <span className="mt-0.5 block text-[12.5px] text-ink-45">{d.pack ? `${d.pack.name} pack` : 'Unclassified: no industry pack'} · {d.standing}</span>}
       <dl className="mt-2.5 grid grid-cols-[112px_minmax(0,1fr)] gap-x-3 gap-y-1 text-[12.5px]">
-        <dt className={dt}>Confidence</dt><dd className={dd}>{d ? (d.confidence ? <>Run {d.confidence.run_number}: <ConfidenceBadge score={d.confidence.score} band={d.confidence.band} /></> : d.no_confidence) : '…'}</dd>
+        <dt className={dt}>Confidence</dt><dd className={dd}>{d ? (d.confidence ? <>Run {d.confidence.run_number}: <ConfidenceBadge score={d.confidence.score} band={d.confidence.band} /></> : d.no_confidence) : '…'}<TopAsks asks={asks} /></dd>
         <dt className={dt}>Stage reached</dt><dd className={dd}>{stage ? STAGE_LABEL[stage] ?? stage : 'No locked run'}</dd>
         <dt className={dt}>Hypotheses due</dt><dd className={dd}>{dueInWords(h.due)}</dd>
         <dt className={dt}>Confirmed · refuted</dt><dd className={dd}>{h.confirmed} confirmed · {h.refuted} refuted</dd>
         <dt className={dt}>Outcomes</dt><dd className={dd}>{outcomeWords(acct.outcomes).text}</dd>
-        <dt className={dt}>Open asks</dt><dd className={dd}>{asks === null ? '…' : asks === 'error' ? FRAME_UNAVAILABLE : acct.outcomes.total === 0 ? '—' : asks === 0 ? 'None' : asks}</dd>
+        <dt className={dt}>Open asks</dt><dd className={dd}>{asks === null ? '…' : asks.status === 'error' ? FRAME_UNAVAILABLE : acct.outcomes.total === 0 ? '—' : asks.asks.length === 0 ? 'None' : asks.asks.length}</dd>
         <dt className={dt}>Cost of delay</dt><dd className={dd}><DelayCell facts={facts} acct={acct} /></dd>
         <dt className={dt}>Last recorded</dt><dd className={dd}>{facts.status === 'ok' ? (facts.last ? `${facts.last.what} · ${day(facts.last.at)}` : 'Nothing recorded yet') : ''}</dd>
       </dl>
@@ -154,7 +155,7 @@ export function WarRoomPage() {
   const [book, setBook] = useState<Book | { error: string } | null>(null);
   const [runs, setRuns] = useState<RunListItem[]>([]);
   const [facts, setFacts] = useState<Record<string, RowFacts>>({});
-  const [asks, setAsks] = useState<Record<string, number | 'error'>>({});
+  const [asks, setAsks] = useState<Record<string, Exclude<AsksRead, null>>>({});
 
   useEffect(() => {
     if (!actor) return;
@@ -167,10 +168,8 @@ export function WarRoomPage() {
       for (const a of b.book.accounts) {
         loadBookRow(a.institution_id, list).then((x) => { if (!cancelled) setFacts((f) => ({ ...f, [a.institution_id]: x })); });
         // Open asks: each outcome's gap register, by its own route (one implementation of the rule).
-        Promise.all(a.outcomes.list.map((o) => fetchGaps(o.id))).then((gs) => {
-          if (cancelled) return;
-          setAsks((s) => ({ ...s, [a.institution_id]: gs.some((g) => g.status !== 'ok') ? 'error' : gs.reduce((n, g) => n + (g.status === 'ok' ? g.gaps.length : 0), 0) }));
-        });
+        // §40 item 10: and the first two, in the register's order, under the score.
+        readAsks(a.outcomes.list.map((o) => o.id)).then((r) => { if (!cancelled) setAsks((s) => ({ ...s, [a.institution_id]: r })); });
       }
     });
     return () => { cancelled = true; };
@@ -180,7 +179,7 @@ export function WarRoomPage() {
   if ('error' in book) return <p className="p-8 text-ink-70" data-testid="book-error">{book.error}</p>;
   const b = book.book;
   const factsOf = (id: string): RowFacts => facts[id] ?? { status: 'loading' };
-  const asksOf = (a: BookAccount) => (a.outcomes.list.length === 0 ? 0 : asks[a.institution_id] ?? null);
+  const asksOf = (a: BookAccount): AsksRead => (a.outcomes.list.length === 0 ? { status: 'ok', asks: [] } : asks[a.institution_id] ?? null);
   const gap = b.confirmation_gap;
   const statusLine = Object.entries(b.outcomes.by_status).map(([k, n]) => `${n} ${STATUS_WORD[k] ?? k}`).join(' · ');
   return (
@@ -193,17 +192,24 @@ export function WarRoomPage() {
         <p className="m-0 pb-1 text-[12.5px] text-ink-45">Live customer accounts only · as of {day(`${book.as_of}T00:00:00Z`)} · read only</p>
       </header>
 
+      {/* §40 item 6 (D6, Brad 8 Dec 2026): an empty book is said once, in one sentence; no tiles, table, gap or cohort card. */}
+      {b.account_count === 0 && (
+        <div className="mt-[18px] border border-rule bg-white px-5 py-4 text-[14px]" data-testid="book-empty-note">
+          No live customer accounts yet: the War Room counts only those. Reference examples and your own account are listed below, never counted.
+        </div>
+      )}
+      {b.account_count > 0 && <>
       <div className="mt-[18px] grid grid-cols-2 border border-rule bg-white sm:grid-cols-6" data-testid="book-tiles">
         <Tile k="In the book" testid="tile-accounts" sub="customer accounts"><span className={NUM}>{b.account_count}</span></Tile>
         <Tile k="Book confidence · weakest member" wide testid="tile-confidence"><BookConfidence book={b} members={book.cohort_members} /></Tile>
         <Tile k="Hypotheses due" testid="tile-due" sub={b.hypotheses.past_due_open > 0 ? `${b.hypotheses.past_due_open} past due, still open` : undefined}>
-          <span className="text-[15px] font-semibold">{b.account_count === 0 ? '—' : dueInWords(b.hypotheses.due)}</span>
+          <span className="text-[15px] font-semibold">{dueInWords(b.hypotheses.due)}</span>
         </Tile>
-        <Tile k="Confirmed · refuted" testid="tile-cr" sub={b.account_count === 0 ? undefined : `${b.hypotheses.open} open`}>
-          <span className="text-[15px] font-semibold">{b.account_count === 0 ? '—' : `${b.hypotheses.confirmed} confirmed · ${b.hypotheses.refuted} refuted`}</span>
+        <Tile k="Confirmed · refuted" testid="tile-cr" sub={`${b.hypotheses.open} open`}>
+          <span className="text-[15px] font-semibold">{`${b.hypotheses.confirmed} confirmed · ${b.hypotheses.refuted} refuted`}</span>
         </Tile>
-        <Tile k="Late outcomes" testid="tile-late" sub={b.account_count === 0 ? undefined : <>{b.outcomes.no_promised_date} with no promised date on record.<span className="mt-0.5 block" data-testid="late-rule">Counted as {LATE_RULE}.</span></>}>
-          <span className={NUM}>{b.account_count === 0 ? '—' : b.outcomes.late}</span>
+        <Tile k="Late outcomes" testid="tile-late" sub={<>{b.outcomes.no_promised_date} with no promised date on record.<span className="mt-0.5 block" data-testid="late-rule">Counted as {LATE_RULE}.</span></>}>
+          <span className={NUM}>{b.outcomes.late}</span>
         </Tile>
       </div>
       {b.account_count > 0 && (
@@ -212,11 +218,7 @@ export function WarRoomPage() {
         </p>
       )}
 
-      {b.account_count === 0 ? (
-        <div className="mt-[18px] border border-rule bg-white px-5 py-4 text-[14px]" data-testid="book-empty-note">
-          No live customer engagements yet. When the first customer account is opened, it appears here, with its runs and hypotheses.
-        </div>
-      ) : (
+      {(
         <>
           <div className="mt-[18px] hidden sm:block">
             <table className="w-full border-collapse border border-rule bg-white text-[12.5px]" data-testid="book-table">
@@ -248,12 +250,13 @@ export function WarRoomPage() {
             : `${gap.admissible} verified outcomes in the book: enough to report it. The figure itself is a later item.`}
         </p>
         <p className="m-0 mt-1.5 text-[12.5px] text-ink-45">
-          How far results land from what was committed, across the book. It is not reported over fewer than {gap.needs} verified outcomes, and its spread not below {gap.dispersion_needs}. A measured but unverified result earns no credit.
+          How far results land from what was committed, across the book. It is not reported until there are {gap.needs} verified outcomes, and its spread is not given until there are {gap.dispersion_needs}. A measured but unverified result earns no credit.
         </p>
       </section>
 
       {/* D6: the per-industry detail of book confidence, moved here from the Accounts home. */}
       <div className="mt-6"><CohortCard n="" detail /></div>
+      </>}
 
       {/* D2: not in the book, never counted. */}
       <section className="mt-8" data-testid="not-in-book">

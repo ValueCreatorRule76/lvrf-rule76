@@ -161,7 +161,7 @@ export function PackLevers({ measure, offerings, onChanged }: { measure: Industr
           {l.withdrawn_at && <p className="m-0 mt-0.5 text-[11.5px] text-ink">{withdrawnLine(l)}</p>}
           <p className="m-0 mt-0.5 text-[12.5px] text-ink">{l.mechanism}</p>
           <p className="m-0 mt-0.5 text-[11.5px] text-ink-45">Moves first: {l.leading_indicator}</p>
-          <p className="m-0 mt-0.5 font-mono text-[10.5px] text-ink-45">{l.citation}</p>
+          <p className="m-0 mt-0.5 text-[11.5px] text-ink-45 [overflow-wrap:anywhere]" data-testid="pack-citation">{l.citation}</p>
           <p className="m-0 mt-0.5 text-[11px] text-ink-45">Proposed by {l.proposed_by}, {l.created_at.slice(0, 10)}</p>
           <ul className="m-0 mt-1.5 list-none p-0" data-testid="solutions">
             {l.solutions.length === 0 && <li className="text-[12px] text-ink-45">No solution linked yet.</li>}

@@ -21,6 +21,10 @@ export function HealthCard({ run }: { run: Run }) {
         </Badge>
       }
     >
+      {/* §40 item 5 (Brad, 8 Dec 2026): what the percentage measures, in one sentence. */}
+      <p className="m-0 mb-2 text-[12px] text-ink-45" data-testid="health-coverage-meaning">
+        {h.coverage_pct}% of the health model, by weight, has a measured event. The rest is unmeasured, never scored as zero.
+      </p>
       {h.dimensions.map((dim) => {
         const unmeasured = dim.state === 'UNMEASURED';
         return (

@@ -45,7 +45,8 @@ if (SECTIONS.includes('words')) {
   // no attribution sealed); its words are checked in the source by the shell script.
   await go(`/runs/${E.RUN13}/case`);
   await waitFor(`/record hash [0-9a-f]{64}/.test(document.body.textContent)`, 40000);
-  const rec = await ev(`(document.body.textContent.match(/record hash [0-9a-f]{64} · printed \\d{4}-\\d{2}-\\d{2}[^\\n]*/)||[''])[0]`);
+  // §40 item 13: the margin box's dates carry U+2060 after each hyphen; read without it.
+  const rec = await ev(`(document.body.textContent.replace(/\u2060/g, '').match(/record hash [0-9a-f]{64} · printed \\d{4}-\\d{2}-\\d{2}[^\\n]*/)||[''])[0]`);
   check(/ · printed \d{4}-\d{2}-\d{2} \(UTC\)/.test(rec), 'words: the value case\'s printed-on date says "(UTC)" (D5)', rec);
   await go(`/runs/${E.RUN13}`);
   check(await waitFor(`/Printed \\d{1,2} [A-Z][a-z]{2} \\d{4} \\(UTC\\) · rendered/.test(document.body.textContent)`, 40000), 'words: the run page\'s printed-on line says "(UTC)" (D5)',

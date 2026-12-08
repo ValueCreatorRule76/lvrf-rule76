@@ -200,7 +200,7 @@ edit "$LIB" "    classifiable: !view.self && !reference && view.industry_id === 
 broke classified b5 '"Classify as…" not offered' 'B5: "Classify as…" offered on a classified account → caught'
 restore "$LIB"
 # B6 — the confidence without its run named.
-edit "$FRAMEC" '<span data-testid="frame-confidence-run">Latest locked run, run {d.confidence.run_number}:</span>' '<span data-testid="frame-confidence-run">Confidence:</span>'
+edit "$FRAMEC" '<span data-testid="frame-confidence-run">{d.confidence.line ? <>' '<span data-testid="frame-confidence-run">Confidence:</span><span hidden>{d.confidence.line ? <>'
 broke frame b6 'the confidence names its run' 'B6: the confidence without its run → caught'
 restore "$FRAMEC"
 # B7 — the notice said on every page.
@@ -215,9 +215,10 @@ restore "$LIB"
 edit "$SHARED" "  if (hit && (hit.done === null || now - hit.done < SHARE_MS)) return hit.p;" "  void hit;"
 broke reads b9 'makes ONE /walk read' 'B9: no shared /walk read → caught: the page and the frame each read it'
 restore "$SHARED"
-# B10 — the Runs table clipped (S5 Gate B finding): the two cells back on one line.
+# B10 — the Runs table clipped (S5 Gate B finding): the two cells back on one line. (§40: the run label is no longer a
+# badge that never wraps, so the break sets the cell to one line itself.)
 edit "$RTAB" '<span className="block font-sans text-[11px] [&_a]:whitespace-nowrap" data-testid="runs-case-links">' '<span className="block whitespace-nowrap font-sans text-[11px]" data-testid="runs-case-links">'
-edit "$RTAB" '<td className="max-w-[220px] border-b border-rule-soft px-3 py-[9px] [&_span]:whitespace-normal">' '<td className="border-b border-rule-soft px-3 py-[9px]">'
+edit "$RTAB" '<td className="max-w-[220px] border-b border-rule-soft px-3 py-[9px] [&_span]:whitespace-normal">' '<td className="whitespace-nowrap border-b border-rule-soft px-3 py-[9px]">'
 broke runsfit b10 'runsfit @1280, every account: no table on Runs is clipped' 'B10: the Runs table back on one line per cell → caught: clipped at 1280'
 restore "$RTAB"
 # B11 — a run-column link broken inside itself (S5 Gate B finding 2): the links' one-line rule removed.

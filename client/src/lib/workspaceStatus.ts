@@ -86,6 +86,8 @@ export interface WalkStatus {
     system_exercise: { reason: string } | null; erratum_line: string | null }[];
   baseline: { value: string; unit: string; measured_at: string; metric: string } | null;
   evidence: { opened_verified: number; total: number };
+  /** §40 item 10: the outcome walked here, whose asks sit under the headline score. */
+  outcome_id: string | null;
 }
 
 export function deriveWalk(w: WalkState) {
@@ -116,6 +118,7 @@ export function walkStatus(w: WalkState): WalkStatus {
     engagement: d.eng ? { id: d.eng.id, name: d.eng.name, retired: d.eng.retired } : null,
     runs: (d.eng?.runs ?? []).map((r) => ({ run_number: r.run_number, locked_at: r.locked_at, confidence_score: r.confidence_score, confidence_band: r.confidence_band,
       system_exercise: r.system_exercise, erratum_line: r.erratum_line })),
+    outcome_id: d.outcome?.id ?? null,
     baseline: d.outcome ? { value: d.outcome.baseline_value, unit: d.outcome.metric.unit, measured_at: d.outcome.baseline_measured_at, metric: d.outcome.metric.name } : null,
     evidence: { opened_verified: d.outcome?.evidence.filter((e) => e.citation_resolved && e.source_verified).length ?? 0, total: d.outcome?.evidence.length ?? 0 },
   };

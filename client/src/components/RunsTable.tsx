@@ -1,7 +1,11 @@
 import { Link, useNavigate } from 'react-router-dom';
+import { PLAIN_RUN_SOURCE } from '../lib/runSourceLabels';
+import { scoreWords } from '../lib/score';
+import { localToday } from '../lib/localDate';
 import type { RunListItem } from '../types/runsIndex';
 import { Card, Badge } from './workbench/Card';
 import { CaseLinks } from './valueCase/CaseLinks';
+import { ErratumMeaning } from './ErratumMeaning';
 
 const CONFIDENCE_TONE: Record<string, 'healthy' | 'watch' | 'critical'> = {
   high: 'healthy',
@@ -24,7 +28,15 @@ function ProvenanceCell({ sourceFixture }: { sourceFixture: string | null }) {
   if (sourceFixture === null) {
     return <Badge tone="warning">Provenance unknown</Badge>;
   }
-  return <Badge tone="neutral">{sourceFixture}</Badge>;
+  // §40 item 4 (D1): a plain label where the sealed one is code-like, with the sealed text beneath, as recorded; never
+  // uppercased (the badge's capitals turned "Scott's: scotts_outide_in" into "SCOTT'S: SCOTTS_OUTIDE_IN").
+  const plain = PLAIN_RUN_SOURCE[sourceFixture];
+  return (
+    <span className="block" data-testid="runs-source" data-recorded={sourceFixture}>
+      <span className="block text-[12.5px] text-ink" data-testid="runs-source-label">{plain ?? sourceFixture}</span>
+      {plain && <span className="block text-[11px] text-ink-45" data-testid="runs-source-recorded">recorded as: {sourceFixture}</span>}
+    </span>
+  );
 }
 
 function HealthBandCell({
@@ -43,7 +55,7 @@ function HealthBandCell({
   // weight measured and scored well, not the whole picture.
   return (
     <Badge tone={HEALTH_TONE[healthBand] ?? 'neutral'}>
-      {healthBand} · {healthCoveragePct}%
+      {healthBand} · {healthCoveragePct}% measured
     </Badge>
   );
 }
@@ -81,7 +93,7 @@ export function RunsTable({ runs, focusId = null }: { runs: RunListItem[]; focus
                 key={r.id}
                 onClick={() => navigate(`/runs/${r.id}`)}
                 className="cursor-pointer hover:bg-offwhite"
-                data-testid="runs-row" data-account={r.institution_id ?? ''}
+                data-testid="runs-row" data-run={r.id} data-account={r.institution_id ?? ''}
               >
                 <td className={'border-b border-rule-soft px-3 py-[9px] font-semibold' + (focusId && r.institution_id === focusId ? ' shadow-[inset_3px_0_0_theme(colors.gold)]' : '')}>
                   {/* The account view, not the run — a different destination from the
@@ -126,9 +138,9 @@ export function RunsTable({ runs, focusId = null }: { runs: RunListItem[]; focus
                   {/* C3b (ruling 5): a sealed label is shown as recorded at sealing, with its unsourced-figure erratum beneath. */}
                   {r.unsourced_line && <span className="block text-[11px] text-warning" data-testid="runs-unsourced"><span className="text-ink-45">as recorded at sealing · </span>{r.unsourced_line}</span>}
                 </td>
-                <td className="border-b border-rule-soft px-3 py-[9px]">{r.confidence_score}
+                <td className="border-b border-rule-soft px-3 py-[9px]" data-testid="runs-score-cell"><span className="whitespace-nowrap" data-testid="runs-score">{scoreWords(r.confidence_score)}</span>
                   {/* C3: a run's current errata, and its system-exercise mark, beside its score. */}
-                  {r.erratum_line && <span className="block text-[11px] text-warning" data-testid="runs-erratum">{r.erratum_line}</span>}
+                  {r.erratum_line && <><span className="block text-[11px] text-warning" data-testid="runs-erratum">{r.erratum_line}</span><ErratumMeaning kinds={r.errata_kinds} /></>}
                   {r.system_exercise && <span className="block text-[11px] font-semibold text-warning" data-testid="runs-system-exercise" title={r.system_exercise.reason}>SYSTEM EXERCISE</span>}</td>
                 <td className="border-b border-rule-soft px-3 py-[9px]">
                   <Badge tone={CONFIDENCE_TONE[r.confidence_band] ?? 'neutral'}>
@@ -141,7 +153,8 @@ export function RunsTable({ runs, focusId = null }: { runs: RunListItem[]; focus
                     healthCoveragePct={r.health_coverage_pct}
                   />
                 </td>
-                <td className="border-b border-rule-soft px-3 py-[9px]">{r.walked_at}</td>
+                {/* §40 item 2: the plain local date (§28's localToday), never the raw ISO instant. */}
+                <td className="whitespace-nowrap border-b border-rule-soft px-3 py-[9px]" data-testid="runs-walked">{localToday(new Date(r.walked_at))}</td>
               </tr>
             ))}
           </tbody>

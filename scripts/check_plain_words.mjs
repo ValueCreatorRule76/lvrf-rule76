@@ -19,7 +19,8 @@ import { join, relative } from 'node:path';
 
 const ROOT = process.argv.includes('--root') ? process.argv[process.argv.indexOf('--root') + 1] : process.cwd();
 // §30 D2 (Brad, 24 Nov 2026): and "D-M" decision codes and "Band A–E" (with or without "3.0").
-export const PLAN_CODE = /§|LVRF_PLAN|AMENDMENT-\d|HEARTBEAT-REGISTER|\bD-M\d+|\b(?:\d\.\d )?Band [A-E]\b|\b(?:SS?[1-9]|B[1-9]|L\d{1,3}|C[1-9]b?|O-D\d+|O\d-D\d+|D\d{1,2}|P\d{1,2})\b/;
+// §40 item 11 (Brad, 8 Dec 2026): and a plan's item number, "3.0 item 3", or "(3.0" / "(3.1" as a reference.
+export const PLAN_CODE = /§|LVRF_PLAN|AMENDMENT-\d|\b\d\.\d item \d+\b|\(3\.[01]\b|HEARTBEAT-REGISTER|\bD-M\d+|\b(?:\d\.\d )?Band [A-E]\b|\b(?:SS?[1-9]|B[1-9]|L\d{1,3}|C[1-9]b?|O-D\d+|O\d-D\d+|D\d{1,2}|P\d{1,2})\b/;
 // §29 (Brad, 24 Nov 2026): "tenant" is an internal word; no client string a page shows says it (the person's own company is
 // "your own company", its steward "the steward").
 export const INTERNAL_WORD = /\btenants?\b/i;

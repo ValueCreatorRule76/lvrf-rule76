@@ -13,7 +13,8 @@ PASS/FAIL lines for:
       more: a footnote number runs into the word before it in the PDF's text).
   (4) §39: each published-figure row on one page: some single page holds every word of the row;
   (5) §39: each run hash in the ledger whole on one line of a page (pdftotext -layout keeps a line's cells on it);
-  (6) §39: the on-screen Margins note is on no printed page.
+  (6) §39: the on-screen Margins note is on no printed page;
+  (7) §40 item 13: no date broken at a hyphen on any page (the record line's date held whole; U+2060 removed first).
 Words are compared, not strings: pdftotext lays a table's cells out as separate blocks and interleaves them, so a cell
 that wraps is never one string. A row's last line is its ids (short ids and run hashes, near-unique), so a row split at a
 page break leaves those on the next page and fails (2).
@@ -21,7 +22,8 @@ page break leaves those on the next page and fails (2).
 import glob, json, re, subprocess, sys, unicodedata
 
 out, name, full_hash = sys.argv[1:4]
-norm = lambda s: unicodedata.normalize('NFKC', s).lower()
+# §40 item 13: the record line's dates carry a word joiner (U+2060) after each hyphen; text is compared without it.
+norm = lambda s: unicodedata.normalize('NFKC', s.replace('\u2060', '')).lower()
 nows = lambda s: re.sub(r'\s+', '', norm(s))
 words = lambda s: [w for w in re.split(r'[^0-9a-z%]+', norm(s)) if w]
 
@@ -81,3 +83,8 @@ for pdf in pdfs:
     onpaper = [p + 1 for p in range(n) if 'marginsdefault' in re.sub(r'[^0-9a-z]', '', flat[p])]
     print(('PASS  ' if not onpaper else 'FAIL  ') + f'{tag}: the Margins note on none of its {n} pages'
           + (f' — on page(s) {onpaper}' if onpaper else ''))
+
+    # (7) §40 item 13: no date broken at a hyphen (a line ending "2026-" or "2026-12-")
+    datebreak = [p + 1 for p in range(n) if any(re.search(r'\b\d{4}-(\d{2}-)?\s*$', l) for l in text[p].replace('\u2060', '').split('\n'))]
+    print(('PASS  ' if not datebreak else 'FAIL  ') + f'{tag}: no date broken at a hyphen, on any of its {n} pages'
+          + (f' — on page(s) {datebreak}' if datebreak else ''))

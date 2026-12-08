@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { cssString, recordLineFeet, TAGLINE } from './printText';
+import { cssString, joinDates, recordLineFeet, TAGLINE } from './printText';
 
 /**
  * S3 (3.1; LVRF_PLAN §22, approved by Brad 19 Nov 2026) — the printed value case and POV in the CVAF family: CVAF's
@@ -23,7 +23,8 @@ import { cssString, recordLineFeet, TAGLINE } from './printText';
  * cover's height follows (--lvrf-cover-foot), so the cover stays one page.
  */
 export function PrintRecordLine({ lines }: { lines: string[] }) {
-  const content = cssString(lines.join('\n'));
+  // §40 item 13: each date held on one line (the attribute below keeps the line as built, without the joiners).
+  const content = cssString(joinDates(lines.join('\n')));
   const foot = recordLineFeet(lines);
   return (
     <style data-testid="print-record-line" data-record-line={lines.join('\n')}>

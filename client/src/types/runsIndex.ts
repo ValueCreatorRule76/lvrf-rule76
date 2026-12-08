@@ -22,6 +22,8 @@ export interface RunListItem {
   /** C3: the run's mark, and its current errata in one line. */
   system_exercise: { reason: string; marked_by: string; marked_on: string } | null;
   erratum_line: string | null;
+  /** §40 item 8: the kinds of the run's current errata (empty when none), for their plain meanings. */
+  errata_kinds: string[];
   /** C3b: the run's unsourced-figure erratum line, beneath its sealed provenance label. */
   unsourced_line?: string | null;
 }

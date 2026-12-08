@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { businessMetricName, isEnrichedBusinessMetric, type Run, type RunErratum } from '../../types/run';
 import { MARKER_KIND, type Pov } from '../../api/pov';
+import { ERRATUM_MEANING } from '../../lib/erratumMeaning';
 import { day, unitText, STEP_TITLES } from '../../lib/workspaceStatus';
 import { label, supportsChoices, supportsShort, DISCLOSURE, REALIZATION, STAGE_LABEL, SUPPORTS } from '../../lib/labels';
 import { GovernedAction } from '../GovernedAction';
@@ -131,6 +132,8 @@ function ErratumBanner({ x }: { x: RunErratum }) {
         // C2 (Brad, 25 Oct 2026): the server could not reproduce the seal; its sentence says why. No score is shown but the sealed one.
         ? <>{' '}<span data-testid="erratum-not-recomputed">{x.recompute_method.replace(/\s*The sealed run is unchanged\.$/, '').replace(/\.$/, '')}</span> (sealed: {Number(x.sealed_score)} / 100 · {band(x.sealed_band)}).</>
         : <>{' '}Recomputed under model {x.model_version}, the one it was sealed with, with the correction: {Number(x.recomputed_score)} / 100 · {band(x.recomputed_band)} (sealed: {Number(x.sealed_score)} / 100 · {band(x.sealed_band)}).</>}
+      {/* §40 item 8 (D2): its plain meaning, beside it; on screen and in the printed value case. */}
+      {ERRATUM_MEANING[x.kind] && <span className="mt-1 block font-sans text-[12.5px] tracking-normal" data-testid="erratum-meaning">{ERRATUM_MEANING[x.kind]}</span>}
     </div>
   );
 }

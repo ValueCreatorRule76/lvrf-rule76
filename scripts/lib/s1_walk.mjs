@@ -193,7 +193,7 @@ if (MODE === 'links') {
   check(await waitFor(bodyHas(`${E.DRR_NAME}: accepted into the pack`)), '  ...accepted into the pack');
   await shot('s1_d1_2_entry_accepted_1280');
   // 3. The steward's lever on it.
-  check(await waitFor(`!!${card('What you can claim against')} && (${card('What you can claim against')}).textContent.includes(${JSON.stringify(E.DRR_NAME)})`), '  ...the entry is on the pack, to claim against');
+  check(await waitFor(`!!${card('What you can claim, as a hypothesis, not as a result')} && (${card('What you can claim, as a hypothesis, not as a result')}).textContent.includes(${JSON.stringify(E.DRR_NAME.split(' (')[0])})`), '  ...the entry is on the pack, to claim against');
   await click0('document', 'Add a lever…');
   await sleep(300);
   const lf = `document.querySelector('[data-testid=add-lever]')`;

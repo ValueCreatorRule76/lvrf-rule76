@@ -1,4 +1,5 @@
 import { AddPerson } from './AddPerson';
+import { scoreWords } from '../lib/score';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ConfirmFields } from './confirm/ConfirmFields';
 import { same } from './confirm/repeats';
@@ -451,7 +452,7 @@ export function OutsideInWalk({ institutionId, onChanged, onStatus, targets, pri
               {eng.runs.map((r) => (
                 <li key={r.id} className="py-1 text-[12.5px] text-ink" data-testid="w7-run" data-locked={r.locked_at ? 'true' : 'false'}>
                   <Link to={`/runs/${r.id}`} className={'font-semibold text-gold-ink ' + FOCUS_RING}>Run {r.run_number}</Link>
-                  {' '}· {r.locked_at ? `locked ${r.locked_at.slice(0, 10)}` : 'not locked'} · confidence {r.confidence_band}{r.confidence_score !== null ? ` ${r.confidence_score}` : ''}
+                  {' '}· {r.locked_at ? `locked ${r.locked_at.slice(0, 10)}` : 'not locked'} · confidence {r.confidence_score !== null ? `${scoreWords(r.confidence_score)} · ` : ''}{r.confidence_band}
                   {r.system_exercise && <SystemExerciseLine mark={r.system_exercise} />}
                   <ul className="m-0 list-none pl-3 text-[11.5px] text-ink-45">
                     {r.sealed_evidence.length === 0 && <li>sealed no evidence</li>}
@@ -486,7 +487,7 @@ export function OutsideInWalk({ institutionId, onChanged, onStatus, targets, pri
               fields={<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {field('Banner', <input className={INPUT_CLASS} value={p7.banner_title} onChange={(e) => setP7({ ...p7, banner_title: e.target.value })} />)}
                 {field('Note (required)', <input className={INPUT_CLASS} value={p7.note} onChange={(e) => setP7({ ...p7, note: e.target.value })} />, 'What this run is, e.g. "Outside-in hypothesis from published material".')}
-                {field('Run source label (required)', <input className={INPUT_CLASS} value={p7.source_fixture} onChange={(e) => setP7({ ...p7, source_fixture: e.target.value })} />, 'Names the material this run was walked from, so a document cannot carry another engagement\'s numbers. Curia\'s: curia_outside_in.')}
+                {field('Run source label (required)', <input className={INPUT_CLASS} value={p7.source_fixture} onChange={(e) => setP7({ ...p7, source_fixture: e.target.value })} />, 'Names the material this run was walked from, so a document cannot carry another engagement\'s numbers. In plain words, e.g. \'Outside-in walk: published sources only\'.')}
               </div>}
               canSubmit={p7.banner_title.trim() !== '' && p7.note.trim() !== '' && p7.source_fixture.trim() !== ''}
               buildBody={() => ({ banner_title: p7.banner_title, note: p7.note, source_fixture: p7.source_fixture })}

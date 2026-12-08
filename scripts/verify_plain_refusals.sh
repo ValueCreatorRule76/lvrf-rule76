@@ -37,7 +37,8 @@ SHOTS="${1:-$W/shots}"; mkdir -p "$SHOTS"
 ROUTE=server/routes/outcomeEvidence.ts
 REFUSAL=server/lib/refusal.ts
 CARD=client/src/components/workbench/AddEvidenceCard.tsx
-for f in "$ROUTE" "$REFUSAL" "$CARD"; do cp "$f" "$W/$(basename "$f").orig"; done
+SM=server/lib/screenMessage.ts  # §40 item 12: the six raises' plain sentences (break RF)
+for f in "$ROUTE" "$REFUSAL" "$CARD" "$SM"; do cp "$f" "$W/$(basename "$f").orig"; done
 PASS=0; FAIL=0; SERVER_PID=""; VITE_PID=""; CHROME_PID=""
 step() { echo; echo "==> $*"; }
 ok()   { PASS=$((PASS + 1)); echo "  PASS  $*"; }
@@ -47,7 +48,7 @@ cleanup() {
   stop_server
   [ -n "$VITE_PID" ] && kill "$VITE_PID" 2>/dev/null || true
   [ -n "$CHROME_PID" ] && kill "$CHROME_PID" 2>/dev/null || true
-  for f in "$ROUTE" "$REFUSAL" "$CARD"; do
+  for f in "$ROUTE" "$REFUSAL" "$CARD" "$SM"; do
     cmp -s "$W/$(basename "$f").orig" "$f" || { cp "$W/$(basename "$f").orig" "$f"; echo "  (EXIT trap restored $f)"; }
   done
   sleep 1; dropdb --if-exists "$VERIFY_DB" 2>/dev/null || true
@@ -196,6 +197,22 @@ expect POST "/api/value-outcomes/$OUT_API/evidence" "$(EVB public_filing 'PROBE-
 noraw "internal"
 grep -qF 'probe_fk' "$W/server.log" && ok "  ...the raw text is in the server log" || bad "  ...not logged"
 
+step "4b. Every RAISE in hardening.sql, as a person reads it (§40 item 12)"
+# Each raise's text through screenMessage: no table name and no UUID reaches the screen. Six raises name their row with
+# no colon after the id ("LVRF: value_run <id> is locked"); the server's map gives each its plain sentence.
+OUT="$(npx tsx scripts/check_raise_screen.ts 2>&1 || true)"; LAST="$(printf '%s' "$OUT" | tail -1)"
+printf '%s' "$LAST" | grep -qE '^([0-9]+) literal RAISE EXCEPTIONs read; \1 read clean on screen, 0 leak; 0 not a literal' && ok "every raise reads clean: $LAST" || bad "raises: $(printf '%s' "$OUT" | grep -m5 LEAKS) $LAST"
+restore_sm() { cp "$W/$(basename "$SM").orig" "$SM"; cmp -s "$W/$(basename "$SM").orig" "$SM" && ok "  ...$SM restored byte-identical" || bad "  ...$SM restore differs"; }
+python3 - "$SM" <<'PY'
+import sys, re; p = sys.argv[1]; s = open(p).read()
+a = re.search(r"  \{ raise: new RegExp\(`\^LVRF: value_run \$\{UUID\} is locked[^\n]*\n[^\n]*\n", s); assert a, 'entry'
+open(p, 'w').write(s[:a.start()] + s[a.end():])
+PY
+OUT="$(npx tsx scripts/check_raise_screen.ts 2>&1 || true)"
+printf '%s' "$OUT" | grep -qE '^LEAKS db/hardening.sql:[0-9]+: a UUID: value_run [0-9a-f-]{36} is locked' && ok "RF: the locked-run sentence removed from the map: the check fails on that raise: $(printf '%s' "$OUT" | grep -m1 LEAKS | cut -c1-110)" || bad "RF: not caught: $(printf '%s' "$OUT" | tail -2)"
+restore_sm
+npx tsx scripts/check_raise_screen.ts > /dev/null 2>&1 && ok "  ...clean again" || bad "  ...not clean after RF"
+
 step "5. Open the citation (Q4k-D1)"
 expect POST "/api/value-outcomes/$OUT_API/evidence" "$(EVB public_filing 'Q4k AI baseline (fixture)' baseline true false)" 201 "AI-sourced evidence recorded unverified (by the steward)"
 EV_AI="$(rj b.evidence_id)"
@@ -286,7 +303,7 @@ q "DROP TRIGGER verify_q4k_probe ON evidence; DROP FUNCTION verify_q4k_probe()" 
 sqllands "B6: without evidence_final and evidence_resolution_is_final, an opened AI-sourced row is re-marked as a person's (rolled back): the trigger is what keeps the origin" \
   "ALTER TABLE evidence DISABLE TRIGGER evidence_final; ALTER TABLE evidence DISABLE TRIGGER evidence_resolution_is_final; UPDATE evidence SET ai_sourced = false WHERE id = '$EV_AI'" "UPDATE 1"
 [ "$(q "SELECT ai_sourced FROM evidence WHERE id = '$EV_AI'")" = "t" ] && ok "  ...after B6: still AI-sourced" || bad "  ...B6 left state"
-for f in "$ROUTE" "$REFUSAL" "$CARD"; do cmp -s "$W/$(basename "$f").orig" "$f" && ok "$f byte-identical to before the run" || bad "$f differs"; done
+for f in "$ROUTE" "$REFUSAL" "$CARD" "$SM"; do cmp -s "$W/$(basename "$f").orig" "$f" && ok "$f byte-identical to before the run" || bad "$f differs"; done
 echo "  screenshots: $SHOTS"
 
 echo
