@@ -510,6 +510,14 @@ cut line applied first.
   - a break: a file changed mid-run must fail the run.
 
   Until it exists, every Gate A record says the tree check was done by hand, not by the regression.
+- **Next, a priority beside the tree check: the testid inventory** (Brad, 8 Dec 2026, from §40's Gate A). The first
+  regression at `3928f2d` found three walks the build's search had missed: `verify_cohort` read `book-confidence` and
+  `book-scope`, which D6 hid behind `account_count > 0`, and two pack walks read a fixture's measure name whole, which
+  item 7(b) splits across the heading and the line below. To do:
+  - record, from the walks' own runs, the testids each walk reads and the testids each page state renders;
+  - before the regression starts, name every testid a walk reads that its page state no longer renders, and refuse to
+    start;
+  - a break: a testid removed from a page a walk reads must stop the run before it starts.
 - **Next, beside the `ports.sh` item: a break is walked only once it is served** (Brad, 7 Dec 2026, from §39's Gate A).
   In the regression at `35f25af`, `verify_steward_safety`'s break S2 (a muted row's acts shown without "Show actions")
   was not caught: its walk found nothing wrong and exited 0, as if the break had not been applied. It was caught in three reruns on fresh

@@ -252,10 +252,13 @@ spines happened because canonical values were restated with nothing declaring au
 - When a spec and this file disagree, this file wins — and **flag the conflict** rather
   than silently resolving it.
 - **A recorded plan copies the approved Tests list in full** and is checked line for line against the plan as approved
-  before it is committed, never summarised. **When a shared form changes, the build first searches every walk that
-  drives it** (its labels, its submit, and any check that expects a row straight after it), and changes each one with
-  the form. (Brad, 7 Dec 2026: §37 dropped `outside_in_walk.mjs` from its approved Tests, and only the full regression
-  caught it.)
+  before it is committed, never summarised. (Brad, 7 Dec 2026: §37 dropped `outside_in_walk.mjs` from its
+  approved Tests, and only the full regression caught it.)
+- **When a page or form changes, the build first finds every walk that reads what the page no longer shows in any
+  state:** each testid and string, taken from the rendered page rather than the diff, including everything newly hidden
+  behind a condition. It searches every file that can hold a walk (`scripts/*.sh` heredocs included), changes each match
+  with the page, and lists the terms and walks in the Gate A record. (Brad, 8 Dec 2026: §40's D6 hid `BookConfidence`
+  and `CohortCard`; only the regression found `verify_cohort`.)
 - **Gate B steps that ask Brad to act in the browser name every row the act writes,** and Gate C counts them: pressing
   the value case's Print writes a print request; signing in writes a session (Brad, 7 Dec 2026: deps-dec's Gate C found
   a print request the steps had not named).
