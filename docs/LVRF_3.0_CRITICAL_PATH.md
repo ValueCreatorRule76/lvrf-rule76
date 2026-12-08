@@ -681,6 +681,19 @@ cut line applied first.
 - **A closed W6 is badged "Next" while the run is locked** (Brad, 7 Dec 2026, from W6's Gate B). With a locked run,
   W6 says "evidence added now would not be in it" and shows no form, yet its badge reads "Next". A closed step should
   not present as the next one.
+- **A test for LRF-DOC-48: a value case is not printed when its print request was not recorded** (Brad, 7 Dec 2026,
+  from §39's Gate A). The page refuses it (`ValueCasePage.tsx:237`: "The print request was not recorded, so the page
+  was not printed.", and no call to the browser's print), but no script makes the request fail, so the register counts
+  it untested. Make the print request fail (the route answering an error, or the request never answered), then check
+  that the browser's print is not called, the sentence is shown, no `print_request` row is written, and the record
+  line does not name a request. A break that prints anyway must be caught. Then the row moves to tested.
+- **Decide: should the evidence route refuse a baseline-evidence link once the run is locked?** (Brad, 7 Dec 2026, from
+  §39's Gate A.) LRF-EVD-90 is page only today: a closed W6 offers no form, but neither the route nor the database
+  refuses the link, because evidence added after the lock would not be in the sealed run (which cannot change). The
+  decision is Brad's. If the route refuses it: a plain sentence in the page's own words ("The run is locked without the
+  baseline's evidence: evidence added now would not be in it. A new run is a later, separate act."), the refusal
+  recorded as routes record theirs, a check and a break, and LRF-EVD-90 gains its route layer. If not, the register
+  says why the page alone is enough.
 - **Unreachable code on the account page** (found at W6's Gate A, 7 Dec 2026). `InstitutionPage.tsx` returns every
   customer account to the workspace (line 533), so the `!view.institution.is_tenant_self` blocks in the own-company
   view below it never render: the outside-in walk (line 600, from `6d02c40`, 12 Oct 2026, when the walk was a card on
