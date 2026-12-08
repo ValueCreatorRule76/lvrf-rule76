@@ -137,6 +137,9 @@ cut line applied first.
 - **Three findings from §40's Gate B (Brad, 8 Dec 2026):**
   - **Accounts home shows erratum lines without their plain sentences.** §40 put the sentence on Runs, the run page,
     the account frame and the workspace; Accounts home still shows the line alone.
+    - **With it, the workspace's W7 (Brad, §41's Gate C, 8 Dec 2026):** W7 shows each erratum line beneath the sealed
+      basis without its plain sentence (`OutsideInWalk.tsx:468`, `w7-erratum`). Both take the sentence from
+      `erratumMeaning.ts`, as the story, Runs and the value case do.
   - **One word for the empty book:** Accounts home's band says "No live customer engagements yet"; the War Room says "No
     live customer accounts yet". Pick one and use it in both.
   - **The record line breaks between "printed" and its date.** §40 holds the date itself on one line; the line still

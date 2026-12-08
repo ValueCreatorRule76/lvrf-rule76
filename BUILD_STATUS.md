@@ -19258,3 +19258,43 @@ equivalence) and `0a1b015/` (F1's reruns, the equivalence, the `sealedAsks` comp
 reprinted PDFs), each file mode 600, with `SHA256SUMS` (67,669 and 9,090 files; each verified with `shasum -c`).
 
 **§41's Gate A is clean** (8 Dec 2026), at `0a1b015`, with F1 found and fixed within the slice.
+
+### §41 closed: the value case discloses its run's current errata, deployed at `dfcb586`; Gate C clean — 8 Dec 2026 (UTC)
+
+**Gate B, run by Brad:**
+- Main at `dfcb586` (fast-forwarded from `6cf92e5` on Brad's go); the box pulled from `cca7409` to `dfcb586`; 57
+  migrations, none pending. Pre-deploy backup TOC 990.
+- Deploy OK, bundle **`index-B9tzjXe0.js` / `index-r16KBGh7.css`**; the API active from 19:26:05 UTC.
+- 233 triggers; health ok; the three story rows' hashes true, `fb473904` the only current one; the served bundle matches
+  the clean build of `dfcb586` (803,855 bytes, sha256 `59364d03…`), with "Nothing is needed from your side" twice and
+  the errata line's text (", recorded after sealing; the sealed record is unchanged: ") once. The literal "ERRATA,
+  recorded after sealing" is not in the bundle: the page joins `${n} ERRATA` to the rest when it renders.
+
+**Brad's look:**
+- Signed out, then in.
+- **Curia run 1's value case** (`535387da`), general lens, printed by the button (print request **`11bf313d`**): "2
+  ERRATA, recorded after sealing…" on all 4 pages; both errata with their sentences on the executive page.
+- **The CFO lens,** printed by the button (print request **`335b99f8`**): refused for 4 reasons, `current_errata` among
+  them with its ask; the errata line on all 3 pages. A second print request, beyond the steps as written, named by Brad
+  before Gate C.
+- **The issued story,** printed by the browser: "not a recorded print" on all 7 pages. In place of step 4's Cmd+P on the
+  case; it writes nothing either way.
+
+**Gate C (read-only, as `lvrf_app`, over ssh with the LVRF key alone, inside `BEGIN READ ONLY`):**
+- **The box:** head `dfcb586`, tree clean; the served `index.html` names `index-B9tzjXe0.js` / `index-r16KBGh7.css`;
+  health 200, `origin_check` configured, `actor_header` off, `ai_research` off; 401 with no session.
+- **Drift none** (57 migrations, newest `0056_s7b2_one_current_story`; 1,381 schema objects match
+  `0056_snapshot.json`); **233 triggers**, none disabled; ownership clean; runs 27, all locked, **`check_run_hashes`
+  27/27**. The three story rows' hashes match; `fb473904` the only current one.
+- **Since 19:24:39 UTC:**
+  - **one session revoked,** Brad Piver's from 16:10:06 (§40's Gate B), at 19:29:24, by his Sign out;
+  - **one new session,** Brad Piver's, created 19:29:28, not revoked;
+  - **two `print_request`s,** by Brad Piver on Curia's run 1 (`535387da`): `11bf313d`, general lens, at 19:32:12, and
+    `335b99f8`, CFO lens, at 19:32:48, each with its one audit row (`record_documents` insert). 18 print requests in all.
+  - Nothing else: 0 governance acts (243 in all), 0 other audit rows, 0 refusals, 0 research-process refusals,
+    0 heartbeat events, 0 evidence rows, 0 credentials created or revoked.
+
+**§41 is closed** (8 Dec 2026 UTC): a value case on prod now shows its run's current errata, on screen and on every
+printed page, and the CFO lens refuses while any stands. Whether value cases may now go to anyone outside Brad is
+Brad's call. One finding from Gate C is on 3.1, beside the Accounts home item: the workspace's W7 shows erratum lines
+without their plain sentences.
