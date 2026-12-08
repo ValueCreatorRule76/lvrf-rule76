@@ -18917,3 +18917,45 @@ migration since.
 with the PUB break's PDF, and Test 7's PDFs with the driver that made them, and the equivalence report.
 
 **§39's Gate A is clean** (7 Dec 2026), at `35f25af`, with the S2 miss accepted by Brad and LRF-DOC-48 untested.
+
+### §39 closed: story and print, deployed at `859a871`; Gate C clean — 8 Dec 2026 (UTC)
+
+**Gate B, run by Brad:**
+- Main and the box at `859a871`.
+- Pre-deploy backup taken at 04:08:35 UTC, **TOC 990**.
+- 57 migrations, none pending.
+- Deploy OK, bundle **`index-BZcbyuQP.js` / `index-BKkSPKfc.css`**; the API active from 04:10:23 UTC.
+- 233 triggers; the story rows' hashes match, `fb473904` the only current one.
+- The served bundle matches the clean build: 795,309 bytes, sha256 `fc6eeca5…`, with each of the five new sentences
+  once.
+
+**Brad's look** (signed out and in):
+- **The story page:** the "Issued stories" list shows short ids, "current" only on `fb473904`, "(UTC)" on every date,
+  and the withdrawal line with "(UTC)". The matching draft's banner and stage line say it is the issued story,
+  unchanged.
+- **Curia's account:** W6 and workspace step 2 read "Closed", and the frame does not name step 2.
+- **The issued story printed with Margins: Default,** all 7 pages: the record line whole with "not a recorded print",
+  the run hashes whole, no published row split. Two earlier prints with Margins: None had the body flush left and the
+  record line at the page edge, as the note beside Print says.
+- **The value case:** by the Print button, print request `4fd6f3aa` on every page; by Cmd+P, "not a recorded print" on
+  every page.
+
+**Gate C (read-only, as `lvrf_app`, over ssh with the LVRF key alone, inside `BEGIN READ ONLY`):**
+- **The box:** head `859a871`, tree clean; the served `index.html` names `index-BZcbyuQP.js` / `index-BKkSPKfc.css`;
+  health 200, `origin_check` configured, `actor_header` off, `ai_research` off; 401 with no session.
+- **Drift none** (57 migrations, newest `0056_s7b2_one_current_story`; 1,381 schema objects match
+  `0056_snapshot.json`); **233 triggers**, none disabled; ownership clean; runs 27, all locked, **`check_run_hashes`
+  27/27** (recompute and embedded hash).
+- **The three story rows:** each hash is still the sha256 of its payload; `fb473904` (version 2) is the only current
+  one; `cf99dbf3` and `78c1a025` are withdrawn.
+- **Since the pre-deploy backup (04:08:35 UTC), exactly the two expected writes:**
+  - **one session,** Brad Piver's, created 04:12:07, not revoked (no session was revoked in the window);
+  - **one `print_request`,** `4fd6f3aa`, by Brad Piver at 04:21:11, on Curia's run 1, general lens, with its one audit
+    row (`record_documents` insert). 15 print requests in all.
+  - Nothing else: 0 governance acts (243 in all), 0 other audit rows, 0 refusals, 0 research-process refusals,
+    0 heartbeat events, 0 evidence rows.
+
+**§39 is closed** (8 Dec 2026 UTC). Its eight items are marked done on 3.1.
+
+**3.1, added (Brad, 8 Dec 2026 UTC):** the record line's printed date stays on one line. On the value case printed by
+the button it wraps at "2026-".

@@ -534,19 +534,19 @@ cut line applied first.
     issue button.
   - **As built (§36):** `story_records_one_current` (0056); the same hash and a changed record each refused in Brad's
     words; "The record has changed since <id> was issued. Withdraw it to issue the new story." when it has.
-- **The "Issued stories" list: each entry's short id, the current one marked, dates with "(UTC)"** (Brad, 26 Nov 2026,
+- DONE (8 Dec 2026 UTC, deployed at `859a871`, Gate C clean; LVRF_PLAN §39): **The "Issued stories" list: each entry's short id, the current one marked, dates with "(UTC)"** (Brad, 26 Nov 2026,
   from S7b.2's Gate C). On `/accounts/:id/story` the list reads "Story of record, for your company · issued 2026-11-26 by
   …" with no id, no mark of which story is current, and dates without "(UTC)". Each entry gives its short id, the current
   one is marked, and every date says "(UTC)". Close to the withdrawal line's "(UTC)" below: the two may be one item.
-- **A draft that matches the current story says so** (Brad, 26 Nov 2026, from S7b.2's Gate C). When the draft's hash is
+- DONE (8 Dec 2026 UTC, deployed at `859a871`, Gate C clean; LVRF_PLAN §39): **A draft that matches the current story says so** (Brad, 26 Nov 2026, from S7b.2's Gate C). When the draft's hash is
   the current story's, the draft's banner ("DRAFT — on screen only …") and its stage line (" · a draft, not issued") say
   that this is the story already issued, instead of "a draft, not issued". Nothing changes when the record has changed.
 
-- **The withdrawal line shows "(UTC)", as the issue line does** (Brad, 26 Nov 2026, from S7b.1's Gate C). An issued
+- DONE (8 Dec 2026 UTC, deployed at `859a871`, Gate C clean; LVRF_PLAN §39): **The withdrawal line shows "(UTC)", as the issue line does** (Brad, 26 Nov 2026, from S7b.1's Gate C). An issued
   story's dates are UTC; the withdrawal line ("Withdrawn 2026-11-26 by …") does not say so.
-- **Run hashes in the ledger do not break across lines** (Brad, 26 Nov 2026, from S7b.1's Gate C). A 64-character run
+- DONE (8 Dec 2026 UTC, deployed at `859a871`, Gate C clean; LVRF_PLAN §39): **Run hashes in the ledger do not break across lines** (Brad, 26 Nov 2026, from S7b.1's Gate C). A 64-character run
   hash wraps inside its cell in print ("…fe1a" / "de03"); it prints on one line, whole.
-- **Published-figure rows stay on one page** (Brad, 26 Nov 2026, from S7b.1's Gate A; the next print item). In the
+- DONE (8 Dec 2026 UTC, deployed at `859a871`, Gate C clean; LVRF_PLAN §39): **Published-figure rows stay on one page** (Brad, 26 Nov 2026, from S7b.1's Gate A; the next print item). In the
   printed story a row of "What each published figure can and cannot support" can split across pages (the "8,487 Total
   badges" row, page 3 to 4 of the full form). The fix, a check from the PDFs and its break, as S7b.1's ledger rows.
 - **The plain-words sweep's window crosses a summary/provenance join** (Brad, 25 Nov 2026, from S7b's Gate A).
@@ -666,7 +666,7 @@ cut line applied first.
 
   **The fix:** close the tab at the end; give `send` a limit that fails a check naming the call; print each act's
   elapsed time. Then confirm in a full regression that the script runs in about 3½ minutes.
-- **A print through the browser's own print leaves no record** (Brad, 7 Dec 2026, from deps-dec's Gate C). Brad made
+- DONE (8 Dec 2026 UTC, deployed at `859a871`, Gate C clean; LVRF_PLAN §39): **A print through the browser's own print leaves no record** (Brad, 7 Dec 2026, from deps-dec's Gate C). Brad made
   three prints of Curia's value case that morning, and the record holds one print request (`e58403b5`): only the page's
   Print button writes one (`POST /api/value-runs/:runId/print-request`, O4). Cmd+P and File › Print write nothing.
   Either record a print on the browser's `beforeprint` event too, or say on the page and in the record that only the
@@ -675,12 +675,16 @@ cut line applied first.
   Print writes a `print_request` (O4); an issued story's Print writes nothing, so no print of a story is on the record.
   Until this exists, the story's record line says "not a recorded print: only LVRF's Print button records one" (§39,
   the addition to D1). Then: a story print request, its record line carrying the request's id, as the value case's.
-- **The Print button notes "Print with Margins: Default"** (Brad, 7 Dec 2026, from deps-dec's Gate B). Printed with
+- DONE (8 Dec 2026 UTC, deployed at `859a871`, Gate C clean; LVRF_PLAN §39): **The Print button notes "Print with Margins: Default"** (Brad, 7 Dec 2026, from deps-dec's Gate B). Printed with
   Margins: None, the value case had neither its banners nor its record line on any page: the browser drops the
   `@page` margin boxes that carry them. With Margins: Default, all 4 pages carried both. The CSS was byte-identical.
-- **A closed W6 is badged "Next" while the run is locked** (Brad, 7 Dec 2026, from W6's Gate B). With a locked run,
+- DONE (8 Dec 2026 UTC, deployed at `859a871`, Gate C clean; LVRF_PLAN §39): **A closed W6 is badged "Next" while the run is locked** (Brad, 7 Dec 2026, from W6's Gate B). With a locked run,
   W6 says "evidence added now would not be in it" and shows no form, yet its badge reads "Next". A closed step should
   not present as the next one.
+- **The record line's printed date stays on one line** (Brad, 8 Dec 2026 UTC, from §39's Gate B). On the value case
+  printed by its Print button the record line wraps inside the date, at "2026-", so "printed 2026-" ends one line and
+  "12-08 (UTC)" begins the next. The date (and "(UTC)") should never break; the line may wrap only between its
+  " · "-separated parts. With a check on the printed PDF and a break.
 - **A test for LRF-DOC-48: a value case is not printed when its print request was not recorded** (Brad, 7 Dec 2026,
   from §39's Gate A). The page refuses it (`ValueCasePage.tsx:237`: "The print request was not recorded, so the page
   was not printed.", and no call to the browser's print), but no script makes the request fail, so the register counts
