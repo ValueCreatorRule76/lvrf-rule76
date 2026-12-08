@@ -44,7 +44,11 @@ const OUTLINED = 'border border-ink px-3 py-1.5 text-[12px] font-semibold tracki
  * line each, clipped — so Chrome repeats the header on every page. Unbounded text (the
  * marker's citation, an erratum's texts) prints in full once, on page 1 (PrintPageOne);
  * the header says so. On screen the banners are as before.
+ * §42 D2 (Brad, 8 Dec 2026): with two or more current errata, page one prints each one's bounded line and its plain
+ * sentence, and their full texts print once at the end (PrintErrataInFull), so the run itself begins on page 1.
  */
+/** §42 D2: from this many current errata, the full texts print at the end, not on page 1. */
+const ERRATA_AT_END = 2;
 const HEADER_LINE = 'print:overflow-hidden print:text-ellipsis print:whitespace-nowrap print:text-[10.5px] print:tracking-normal';
 
 function RunBanners({ run, account, compact = false }: { run: Run; account: AccountRead; compact?: boolean }) {
@@ -94,7 +98,7 @@ function RunBanners({ run, account, compact = false }: { run: Run; account: Acco
               {errata.length === 1
                 // The figures and the pointer first: if the line is clipped, only who and when are cut (Brad, 25 Oct 2026).
                 ? <><span className="font-semibold">ERRATUM</span>: {errata[0].kind === 'non_customer_credit' ? (Number(errata[0].points_not_credited) === 0 ? 'a confirmer not recoverable from the seal' : 'credit to a person not customer-side') : errata[0].kind === 'unsourced_figure' ? 'a figure with no source on record' : errata[0].kind === 'misstated_finding' ? `its finding ${errata[0].finding_code} misstates the seal` : errata[0].recomputed_score === null ? 'not recomputed' : <>recomputed {Number(errata[0].recomputed_score)} / 100</>} (sealed {Number(errata[0].sealed_score)} / 100). Full text on page 1. Recorded after sealing, {day(errata[0].recorded_at)}, by {errata[0].recorded_by}.</>
-                : <><span className="font-semibold">{errata.length} ERRATA</span>. Full text on page 1. Recorded after sealing, the latest {day(errata[errata.length - 1].recorded_at)}.</>}
+                : <><span className="font-semibold">{errata.length} ERRATA</span>. Full text at the end. Recorded after sealing, the latest {day(errata[errata.length - 1].recorded_at)}.</>}
             </div>
           )
         : errata.map((x) => <ErratumBanner key={x.id} x={x} />)}
@@ -148,8 +152,29 @@ function PrintPageOne({ run, account }: { run: Run; account: AccountRead }) {
       {marker && <p className="m-0 mb-1 font-mono text-[10.5px] text-ink [overflow-wrap:anywhere]" data-testid="print-marker-full">{MARKER_KIND[marker.kind].banner} · Source: {marker.source_citation}</p>}
       {run.payload.bannerTitle && <p className="m-0 mb-1 font-mono text-[10.5px] text-ink [overflow-wrap:anywhere]">{run.payload.bannerTitle} — as recorded at sealing{unsourcedLines(run) ? ` · ${unsourcedLines(run)}` : ''}</p>}
       {run.system_exercise && <p className="m-0 mb-1 font-mono text-[10.5px] text-ink [overflow-wrap:anywhere]" data-testid="print-system-exercise-full">SYSTEM EXERCISE — marked by {run.system_exercise.marked_by}, {day(run.system_exercise.marked_on)}. {run.system_exercise.reason}</p>}
-      {errata.map((x) => <ErratumBanner key={x.id} x={x} />)}
+      {errata.length >= ERRATA_AT_END
+        ? <div className="border-b-2 border-ink bg-white px-4 py-2" data-testid="print-errata-brief">
+            <span className="block font-condensed text-[8pt] font-semibold uppercase tracking-[.14em] text-ink-45">{errata.length} errata on this run, recorded after sealing; the sealed record is unchanged. Full text at the end.</span>
+            {errata.map((x) => (
+              <span key={x.id} className="mt-1 block" data-testid="print-erratum-brief">
+                <span className="block font-mono text-[10.5px] text-warning [overflow-wrap:anywhere]">{(x.line ?? '').replace(/^erratum: /, '')}</span>
+                {ERRATUM_MEANING[x.kind] && <span className="block text-[10.5px] text-ink" data-testid="print-erratum-brief-meaning">{ERRATUM_MEANING[x.kind]}</span>}
+              </span>))}
+          </div>
+        : errata.map((x) => <ErratumBanner key={x.id} x={x} />)}
     </div>
+  );
+}
+
+/** §42 D2: the full texts of two or more current errata, printed once, at the end of the run. Print only. */
+function PrintErrataInFull({ run }: { run: Run }) {
+  const errata = (run.errata ?? []).filter((x) => x.superseded_by_id === null);
+  if (errata.length < ERRATA_AT_END) return null;
+  return (
+    <section className="hidden print:block" data-testid="print-errata-in-full">
+      <h2 className={H2}>Errata, in full</h2>
+      {errata.map((x) => <ErratumBanner key={x.id} x={x} />)}
+    </section>
   );
 }
 
@@ -687,6 +712,7 @@ export function Workbench({ run, account, onChanged }: { run: Run; account: Acco
               <HealthCard run={run} />
               <CompareCard run={run} earlier={earlierRunsFor(run, account)} />
             </Fold>
+            <PrintErrataInFull run={run} />
           </div>
         </td></tr></tbody>
       </table>

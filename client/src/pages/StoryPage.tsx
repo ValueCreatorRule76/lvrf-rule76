@@ -78,6 +78,29 @@ function StoryBody({ p, form, hash, issuedOn, withdrawn, sameAs = null }: { p: S
   const finding = (f: StoryPayload['findings'][number]) => (
     <p key={f.id} className="m-0 mt-1 text-[13px] text-warning" data-testid="finding" data-finding={f.id}>The finding under it: {f.line}{LU(`finding:${f.id}`)}.</p>);
 
+  // §42 D1 (Brad, 8 Dec 2026): the one-page form keeps the sealed ledger numbers and says where the ones it leaves out
+  // are, so a figure has one number in both forms of one issued story. A left-out entry is named by the section of the
+  // full story that cites it.
+  const ledgerRows = (): ({ kind: 'entry'; l: StoryPayload['ledger'][number] } | { kind: 'gap'; from: number; to: number; section: string | null })[] => {
+    if (!onePage) return p.ledger.map((l) => ({ kind: 'entry' as const, l }));
+    const chose = p.stage === 'reference' ? 'What outside-in research found' : 'What they chose';
+    const keysA = [
+      ...p.engagements.flatMap((g) => [`baseline:${g.id}`, ...(g.commitment && p.stage !== 'reference' ? [`target:${g.id}`] : [])]),
+      ...p.findings.map((f) => `finding:${f.id}`)];
+    const keysB = p.engagements.flatMap((g) => g.runs.flatMap((r) => [`run:${r.id}`, ...r.errata.map((x) => `erratum:${x.group}`)]));
+    const nums = (keys: string[]) => new Set(keys.map((k) => p.refs[k]).filter((n): n is number => n !== undefined));
+    const inA = nums(keysA); const inB = nums(keysB);
+    const sectionOf = (n: number) => (inA.has(n) ? chose : inB.has(n) ? 'How it went' : null);
+    const rows: ReturnType<typeof ledgerRows> = [];
+    for (const l of p.ledger) {
+      if (used.has(l.n)) { rows.push({ kind: 'entry', l }); continue; }
+      const last = rows[rows.length - 1]; const section = sectionOf(l.n);
+      if (last && last.kind === 'gap' && last.to === l.n - 1 && last.section === section) last.to = l.n;
+      else rows.push({ kind: 'gap', from: l.n, to: l.n, section });
+    }
+    return rows;
+  };
+
   const headline = p.headline.map((h) => {
     const g = p.engagements.find((e) => e.id === h.engagement_id)!;
     const r = g.runs.find((x) => x.id === h.run_id)!;
@@ -196,13 +219,16 @@ function StoryBody({ p, form, hash, issuedOn, withdrawn, sameAs = null }: { p: S
       <table className={TABLE} data-testid="ledger">
         <thead><tr><th className={TH + ' w-[3.2em]'}>#</th><th className={TH}>Figure</th><th className={TH}>Source</th></tr></thead>
         <tbody>
-          {p.ledger.filter((l) => !onePage || used.has(l.n)).map((l) => (
+          {ledgerRows().map((row) => row.kind === 'gap' ? (
+            <tr key={`gap-${row.from}`} data-testid="ledger-gap" data-from={row.from} data-to={row.to} className="print:break-inside-avoid">
+              <td className={TD + ' text-ink-45'} colSpan={3}>{row.from === row.to ? row.from : `${row.from}–${row.to}`}: in the full story{row.section ? <>, under “{row.section}”</> : ''}.</td>
+            </tr>) : ((l) => (
             <tr key={l.n} data-testid="ledger-entry" data-n={l.n} className="print:break-inside-avoid">
               <td className={TD + ' w-[3.2em] whitespace-nowrap font-mono text-gold-ink [overflow-wrap:normal]'} data-testid="ledger-n">{l.n}</td>
               <td className={TD}>{l.figure}</td>
               <td className={TD}>{l.source}
                 <span className="mt-0.5 block font-mono text-[10.5px] text-ink-45 [overflow-wrap:anywhere]" data-testid="ledger-ids">{l.ids.map((x) => x.slice(0, 8)).join(', ')}{l.full_hash && <> · run hash <span className="print:whitespace-nowrap print:[overflow-wrap:normal]" data-testid="ledger-hash">{l.full_hash}</span></>}</span></td>
-            </tr>))}
+            </tr>))(row.l))}
         </tbody>
       </table>
       {hash && <p className="m-0 mt-3 font-mono text-[11px] text-ink-45 [overflow-wrap:anywhere]" data-testid="story-hash">Story record hash {hash}</p>}

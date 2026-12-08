@@ -26,8 +26,16 @@ export function recordLineFeet(lines: string[]): { body: number; cover: number }
  * PDF checks compare with U+2060 removed.
  */
 export const DATE_JOINER = '\u2060';
+/**
+ * §42 item 4 (Brad, 8 Dec 2026): "printed" stays on the line of the date it introduces. The space between them is a
+ * no-break space (U+00A0); so are the spaces inside a date written as a day ("8 Dec 2026", the point of view's). The
+ * PDF checks read it as a space.
+ */
+export const PRINTED_JOINER = '\u00A0';
 export function joinDates(s: string): string {
-  return s.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, `$1-${DATE_JOINER}$2-${DATE_JOINER}$3`);
+  return s.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, `$1-${DATE_JOINER}$2-${DATE_JOINER}$3`)
+    .replace(/\b([Pp]rinted) (?=\d)/g, `$1${PRINTED_JOINER}`)
+    .replace(/\b(\d{1,2}) ([A-Z][a-z]{2}) (\d{4})\b/g, `$1${PRINTED_JOINER}$2${PRINTED_JOINER}$3`);
 }
 
 export const TAGLINE = 'Rule 76 — No Excuses. Play Like A Champion.';

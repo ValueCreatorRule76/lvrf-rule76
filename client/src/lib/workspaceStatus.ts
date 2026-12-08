@@ -244,7 +244,7 @@ export interface AccountRow {
   status: string | null;
   industry: string;
   standing: string;
-  engagements: { name: string; retired: boolean; run: { number: number; score: string | null; band: string; erratum_line: string | null } | null }[];
+  engagements: { name: string; retired: boolean; run: { id: string; number: number; score: string | null; band: string; erratum_line: string | null } | null }[];
   last: { what: string; at: string } | null;
 }
 
@@ -290,7 +290,7 @@ export async function loadAccountRow(id: string): Promise<AccountRow | { error: 
   const engagements = (walk?.engagements ?? []).map((e) => {
     // C3: the book's headline is the latest UNMARKED locked run (a system exercise is never the headline).
     const locked = [...e.runs].reverse().find((r) => r.locked_at && !r.system_exercise);
-    return { name: e.name, retired: e.retired, run: locked ? { number: locked.run_number, score: locked.confidence_score, band: locked.confidence_band, erratum_line: locked.erratum_line } : null };
+    return { name: e.name, retired: e.retired, run: locked ? { id: locked.id, number: locked.run_number, score: locked.confidence_score, band: locked.confidence_band, erratum_line: locked.erratum_line } : null };
   });
   const marker = pov?.reference_example ? MARKER_KIND[pov.reference_example.kind].label.toLowerCase() : null;
   const allRetired = engagements.length > 0 && engagements.every((e) => e.retired);

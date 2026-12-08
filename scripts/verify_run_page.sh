@@ -229,10 +229,12 @@ pages_check() {  # NAME PDF XFILE
     [ -z "$marker" ] || printf '%s' "$txt" | grep -qF "$marker" || bad_pages="$bad_pages p$p:marker"
     # C1b: the header's lines are bounded — the marker points to page 1 for its source; an erratum is one line.
     [ -z "$marker" ] || printf '%s' "$flat" | grep -qF "·Sourceonpage1" || bad_pages="$bad_pages p$p:marker-line"
-    [ "$errata" = "0" ] || { printf '%s' "$flat" | grep -qE "ERRATUM:(recomputed[0-9.]+/100|notrecomputed|credittoapersonnotcustomer-side)\(sealed[0-9.]+/100\)\.Fulltextonpage1\.|[0-9]+ERRATA\.Fulltextonpage1\." || bad_pages="$bad_pages p$p:erratum-line"; }
+    [ "$errata" = "0" ] || { printf '%s' "$flat" | grep -qE "ERRATUM:(recomputed[0-9.]+/100|notrecomputed|credittoapersonnotcustomer-side)\(sealed[0-9.]+/100\)\.Fulltextonpage1\.|[0-9]+ERRATA\.Fulltextattheend\." || bad_pages="$bad_pages p$p:erratum-line"; }
     if [ "$p" = "1" ]; then
       [ -z "$citation" ] || printf '%s' "$flat" | grep -qF -- "$citation" || bad_pages="$bad_pages p1:full-citation"
-      [ "$errata" = "0" ] || printf '%s' "$flat" | grep -qF "Thesealedrecordbelowisunchanged." || bad_pages="$bad_pages p1:full-erratum"
+      # §42 D2: one erratum prints in full on page 1; two or more print briefly there, in full at the end (checked below).
+      [ "$errata" = "0" ] || [ "$errata" -ge 2 ] || printf '%s' "$flat" | grep -qF "Thesealedrecordbelowisunchanged." || bad_pages="$bad_pages p1:full-erratum"
+      [ "$errata" -lt 2 ] || printf '%s' "$flat" | grep -qiF "${errata}errataonthisrun,recordedaftersealing;thesealedrecordisunchanged.Fulltextattheend." || bad_pages="$bad_pages p1:brief-errata"
     fi
     printf '%s' "$flat" | grep -qF "recordhash$hash" || bad_pages="$bad_pages p$p:hash"
     printf '%s' "$txt" | grep -qE "Printed [0-9]{1,2} [A-Z][a-z]{2} [0-9]{4}" || bad_pages="$bad_pages p$p:date"
@@ -243,6 +245,11 @@ pages_check() {  # NAME PDF XFILE
   done
   [ -z "$bad_pages" ] && ok "$name: printed, $n page(s); EVERY page carries the disclosure banner${marker:+, the bounded marker line}$([ "$errata" = "0" ] || echo ", the bounded erratum line"), the full record hash, the print date, \"rendered from the record as it stands\" and \"Page n of $n\"; no app header, no screen-only control" || bad "$name: printed pages missing:$bad_pages"
   local all; all="$(pdftotext "$pdf" - 2>/dev/null)"
+  # §42 D2: two or more errata: their full texts after "Errata, in full", at the end of the run.
+  if [ "$errata" -ge 2 ]; then
+    printf '%s' "$all" | tr -d ' \n' | grep -qiE "Errata,infull.*Thesealedrecordbelowisunchanged" \
+      && ok "$name: its $errata errata print in full at the end, under \"Errata, in full\" (§42 D2)" || bad "$name: no \"Errata, in full\" with the full texts at the end"
+  fi
   printf '%s' "$all" | grep -qF "How the score was made" && printf '%s' "$all" | grep -qF "Findings" && printf '%s' "$all" | grep -qF "What it takes to raise confidence" \
     && ok "$name: the folded sections print in full" || bad "$name: a folded section is missing from the print"
   pdftoppm -r 60 -png "$pdf" "${pdf%.pdf}_page" && ok "  ...each page rendered to an image ($(ls "${pdf%.pdf}"_page-*.png | wc -l | tr -d ' ') files) for a person to look at"

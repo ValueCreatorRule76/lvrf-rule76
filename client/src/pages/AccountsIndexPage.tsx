@@ -6,6 +6,8 @@ import { BookBand } from '../components/BookBand';
 import { FOCUS_RING } from '../components/GovernedForm';
 import { ConfidenceBadge } from '../components/workbench/Workspace';
 import { day, loadAccountRow, type AccountRow } from '../lib/workspaceStatus';
+import { useErrataKinds } from '../lib/errataKinds';
+import { ErratumMeaning } from '../components/ErratumMeaning';
 
 /**
  * UX-1 slice 2 — the Accounts home (DESIGN_SPEC §9, "UX-1 standards";
@@ -20,7 +22,7 @@ import { day, loadAccountRow, type AccountRow } from '../lib/workspaceStatus';
 
 const HEAD = 'text-[10.5px] font-semibold uppercase tracking-[.14em] text-ink-45';
 
-function Row({ inst }: { inst: InstitutionListItem }) {
+function Row({ inst, kinds }: { inst: InstitutionListItem; kinds: ReadonlyMap<string, string[]> | null }) {
   const [row, setRow] = useState<AccountRow | { error: string } | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -48,7 +50,7 @@ function Row({ inst }: { inst: InstitutionListItem }) {
                 <span className="block">
                   {e.run ? <>run {e.run.number} · <ConfidenceBadge score={e.run.score} band={e.run.band} />
                     {/* C3 (Brad's condition): beside a headline from a run that carries a current erratum. */}
-                    {e.run.erratum_line && <span className="block text-[11px] text-warning" data-testid="headline-erratum">{e.run.erratum_line}</span>}</>
+                    {e.run.erratum_line && <><span className="block text-[11px] text-warning" data-testid="headline-erratum">{e.run.erratum_line}</span><ErratumMeaning kinds={kinds?.get(e.run.id)} /></>}</>
                     : <span className="text-ink-45">No locked run yet.</span>}
                 </span>
               </span>
@@ -67,6 +69,7 @@ function Row({ inst }: { inst: InstitutionListItem }) {
 export function AccountsIndexPage() {
   const [result, setResult] = useState<FetchInstitutionsResult | null>(null);
   const [creating, setCreating] = useState(false);
+  const kinds = useErrataKinds();
 
   useEffect(() => {
     let cancelled = false;
@@ -123,7 +126,7 @@ export function AccountsIndexPage() {
         </div>
         {institutions.length === 0
           ? <p className="m-0 px-5 py-4 text-[12.5px] text-ink-45">No accounts exist yet.</p>
-          : <ul className="m-0 list-none p-0">{institutions.map((inst) => <Row key={inst.id} inst={inst} />)}</ul>}
+          : <ul className="m-0 list-none p-0">{institutions.map((inst) => <Row key={inst.id} inst={inst} kinds={kinds} />)}</ul>}
       </section>
 
     </div>

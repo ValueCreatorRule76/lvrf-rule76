@@ -36,7 +36,7 @@ const UNMEASURED_WORDS: Record<string, string> = { no_engagement: 'has no engage
 export function BookConfidence({ book, members, compact = false }: { book: Book['book']; members: CohortMember[]; compact?: boolean }) {
   const c = book.confidence;
   if (c.floor === 'empty' || book.account_count === 0) {
-    return <span data-testid="book-confidence" data-floor="empty">{compact ? 'No live customer engagements yet' : <><span className="block text-[15px] font-semibold text-ink">No live customer engagements yet.</span><span className="mt-1 block text-[12px] text-ink-45">The book counts customer accounts only.</span></>}</span>;
+    return <span data-testid="book-confidence" data-floor="empty">{compact ? 'No live customer accounts yet' : <><span className="block text-[15px] font-semibold text-ink">No live customer accounts yet.</span><span className="mt-1 block text-[12px] text-ink-45">The book counts customer accounts only.</span></>}</span>;
   }
   if (c.floor === 'unmeasured') {
     const unmeasured = [...new Map(members.filter((m) => m.status !== 'run_of_record').map((m) => [m.institution_id, m])).values()];

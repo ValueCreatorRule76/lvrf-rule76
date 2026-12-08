@@ -210,7 +210,8 @@ pages_check() {  # NAME PDF BANNER SEAL [POV_JSON]
   n="$(pdfinfo "$pdf" 2>/dev/null | awk '/^Pages:/{print $2}')"
   [ -n "$n" ] && [ "$n" -ge 1 ] || { bad "$name: the PDF has no pages"; return; }
   for p in $(seq 1 "$n"); do
-    txt="$(pdftotext -f "$p" -l "$p" -layout "$pdf" - 2>/dev/null | tr '\n' ' ' | tr -s ' ')"
+    # §42 item 4: the record line's "Printed" and its date are held by no-break spaces (U+00A0); read as spaces.
+    txt="$(pdftotext -f "$p" -l "$p" -layout "$pdf" - 2>/dev/null | sed $'s/\xc2\xa0/ /g' | tr '\n' ' ' | tr -s ' ')"
     flat="$(printf '%s' "$txt" | tr -d ' ')"
     printf '%s' "$txt" | grep -qF "$banner" || bad_pages="$bad_pages p$p:banner"
     # The hard check (C1b): any printed page without the disclosure sentence fails.

@@ -78,7 +78,7 @@ if (SECTIONS.includes('empty')) {
   check(rows.every((r) => /^\/accounts\/[0-9a-f-]{36}$/.test(r.href ?? '')) && rows.filter((r) => r.reason === 'reference_example').every((r) => r.text.includes('A reference example (')), '  ...each linked; a reference example names its kind');
   await shot(`${TAG}_book_empty_1280`);
   await go('/');
-  check(await waitFor(`!!document.querySelector('[data-testid=band-empty]')`, 20000) && (await ev(T('[data-testid=band-empty]'))) === 'No live customer engagements yet', 'empty: the band says "No live customer engagements yet"', await ev(T('[data-testid=book-band]')));
+  check(await waitFor(`!!document.querySelector('[data-testid=band-empty]')`, 20000) && (await ev(T('[data-testid=band-empty]'))) === 'No live customer accounts yet', 'empty: the band says "No live customer accounts yet"', await ev(T('[data-testid=book-band]')));
   check(!(await ev(`!!document.querySelector('[data-testid=accounts-home] [data-testid=book-scope]')`)), "empty: book confidence's card is no longer on Accounts home (D6)");
   await shot(`${TAG}_home_band_empty_1280`);
 }

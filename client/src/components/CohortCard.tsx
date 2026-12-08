@@ -40,7 +40,7 @@ function Composite({ cohort, book = false }: { cohort: Cohort; book?: boolean })
   if (composite.floor === 'empty' || !composite.determined_by) {
     // Q4n: an empty BOOK is a state, said in words, never a number.
     return book
-      ? <p className="m-0 text-[13px] text-ink" data-testid="book-empty"><strong>No live customer engagements.</strong></p>
+      ? <p className="m-0 text-[13px] text-ink" data-testid="book-empty"><strong>No live customer accounts.</strong></p>
       : <p className="m-0 text-[12.5px] text-ink-45">No customer accounts in this industry.</p>;
   }
   const d = composite.determined_by;

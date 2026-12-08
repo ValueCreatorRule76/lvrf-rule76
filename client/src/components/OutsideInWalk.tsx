@@ -16,6 +16,8 @@ import { NoSourceLine, VerifiedUnopenedLine } from './RecordReadings';
 import { SystemExerciseLine } from './SystemExercise';
 import { deriveWalk, walkStatus, type StepState, type WalkState, type WalkStatus } from '../lib/workspaceStatus';
 import { ShortId } from './ShortId';
+import { ErratumMeaning } from './ErratumMeaning';
+import { useErrataKinds } from '../lib/errataKinds';
 import { shortId } from '../lib/shortId';
 import { NewRun, LockRun } from './RunControls';
 
@@ -279,6 +281,7 @@ export function OutsideInWalk({ institutionId, onChanged, onStatus, targets, pri
 }) {
   const { actor } = useActor();
   const [tick, setTick] = useState(0);
+  const errataKinds = useErrataKinds(tick);
   const [w, setW] = useState<WalkState | { error: string } | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -465,7 +468,7 @@ export function OutsideInWalk({ institutionId, onChanged, onStatus, targets, pri
                     ))}
                   </ul>
                   {/* C3b (ruling 1): the sealed basis stays as sealed, with the erratum beneath. */}
-                  {r.erratum_line && <span className="block text-[11px] text-warning" data-testid="w7-erratum">{r.erratum_line}</span>}
+                  {r.erratum_line && <><span className="block text-[11px] text-warning" data-testid="w7-erratum">{r.erratum_line}</span><ErratumMeaning kinds={errataKinds?.get(r.id)} /></>}
                 </li>
               ))}
             </ul>

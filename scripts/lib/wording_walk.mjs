@@ -204,10 +204,10 @@ if (SECTIONS.includes('war-empty')) {
   await go('/book'); await waitFor(`!!document.querySelector('[data-testid=book-empty-note]')`, 30000); await sleep(1500);
   const s = await ev(`(()=>({notes:document.querySelectorAll('[data-testid=book-empty-note]').length,note:document.querySelector('[data-testid=book-empty-note]')?.textContent.trim()??null,
     tiles:!!document.querySelector('[data-testid=book-tiles]'),table:!!document.querySelector('[data-testid=book-table]'),gap:!!document.querySelector('[data-testid=confirmation-gap]'),
-    cohortEmpty:document.body.textContent.includes('No live customer engagements'),notIn:!!document.querySelector('[data-testid=not-in-book]'),dashes:${VALUES}}))()`);
+    cohortEmpty:!!document.querySelector('[data-testid=book-empty]'),notIn:!!document.querySelector('[data-testid=not-in-book]'),dashes:${VALUES}}))()`);
   check(s.notes === 1 && s.note === 'No live customer accounts yet: the War Room counts only those. Reference examples and your own account are listed below, never counted.',
     'war-empty: the one sentence, once', JSON.stringify(s.note));
-  check(!s.tiles && !s.table && !s.gap && !s.cohortEmpty && s.notIn && s.dashes.length === 0, 'war-empty: no tiles, table, confirmation gap or cohort card ("No live customer engagements"), no "—" tile; "Not in the book" stays', JSON.stringify(s));
+  check(!s.tiles && !s.table && !s.gap && !s.cohortEmpty && s.notIn && s.dashes.length === 0, 'war-empty: no tiles, table, confirmation gap or cohort card (its book-empty line), no "—" tile; "Not in the book" stays', JSON.stringify(s));
   await shot('war_empty');
 }
 
