@@ -188,10 +188,11 @@ export function deriveSteps(r: ResearchStatus | null, w: WalkStatus | null, p: P
     : 'No researched fact is accepted until the entity is pinned.');
   // 2. The walk, to the baseline's evidence.
   const walkDone = Boolean(w && (['w1', 'w2', 'w3', 'w4', 'w5', 'w6'] as const).every((k) => w.steps[k] === 'done'));
-  // §39 (D4): a closed W6 is not the next act. The walk has gone as far as it can before a new run, so step 2 is not the
-  // open step, and its summary says why it closed.
+  // §39 (D4, Brad 7 Dec 2026): a closed W6 is not the next act. The walk has gone as far as it can before a new run, so
+  // step 2 is skipped when choosing the open step, and its summary says why it closed. It is never done: never shown as
+  // Done, never counted as done, and it reaches no stage, score or story (those are the server's; nothing there reads it).
   const walkClosed = Boolean(w && w.steps.w6 === 'closed' && (['w1', 'w2', 'w3', 'w4', 'w5'] as const).every((k) => w.steps[k] === 'done'));
-  done.push(walkDone || walkClosed);
+  done.push(walkDone);
   const nextWalk = w ? (['w1', 'w2', 'w3', 'w4', 'w5', 'w6'] as const).find((k) => w.steps[k] !== 'done' && w.steps[k] !== 'closed') : undefined;
   summaries.push(w?.baseline && walkDone
     ? `${w.baseline.metric} baseline ${Number(w.baseline.value)} ${unitText(w.baseline.unit)}, recorded ${day(w.baseline.measured_at)} · ${w.evidence.opened_verified} of ${w.evidence.total} citations opened and verified`
@@ -219,8 +220,9 @@ export function deriveSteps(r: ResearchStatus | null, w: WalkStatus | null, p: P
   // 6. The point of view: a view, never "done".
   done.push(false);
   summaries.push('Renders from the record at any time, marked unverified until it is.');
-  const current = done.findIndex((d) => !d);
-  return done.map((d, i) => ({ status: d ? 'done' : i === current ? 'now' : 'wait', summary: summaries[i] }));
+  const closedStep = walkClosed ? 1 : -1;  // step 2, when its walk is closed
+  const current = done.findIndex((d, i) => !d && i !== closedStep);
+  return done.map((d, i) => ({ status: d ? 'done' : i === closedStep ? 'closed' : i === current ? 'now' : 'wait', summary: summaries[i] }));
 }
 
 

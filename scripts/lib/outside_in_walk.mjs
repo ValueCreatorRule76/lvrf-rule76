@@ -206,6 +206,17 @@ if (MODE === 'steward-to-lock' || MODE === 'break-evidence') {
   check(!(await ev(`!!(${step('w6')})?.querySelector('textarea')`)), '  ...and no form');
   const s2 = await ev(`document.querySelector('[data-testid=ws-step-2]')?.textContent ?? ''`);
   check(s2.includes("Closed: run 1 was locked without the baseline's evidence.") && !s2.includes('Next:'), `  ...the workspace's step 2: "Closed: run 1 was locked without the baseline's evidence.", not "Next"`, s2.slice(0, 300));
+  // §39, Brad's condition (7 Dec 2026): a closed W6 counts as finished only when choosing the open step. Step 2 is never
+  // shown as Done and no done count includes it: its status, its tag, the rail's label, the done set, the open step.
+  const st2 = await ev(`document.querySelector('[data-testid=ws-step-2]')?.dataset.status ?? ''`);
+  check(st2 === 'closed' && await ev(`!!document.querySelector('[data-testid=ws-step-2-closed]')`), "  ...the workspace's step 2 is Closed, not Done", st2);
+  const rail2 = await ev(`document.querySelectorAll('[data-testid=step-rail] li')[1]?.textContent ?? ''`);
+  check(rail2.endsWith('Closed') && !rail2.includes('Done'), '  ...the rail says "Closed" for step 2, not "Done"', rail2);
+  const doneSet = await ev(`[...document.querySelectorAll('[data-testid^=ws-step-][data-status=done]')].map(x=>x.dataset.step).join(',')`);
+  check(!doneSet.split(',').includes('2'), '  ...no done count includes step 2 (the steps marked done: ' + (doneSet || 'none') + ')', doneSet);
+  const nowStep = await ev(`document.querySelector('[data-testid^=ws-step-][data-status=now]')?.dataset.step ?? ''`);
+  const standing = await ev(`document.querySelector('[data-testid=frame-standing]')?.textContent ?? ''`);
+  check(nowStep !== '' && nowStep !== '2' && standing.startsWith(`Step ${nowStep} of 6 next`), `  ...the open step is step ${nowStep}, and the frame says so ("${standing}")`, standing);
   await shot('s39_w6_closed', '[data-testid=w6]');
 } else if (MODE === 'steward-retire') {
   await signIn(S_EMAIL);

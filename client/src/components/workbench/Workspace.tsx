@@ -17,7 +17,8 @@ import { FOCUS_RING } from '../GovernedForm';
  *   StepRail         where you are, at desktop width only (dropped at 390).
  */
 
-export type StepStatus = 'done' | 'now' | 'wait';
+/** §39 (D4, Brad 7 Dec 2026): 'closed' is skipped when choosing the open step; it is never shown or counted as done. */
+export type StepStatus = 'done' | 'now' | 'wait' | 'closed';
 
 export function ConfidenceBadge({ score, band }: { score: string | number | null; band: string | null }) {
   if (score === null || band === null) return <span className="text-[12.5px] text-ink-45">No locked run yet: nothing to score.</span>;
@@ -49,7 +50,7 @@ export function WorkspaceStep({ n, title, status, summary, children, testId, ope
     el.current?.scrollIntoView({ block: 'start' });
   }, [openKey]);
   const isOpen = open ?? status === 'now';
-  const tone = status === 'done' ? 'text-healthy' : status === 'now' ? 'text-gold' : 'text-ink-25';
+  const tone = status === 'done' ? 'text-healthy' : status === 'now' ? 'text-gold' : status === 'closed' ? 'text-ink-45' : 'text-ink-25';
   return (
     <section ref={el}
       className={'mb-2.5 scroll-mt-4 border bg-white ' + (status === 'now' ? 'border-ink shadow-[inset_4px_0_0_theme(colors.gold)]' : 'border-rule')}
@@ -59,6 +60,7 @@ export function WorkspaceStep({ n, title, status, summary, children, testId, ope
         <span className={'w-5 font-display text-[22px] leading-none ' + tone}>{n}</span>
         <h3 className={'m-0 whitespace-nowrap text-[15px] ' + (status === 'wait' ? 'font-medium text-ink-45' : 'font-semibold text-ink')}>{title}</h3>
         {status === 'now' && <span className="bg-ink px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-[.1em] text-offwhite">Next</span>}
+        {status === 'closed' && <span className="border border-silver px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-[.1em] text-ink-45" data-testid={`${testId}-closed`}>Closed</span>}
         {/* An open step shows its body, not its one-line summary (no saying it twice). */}
         {summary && <span className={'min-w-0 flex-1 basis-full text-[13px] text-ink-45 sm:basis-auto ' + (isOpen ? 'hidden' : '')}>{summary}</span>}
         <button type="button" data-step-toggle onClick={() => setOpen(!isOpen)}
@@ -81,7 +83,7 @@ export function StepRail({ steps }: { steps: { n: number; title: string; status:
           <span className={'w-4 font-display text-[18px] ' + (s.status === 'done' ? 'text-healthy' : s.status === 'now' ? 'text-gold' : 'text-ink-25')}>{s.n}</span>
           <span>{s.title}</span>
           <span className={'ml-auto text-[10.5px] font-semibold uppercase tracking-[.08em] ' + (s.status === 'done' ? 'text-healthy' : 'text-ink')}>
-            {s.status === 'done' ? 'Done' : s.status === 'now' ? 'Now' : ''}
+            {s.status === 'done' ? 'Done' : s.status === 'now' ? 'Now' : s.status === 'closed' ? 'Closed' : ''}
           </span>
         </li>
       ))}

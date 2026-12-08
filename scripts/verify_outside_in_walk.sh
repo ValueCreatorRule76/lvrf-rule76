@@ -222,7 +222,18 @@ edit "$WSTATUS" "lockedRun ? 'closed' :" "lockedRun ? 'next' :"
 sleep 5; p0=$PASS; f0=$FAIL; walk w6-closed "$A_UI" > /dev/null; PASS=$p0; FAIL=$f0
 grep -q "^  FAIL  W6 closed" "$W/walk.w6-closed.log" && ok "W: caught — $(grep -m1 '^  FAIL  W6 closed' "$W/walk.w6-closed.log" | sed 's/^  FAIL  //' | cut -c1-160)" || bad "W: NOT caught ($(grep -c '^  FAIL' "$W/walk.w6-closed.log") failures)"
 restore "$WSTATUS"; sleep 3
+# CD — Brad's condition: closed turned into done. Step 2 then reads Done and joins the done set.
+edit "$WSTATUS" ": i === closedStep ? 'closed' :" ": i === closedStep ? 'done' :"
+sleep 5; p0=$PASS; f0=$FAIL; walk w6-closed "$A_UI" > /dev/null; PASS=$p0; FAIL=$f0
+grep -q "^  FAIL    ...the workspace's step 2 is Closed, not Done" "$W/walk.w6-closed.log" && grep -q "^  FAIL    ...no done count includes step 2" "$W/walk.w6-closed.log" \
+  && ok "CD: caught — closed turned into done: step 2 reads Done and joins the done set ($(grep -m1 '^  FAIL    ...no done count' "$W/walk.w6-closed.log" | sed 's/^  FAIL    //' | cut -c1-120))" \
+  || bad "CD: NOT caught ($(grep -c '^  FAIL' "$W/walk.w6-closed.log") failures)"
+restore "$WSTATUS"; sleep 3
 walk w6-closed "$A_UI"
+# Brad's condition, the rest: the step state is the page's alone. Nothing under server/ or db/ reads it, so it reaches
+# no stage, no score and no story (all three are composed by the server from the record).
+[ -z "$(grep -rlE "workspaceStatus|StepState|StepStatus" server db 2>/dev/null)" ] && ok "§39: nothing under server/ or db/ reads the walk's step state, so a closed W6 reaches no stage, score or story" \
+  || bad "§39: the server reads the step state: $(grep -rlE "workspaceStatus|StepState|StepStatus" server db | tr '\n' ' ')"
 # B1 — the client's steward gate on W9 removed: X submits; the server still 403s.
 edit "$CARD" "const stewardReason = actor?.is_steward ? undefined :" "const stewardReason = true ? undefined :"
 sleep 5; walk break-retire-gate "$A_UI"; restore "$CARD"
