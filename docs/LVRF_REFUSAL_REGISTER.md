@@ -1,6 +1,6 @@
 # LVRF Refusal Register
 
-**Version 1, 7 December 2026.** The one list of what LVRF refuses, where each refusal is enforced, and the proof that it
+**Version 1, 7 December 2026; rows updated at §40's Gate A, 8 December 2026** (below). The one list of what LVRF refuses, where each refusal is enforced, and the proof that it
 holds (LVRF_PLAN §38, approved by Brad on 7 Dec 2026, D1–D5 as recommended). Version 1 covers the database and the
 routes. The page layer is version 2 (3.1). Every slice's Gate A adds or updates the rows for the rules it touches,
 with their proof (`CLAUDE.md`, Working conventions).
@@ -29,6 +29,10 @@ as `script:N`. The 67 logs are kept, mode 600 and with their `SHA256SUMS`, in
 `~/lvrf-backups/regression-logs/a9d8639/`. `verify_story` did not run in that regression (it needs a prod copy with
 Brad's six Curia rows). Its proofs come from its run on `lvrf-pre-os-20261126T161631Z.dump`, kept as
 `verify_story-on-…/01_verify_story.log`. A proof at the route is marked "at the route".
+
+**Rows updated at §40** (LRF-ACC-13, LRF-DOC-50, Finding 2's U-7, U-17, U-18, U-20, U-29, U-30, U-33, and the gaps G-ACC-4
+and "The rest" 7) cite the regression at `d43c405` (8 Dec 2026: 67 scripts, 66 passed, 0 failed, 1 not run, 7,107
+checks), kept with its `SHA256SUMS` in `~/lvrf-backups/regression-logs/d43c405/regression/`.
 
 **"Untested" means no PASS line was found** after searching the kept logs by the constraint's name, by the refusal's
 text and by the check's label, and after reading by hand the checks whose labels are built at run time. A refusal that
@@ -68,20 +72,20 @@ is still on 3.1.
 | Evidence (EVD) | 89 | 41 | 5 | 43 | 0 | 109 | 52 |
 | Outcomes: commit, measure, verify (OUT) | 101 | 32 | 10 | 59 | 0 | 149 | 58 |
 | Runs and the value case (RUN) | 30 | 11 | 1 | 18 | 0 | 40 | 18 |
-| Documents, policies and lenses (DOC) | 47 | 12 | 4 | 31 | 0 | 78 | 23 |
+| Documents, policies and lenses (DOC) | 48 | 12 | 5 | 31 | 0 | 80 | 24 |
 | Packs and research (PCK) | 126 | 65 | 10 | 51 | 0 | 176 | 89 |
 | Access and sign-in (ACC) | 31 | 20 | 0 | 10 | 1 | 31 | 20 |
 | Words: dates (WRD) | 3 | 3 | 0 | 0 | 0 | 3 | 3 |
-| **All** | **459** | **188** | **35** | **233** | **3** | **623** | **268** |
+| **All** | **460** | **188** | **36** | **233** | **3** | **625** | **269** |
 
-- **By rule:** 459 rules. 188 are tested in full, 35 in part, 233 not at all, and 3 are stated only.
-- **By refusal:** 623 refusals, 268 of them tested.
+- **By rule:** 460 rules. 188 are tested in full, 36 in part, 233 not at all, and 3 are stated only.
+- **By refusal:** 625 refusals, 269 of them tested.
   - A guard counts each of its sub-ids.
   - LRF-REC-2, 3, 4 and 15 are rules over many tables, tested on some. Each counts as one refusal, split, and never as
     a tested refusal; their table lists give the coverage. LRF-REC-14 (the foreign keys) counts as one, untested.
 - **Where the rules are enforced:**
   - 281 at the database, with the route's own refusal merged in where it says the same thing;
-  - 148 at a route only;
+  - 149 at a route only (LRF-DOC-50 added at §40);
   - 9 by the research contract;
   - 2 at the server's start;
   - 14 by the research process;
@@ -448,6 +452,7 @@ value_levers, value_outcomes, value_runs.
 | LRF-DOC-45 | Share for review a run that names no outcome. | **Route:** `valueCaseInputs.ts:315` (POST /api/value-runs/:runId/share-for-review) | No check attempts it | Enforced (one layer), untested |
 | LRF-DOC-46 | Request a print of a run that names no outcome. | **Route:** `valueCaseInputs.ts:347` (POST /api/value-runs/:runId/print-request) | No check attempts it | Enforced (one layer), untested |
 | LRF-DOC-47 | Share for review a run that is not locked. | **Route:** `valueCaseInputs.ts:316` (POST /api/value-runs/:runId/share-for-review) | `62_verify_value_case.log:139` "a share of an unlocked run -> 409" (`verify_value_case.sh:374`) | Enforced (one layer) and tested |
+| LRF-DOC-50 | Report the confirmation gap over fewer than 5 verified outcomes, or its spread over fewer than 12. In 3.0 the route reports neither, whatever the count: it returns the verified count and the two thresholds, with `reported: false`. | **Route:** `book.ts:141` (GET /api/book; `CONFIRMATION_GAP_MIN` 5, `CONFIRMATION_GAP_DISPERSION_MIN` 12, `book.ts:26`) | At `d43c405`: `regression/52_verify_s6_war_room.log:117` "s6: book: the confirmation gap refuses at 0 verified (it needs 5)" (`s6_walk.mjs:139`); the spread at 12: no check attempts it | Enforced (one layer) and tested on 1 of 2 refusals; untested on 1 |
 
 ## Packs and research (PCK)
 
@@ -596,7 +601,7 @@ value_levers, value_outcomes, value_runs.
 | LRF-ACC-10 | Who a person was confirmed distinct from is recorded when they are added, and never changes. | **Database, guard:** `persons_distinct_from_fixed` (`lvrf_person_email_rules`) | `35_verify_person_email.log:41` "confirmed_distinct_from changed after the person is added → refused by the database: \"Who a person was confirmed distinct from is recorded when they are added, and never changes.\"" (`verify_person_email.sh:183`) | Enforced and tested |
 | LRF-ACC-11 | A person is confirmed distinct from someone of the same account with the same name. | **Database, guard:** `persons_distinct_from_same_name` (`lvrf_person_email_rules`) | `35_verify_person_email.log:43` "confirmed_distinct_from naming someone of another name → refused by the database: \"A person is confirmed distinct from someone of the same account with the same name\"" (`verify_person_email.sh:185`) | Enforced and tested |
 | LRF-ACC-12 | Tenant … has no steward; set one (scripts/set_steward.ts) before granting access. | **Database, guard:** `lvrf_access_grant_steward_only` (U-19, `hardening.sql:1050`) | No check attempts it | Enforced, untested |
-| LRF-ACC-13 | … is not current, non-simulated vendor staff of tenant …. | **Database, guard:** `lvrf_access_grant_steward_only` (U-20, `hardening.sql:1060`) | `01_verify_access_grants.log:63` "a grant to a customer-side person -> refused" (`verify_access_grants.sh:158`); `01_verify_access_grants.log:64` "a grant naming another tenant -> refused" (`verify_access_grants.sh:160`) | Enforced and tested |
+| LRF-ACC-13 | … is not current, non-simulated vendor staff of tenant …. | **Database, guard:** `lvrf_access_grant_steward_only` (U-20, `hardening.sql:1060`); **command line, first:** `grant_access.ts` (§40: "<name> is not current vendor staff, so they can't be granted access."), and before it, since `da006603` (11 Oct 2026), `findStaff` (`scripts/lib/cli.ts:96`: "… is a customer-side person. Only vendor staff sign in." / "… is a simulated person.") | `01_verify_access_grants.log:66` "a grant to a customer-side person -> refused" (`verify_access_grants.sh:173`); `01_verify_access_grants.log:67` "a grant naming another tenant -> refused" (`verify_access_grants.sh:175`); at the command line, at `d43c405`: `regression/01_verify_access_grants.log:39` "U-20: a customer-side person -> refused by the script first, in one plain sentence (no table, no id)" (`verify_access_grants.sh:124`), `:38` "an email matching a retired person case-insensitively -> refused (unique across ALL persons), in one plain sentence" (`verify_access_grants.sh:122`), and break U20 at `:40`, which also shows `findStaff`'s own refusal: "Refused: Customer (verification) is a customer-side person. Only vendor staff sign in." (`verify_access_grants.sh:132`) | Enforced and tested; tested at the command line |
 | LRF-ACC-14 | Only the tenant's steward may grant access (granted_by … is not the steward). | **Database, guard:** `lvrf_access_grant_steward_only` (U-21, `hardening.sql:1064`) | `01_verify_access_grants.log:62` "a grant by a non-steward, by SQL -> refused by access_grants_steward_only" (`verify_access_grants.sh:156`) | Enforced and tested |
 | LRF-ACC-15 | A grant is inserted unrevoked; revocation is a later act. | **Database, guard:** `lvrf_access_grant_steward_only` (U-22, `hardening.sql:1068`) | No check attempts it | Enforced, untested |
 | LRF-ACC-16 | Grant … is already revoked; a revocation is not amended. | **Database, guard:** `lvrf_access_grant_steward_only` (U-23, `hardening.sql:1076`) | No check attempts it | Enforced, untested |
@@ -631,6 +636,9 @@ called directly, SQL) skips them. It opens with the three that §39 touches (LVR
 layer is still on 3.1. Their proofs come from §39's Gate A at `35f25af` (7 Dec 2026), kept with their `SHA256SUMS` in
 `~/lvrf-backups/regression-logs/35f25af/`: `regression/` for the full regression on the 14 Nov copy, `story_26nov/` for
 `verify_story` on `lvrf-pre-os-20261126T161631Z.dump`. These rows are not counted in "At a glance", which is version 1.
+
+**§40 (8 Dec 2026) adds no page-only refusal.** Its empty War Room says one sentence where the tiles stood; that is a
+display, not a refusal, and the confirmation gap it no longer shows is refused at the route (LRF-DOC-50).
 
 | Id | What is refused | Where it is enforced | Proof | Status |
 |---|---|---|---|---|
@@ -714,22 +722,33 @@ compares; it does not attempt a write, and this register did not confirm that th
 Each of the 38 unnamed raises was traced to where its text would appear, and classified as follows:
 
 - **Plain (9):** a plain sentence once the bare "LVRF: " is dropped.
-- **Raw, unreachable (25):** the text is raw, but no path in the app reaches it. Each row says what stops the raise
-  first.
-- **Raw and reachable, a gap (1):** U-20.
+- **Plain by the map, unreachable (6):** U-7, U-17, U-18, U-29, U-30, U-33. Raw before §40; `screenMessage.ts`'s
+  `PLAIN_RAISE` now gives each a plain sentence, and no path in the app reaches them yet.
+- **Raw, unreachable (20):** the text is raw, but no path in the app reaches it. Each row says what stops the raise
+  first. U-20 joined them at §40.
+- **Raw and reachable, a gap (0):** U-20 was the one; closed at §40.
 - **Operator only (3):** raised at install time, or seen only by whoever runs the SQL.
 
 The rule against raw text is the error path's own. `handleGovernanceError` turns a check violation into a 422 and a
 unique violation into a 409. `plainCheckMessage` swaps only the text of a CHECK. `screenMessages` strips only the
-`LVRF: table: ` or `LVRF: table uuid: ` prefix. **A message with no colon after its table or id keeps both on the
-screen** (3.1). No unnamed raise reaches a screen through that hole today; it is a hole in the mechanism, recorded so
-that a new raise does not fall into it.
+`LVRF: table: ` or `LVRF: table uuid: ` prefix. **A message with no colon after its table or id kept both on the
+screen.** No unnamed raise reached a screen through that hole; it was a hole in the mechanism. **Closed at §40:**
+`screenMessage.ts`'s `PLAIN_RAISE` gives a plain sentence to the six with no colon (U-7, U-17, U-18, U-29, U-30, U-33)
+and to three named-guard raises the check found (`hardening.sql:2706`, `governance_act_present` on
+`value_outcome_evidence`; `:3618` and `:3629`, `value_outcomes_withdrawal_recorded`, naming `outcome_withdrawals`).
+`scripts/check_raise_screen.ts` reads every literal `RAISE EXCEPTION` in `hardening.sql` through `screenMessage` and
+fails on any table name (from `db/schema.ts`) or UUID left on screen: `regression/36_verify_plain_refusals.log:40`
+"every raise reads clean: 242 literal RAISE EXCEPTIONs read; 242 read clean on screen, 0 leak; 0 not a literal (not
+read)" (`verify_plain_refusals.sh:204`), and break RF at `:41`, the locked-run sentence removed from the map, caught
+(`verify_plain_refusals.sh:212`). A new raise that would leak fails the regression.
 
-**The gap, U-20.** `scripts/grant_access.ts` does not check that the grantee is current, non-simulated vendor staff. The
-database refuses the grant (LRF-ACC-13). But the steward sees the raw text at the command line, with the table name and
-the full ids: "Failed; nothing was changed. LVRF: access_grants: <id> is not current, non-simulated vendor staff of
-tenant <id>." (`scripts/lib/cli.ts:179`). Nothing is wrong with the record; the sentence is. 3.1: check the grantee in
-the script first, and say it plainly.
+**U-20, corrected at §40.** Version 1 called U-20 raw and reachable: that `scripts/grant_access.ts` did not check that
+the grantee is current, non-simulated vendor staff, so the steward would read the raw text at the command line. **That
+was wrong for a customer-side or simulated grantee:** since `da006603` (11 Oct 2026), `findStaff`
+(`scripts/lib/cli.ts:96`) refused both before any write ("… is a customer-side person. Only vendor staff sign in." /
+"… is a simulated person."). §40 adds `grant_access.ts`'s own check first, with one sentence for every grantee who is not
+current vendor staff, an email held only by retired people included (which before read "0 current persons have email
+…"): "<name> is not current vendor staff, so they can't be granted access." Proof: LRF-ACC-13.
 
 | U | Raised by | Code | Message | Reaches a person as | Why | Row |
 |---|---|---|---|---|---|---|
@@ -739,7 +758,7 @@ the script first, and say it plainly.
 | U-4 | `lvrf_block_ai_actual` (`hardening.sql:225`) | check_violation | "evidence from an AI-assisted assessment may not support a measured actual." | plain | as U-3 | LRF-EVD-52 |
 | U-5 | `lvrf_block_ai_actual` (`hardening.sql:231`) | check_violation | "simulated evidence may not support a measured actual." | plain | as U-3 | LRF-EVD-53 |
 | U-6 | `lvrf_block_ai_actual` (`hardening.sql:237`) | check_violation | "vendor-published evidence may not support a measured actual." | plain | as U-3 | LRF-EVD-54 |
-| U-7 | `lvrf_locked_run_immutable` (`hardening.sql:261`) | check_violation | "value_run … is locked and immutable. Relock by creating a new run" | raw, unreachable | no route updates a locked run: `lockRun.ts:112` refuses a second lock first; produce writes a new run | LRF-RUN-16 |
+| U-7 | `lvrf_locked_run_immutable` (`hardening.sql:261`) | check_violation | "value_run … is locked and immutable. Relock by creating a new run" | plain (`screenMessage.ts`'s map, §40); unreachable | no route updates a locked run: `lockRun.ts:112` refuses a second lock first; produce writes a new run | LRF-RUN-16 |
 | U-8 | `lvrf_block_simulated_attestor` (`hardening.sql:398`) | check_violation | "a simulated person may not be the assessor of record." | plain | as U-3 | LRF-EVD-55 |
 | U-9 | `lvrf_block_simulated_attestor` (`hardening.sql:404`) | check_violation | "a simulated person may not attest to evidence." | plain | as U-3 | LRF-EVD-56 |
 | U-10 | `lvrf_block_simulated_attestor` (`hardening.sql:410`) | check_violation | "a simulated person may not resolve a citation." | plain | as U-3 | LRF-EVD-57 |
@@ -749,10 +768,10 @@ the script first, and say it plainly.
 | U-14 | `lvrf_supersession_is_sane` (`hardening.sql:518`) | check_violation | "… … cannot supersede …, which is already retired (deleted_at is set)." | raw, unreachable | as U-12 | LRF-REC-11 |
 | U-15 | `lvrf_supersession_is_sane` (`hardening.sql:529`) | check_violation | "… ….superseded_by_id (…) is not newer than the row it supersedes (…)." | raw, unreachable | as U-12 | LRF-REC-12 |
 | U-16 | `lvrf_supersession_is_sane` (`hardening.sql:546`) | check_violation | "… … is already claimed as the successor of a different … row." | raw, unreachable | as U-12; two concurrent supersessions are answered by each route's own "by another request just now" check first | LRF-REC-13 |
-| U-17 | `lvrf_resolution_is_final` (`hardening.sql:715`) | check_violation | "evidence … is AI-sourced, and stays so: opening its citation records that a person" | raw, unreachable | no route changes `ai_sourced` | LRF-EVD-60 |
-| U-18 | `lvrf_resolution_is_final` (`hardening.sql:726`) | check_violation | "evidence … citation resolution is final. A resolved citation is the human" | raw, unreachable | `evidenceCitation.ts:94` refuses a second opening first ("This citation was already opened by …") | LRF-EVD-61 |
+| U-17 | `lvrf_resolution_is_final` (`hardening.sql:715`) | check_violation | "evidence … is AI-sourced, and stays so: opening its citation records that a person" | plain (`screenMessage.ts`'s map, §40); unreachable | no route changes `ai_sourced` | LRF-EVD-60 |
+| U-18 | `lvrf_resolution_is_final` (`hardening.sql:726`) | check_violation | "evidence … citation resolution is final. A resolved citation is the human" | plain (`screenMessage.ts`'s map, §40); unreachable | `evidenceCitation.ts:94` refuses a second opening first ("This citation was already opened by …") | LRF-EVD-61 |
 | U-19 | `lvrf_access_grant_steward_only` (`hardening.sql:1050`) | check_violation | "tenant … has no steward; set one (scripts/set_steward.ts) before granting access." | raw, unreachable | `grant_access.ts:80` refuses first: "this tenant has no steward" | LRF-ACC-12 |
-| U-20 | `lvrf_access_grant_steward_only` (`hardening.sql:1060`) | check_violation | "… is not current, non-simulated vendor staff of tenant …." | raw and reachable: a gap | `grant_access.ts` does not check the grantee is current vendor staff, so granting a customer-side or simulated person reaches the steward at the command line as "Failed; nothing was changed. LVRF: access_grants: <id> is not current, non-simulated vendor staff of tenant <id>." (`scripts/lib/cli.ts:179`). Not on a screen | LRF-ACC-13 |
+| U-20 | `lvrf_access_grant_steward_only` (`hardening.sql:1060`) | check_violation | "… is not current, non-simulated vendor staff of tenant …." | raw, unreachable (corrected at §40) | `grant_access.ts` refuses first, in one plain sentence (§40); before §40, `findStaff` (`scripts/lib/cli.ts:96`, since `da006603`, 11 Oct 2026) already refused a customer-side or simulated grantee before any write | LRF-ACC-13 |
 | U-21 | `lvrf_access_grant_steward_only` (`hardening.sql:1064`) | check_violation | "only the tenant's steward may grant access (granted_by … is not the steward)." | raw, unreachable | `grant_access.ts` writes the steward as grantor | LRF-ACC-14 |
 | U-22 | `lvrf_access_grant_steward_only` (`hardening.sql:1068`) | check_violation | "a grant is inserted unrevoked; revocation is a later act." | raw, unreachable | `grant_access.ts` inserts unrevoked | LRF-ACC-15 |
 | U-23 | `lvrf_access_grant_steward_only` (`hardening.sql:1076`) | check_violation | "grant … is already revoked; a revocation is not amended." | raw, unreachable | `revoke_access.ts:49` refuses first: "has no current grant" | LRF-ACC-16 |
@@ -761,11 +780,11 @@ the script first, and say it plainly.
 | U-26 | `lvrf_audit_composite` (`hardening.sql:1144`) | P0001 (no ERRCODE) | "lvrf_audit_composite on … needs its key columns as trigger arguments." | operator only | raised while `db/hardening.sql` installs a trigger, read in psql | LRF-REC-27 |
 | U-27 | `lvrf_audit_composite` (`hardening.sql:1150`) | P0001 (no ERRCODE) | "lvrf_audit_composite on …: … is not a column." | operator only | as U-26 | LRF-REC-28 |
 | U-28 | `lvrf_research_prompt_is_final` (`hardening.sql:1229`) | check_violation | "research prompt … is final. It is the exact text a research agent was given," | raw, unreachable | nothing updates a research prompt; `lvrf_app` writes prompts by INSERT only | LRF-PCK-49 |
-| U-29 | `lvrf_one_current_entity` (`hardening.sql:1278`) | unique_violation | "institution … would have … current entities; an account has one." | raw, unreachable | `accountResearch.ts:720` refuses a second entity first; a race is answered by its "by another request just now" check | LRF-PCK-48 |
-| U-30 | `lvrf_one_current_reference_marker` (`hardening.sql:1807`) | unique_violation | "account … would have … current reference-example markers; it has one. Supersede it instead." | raw, unreachable | `valueHypotheses.ts:286` refuses a second marker first ("is already marked a reference example") | LRF-DOC-37 |
+| U-29 | `lvrf_one_current_entity` (`hardening.sql:1278`) | unique_violation | "institution … would have … current entities; an account has one." | plain (`screenMessage.ts`'s map, §40); unreachable | `accountResearch.ts:720` refuses a second entity first; a race is answered by its "by another request just now" check | LRF-PCK-48 |
+| U-30 | `lvrf_one_current_reference_marker` (`hardening.sql:1807`) | unique_violation | "account … would have … current reference-example markers; it has one. Supersede it instead." | plain (`screenMessage.ts`'s map, §40); unreachable | `valueHypotheses.ts:286` refuses a second marker first ("is already marked a reference example") | LRF-DOC-37 |
 | U-31 | `lvrf_ownership_violations` (`hardening.sql:2043`) | P0001 (no ERRCODE) | "OWN-1 ownership assertion failed (hardening.sql section 24; run db/ownership.sql first): …" | operator only | raised by `db/hardening.sql` section 24 at install, read in psql (deploy step 5d) | LRF-REC-1 |
 | U-32 | `lvrf_figure_check_is_final` (`hardening.sql:2130`) | check_violation | "figure check … is final. It records what the evidence was compared with, and when. A new write records a new check." | raw, unreachable | nothing updates a figure check | LRF-EVD-58 |
-| U-33 | `lvrf_run_erratum_is_final` (`hardening.sql:2305`) | check_violation | "erratum … is final. It records what a sealed run got wrong, who said so and when. A further finding is a further erratum." | raw, unreachable | nothing updates an erratum; supersession inserts a new one | LRF-RUN-17 |
+| U-33 | `lvrf_run_erratum_is_final` (`hardening.sql:2305`) | check_violation | "erratum … is final. It records what a sealed run got wrong, who said so and when. A further finding is a further erratum." | plain (`screenMessage.ts`'s map, §40); unreachable | nothing updates an erratum; supersession inserts a new one | LRF-RUN-17 |
 | U-34 | `lvrf_governance_act_is_final` (`hardening.sql:2572`) | check_violation | "… … is final. An act records who did what, when and why; it is never edited." | raw, unreachable | nothing updates a governance act | LRF-REC-5 |
 | U-35 | `lvrf_lineage` (`hardening.sql:3005`) | check_violation | "lineage is traced for facts, entities, pack measures, evidence and an outcome's figure; not for …." | plain | reachable through `GET /api/lineage/:table/:id`; the screen reads "Lineage is traced for facts, entities, pack measures, evidence and an outcome's figure; not for persons." (`05_verify_acts_lineage.log:154`); the table word is the one in the address | LRF-DOC-35 |
 | U-36 | `lvrf_lineage` (`hardening.sql:3009`) | check_violation | "an outcome's lineage is of its baseline or its actual; name which." | raw, unreachable | `lineage.ts:33` answers first ("add ?figure=baseline or ?figure=actual") | LRF-DOC-36 |
@@ -906,8 +925,9 @@ steward's alone (LRF-ACC-14, 18).
    - a password not stored as argon2id (LRF-ACC-5);
    - a person who is both staff and of an account (LRF-ACC-7);
    - a session past its absolute limit (LRF-ACC-8).
-4. **G-ACC-4. U-20:** granting access to someone who is not vendor staff shows the steward raw text at the command line
-   (Finding 2). The grant is refused; the sentence is the gap.
+4. **G-ACC-4. U-20. Closed at §40, and corrected:** `findStaff` already refused a customer-side or simulated grantee
+   before any write (since 11 Oct 2026); `grant_access.ts` now refuses first, in one plain sentence (Finding 2,
+   LRF-ACC-13).
 5. **G-ACC-5. Rule 10 is stated only** (LRF-ACC-31). Nothing can tell an act performed by an agent driving the steward's
    signed-in browser from the steward's own act. It rests on the session being the only actor (tested) and on conduct.
    This is the nature of the rule, not something a check can close. It is recorded so that the register does not
@@ -972,8 +992,8 @@ steward's alone (LRF-ACC-14, 18).
 6. **EVD, RUN, DOC, PCK.** The untested rows in their tables. Of these, the research-process rows are a seam (D1), and
    their untested refusals are listed in PCK. The story-of-record rules (DOC) cite the 26 Nov run, not `a9d8639`
    (LRF-ZC-2).
-7. **The error path's prefix.** `screenMessages` keeps a raw table name and a full id when a message has no colon after
-   them (Finding 2). No raise reaches a screen through it today.
+7. **The error path's prefix. Closed at §40** (Finding 2): `screenMessage.ts`'s map, and a check over every raise in
+   the regression.
 8. **`hardening_manifest`:** no check attempts a write as `lvrf_app` (Finding 1).
 
 ## Decisions

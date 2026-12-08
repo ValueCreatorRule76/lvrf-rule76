@@ -18959,3 +18959,124 @@ with the PUB break's PDF, and Test 7's PDFs with the driver that made them, and 
 
 **3.1, added (Brad, 8 Dec 2026 UTC):** the record line's printed date stays on one line. On the value case printed by
 the button it wraps at "2026-".
+
+### Wording (LVRF_PLAN §40) — Gate A, 8 Dec 2026
+
+Branch `wording`. Client, scripts, one read-only route column (`errata_kinds` on `GET /api/runs`) and the server's
+error-screen map: no migration, guard or hardening.
+- `fb57144`, docs: §40 recorded, its Tests copied in full and byte-equal to the Tests as approved;
+- `3928f2d`: the build, with its checks and breaks;
+- `39e598b`: three walks the build's search missed, found by the first regression (below);
+- `d43c405`, docs: `CLAUDE.md`'s walk-search rule in Brad's words, and the testid inventory on 3.1, a priority;
+- this commit, docs: the register's rows, §40's Gate A rulings in the plan, §41 at the head of 3.1, and this record.
+
+Brad's `scripts/demo/` is in none of them.
+
+**Brad's rulings during the gate (8 Dec 2026),** recorded in LVRF_PLAN §40, "Gate A rulings and departures":
+- **Item 8 narrowed.** The value case has never shown errata (its banners come from its own route), so the sentence is
+  on Runs, the run page (screen and printed page one), the account frame and the workspace, not the value case. **§41,
+  "the value case discloses its run's current errata, each with its sentence, as the story does (a sealed score never
+  appears without its current errata)", is the next slice, planned straight after §40 closes and before anything else
+  on 3.1. Until §41 is deployed, no value case is given to anyone outside Brad.** The value cases printed this week show
+  the gap too: Curia run 1, printed by the button at §39's Gate B (print request `4fd6f3aa`), carries its current
+  errata (its findings F2 and F3 misstate the seal; the issued story's ledger lists both) and its printed case says
+  nothing of them.
+- **Item 1** did not reproduce on the copy; the sweep stays as a guard; Gate B checks Sign out live at about 1250 px, and
+  if it shows, item 1 closes as not a defect.
+- **U-20's premise corrected** in the register: `findStaff` already refused a customer-side or simulated grantee before
+  any write, since 11 Oct 2026.
+- **Beyond the plan, accepted:** three more raises given plain sentences (`hardening.sql:2706`, `:3618`, `:3629`); the
+  pack page's lever citations in the body font; the Policies page's CFO threshold as "n / 100".
+
+**The walks the build's search missed** (Brad asked why, 8 Dec 2026). The first regression at `3928f2d` (fresh 14 Nov
+restore, 10:01–13:24 UTC, slowed by the Mac's idle sleep until `caffeinate` held it awake) gave 63 passed, 3 failed,
+`verify_story` not run, 7,072 checks:
+- **`verify_cohort` 77/2.** Its step 6 read `[data-testid=book-confidence][data-floor=empty]`, its text, and
+  `[data-testid=book-scope]`. D6 deleted no line naming either: it put the tiles, the table and `<CohortCard>` behind a
+  new `b.account_count > 0 &&` (`WarRoomPage.tsx:200`), and the two testids are rendered by `BookConfidence` and
+  `CohortCard`, neither in the diff.
+- **`verify_value_levers` 139/27 and `verify_walk_runs` 120/1.** `pack_levers_walk` found its entry by an `h4` whose text
+  is "Levers E2 walk (fixture)"; `walk_runs_walk` looked for "Q4l TRIR (fixture)" in the page. Item 7(b) shows the name
+  up to " (" as the heading and the parenthetical on the line below. These are fixture names, data, in no client file.
+- **What the search was:** at 04:30 UTC, 17 strings over every walk file, for D6 the new `book-empty` and
+  `confirmation-gap`, then a second pass for the erratum, provenance, label and record-line strings. It searched by what
+  the slice adds, which no older walk can know. A search by the removed side of the diff would have missed all three
+  too: every removed-side testid is still in the client (its line moved), the War Room's were hidden by a condition, and
+  the pack names are data.
+- **The rule now** (`CLAUDE.md`, Brad's words, `d43c405`): the build finds every walk that reads what the page no longer
+  shows in any state, each testid and string taken from the rendered page rather than the diff, including everything
+  newly hidden behind a condition. **The testid inventory** is a priority on 3.1, beside the tree check.
+- **Fixed at `39e598b`;** the three run alone through the runner: `verify_cohort` 79/0 (its new checks: the sentence
+  once, no confidence card, the 2 reference examples listed; B1 still caught), `verify_value_levers` 171/0,
+  `verify_walk_runs` 121/0. Searched again for everything §40 hides or splits: pending pack entries keep the full name
+  (`PackResearch.tsx:536`), so every `pendingEntry` lookup is unaffected; the other walks reading War Room testids read
+  the full book or Accounts home and passed.
+
+**Test 6, the full regression** (`run_regression.sh`, a fresh 14 Nov restore, at `d43c405`, 13:28:05–14:49:22 UTC):
+67 of 67 run in 81 min. **66 passed, 0 failed, 1 not run** (`verify_story`, as expected), 0 refused by the port guard,
+0 left a server running; **7,107 checks passed.** Afterwards: 0 listeners on watched ports, 0 npm exec/vite/tsx
+processes. The plan said 65 passed: `main` has 66 verify scripts and §40 adds `verify_wording`, the 67th, which its
+figure did not count.
+
+**Tests 1–3 in that regression:**
+- `verify_wording` 106/0, every break caught with its control, each file restored byte-identical (15 restore lines): H
+  (the actor bar forced wider than the window, since item 1 did not reproduce), WK, DA, CF, PV, HE, SP12, E2, PK1, PK2,
+  PK3, ER, LN, AK, and DT (the joiner removed: caught on the button-printed value case, `dt_case.pdf`).
+- `verify_plain_words` 52/0 (the source check and the rendered sweep clean on the 14 Nov copy; break PC caught),
+  `verify_plain_refusals` 81/0 (242 literal raises read clean, break RF caught), `verify_plain_server` 113/0,
+  `verify_access_grants` 80/0 (U-20 refused by the script first, break U20 caught).
+- Every walk changed for §40 passed, each changed only where it read the old text: s1, s5 (289/0), s6, pack research,
+  value levers, walk runs, cohort.
+
+**Test 10, before the gate:** the branch against `main` for the 156 files the verify scripts break: 28 changed
+(`t10_both.txt`). Each break's edit asserts its target occurs exactly once, so a target §40 changed fails its script;
+the regression ran every one, all passing.
+
+**Test 4, `verify_story` on the 26 Nov copy** (`lvrf-pre-os-20261126T161631Z.dump`, a fresh restore, then the script
+through the runner at `d43c405`): **699/0** in 388 s. Every break caught, §39's included. The sealed scores and hashes
+as sealed; version-1 story `cf99dbf3`'s payload and hash unchanged; on every page of the four full-story PDFs (scale 0.85
+to 1) the record line whole with the full hash and no date broken at a hyphen.
+
+**Test 5:** `verify_s3_print_family` on its own with the system's `TMPDIR` (`/var/folders/…/T/`, ending in "/"):
+**138/0**; on every page of `case_default`, `case_cfo_shown`, `case_cfo_refused` and `pov_curia` the record line whole
+and its date on one line. `verify_value_case` 229/0 in the regression.
+
+**Test 7, equivalence against `859a871`, the deployed commit** (the 26 Nov dump): GETs 219, **identical 218, differing
+1**: `/api/runs`, with the one added key `$[].errata_kinds`; with it removed, its 27 rows are identical. GET routes 38,
+none added or removed; non-200 on either side 10. `lvrf_prodcopy` was restored to 14 Nov afterwards.
+
+**Test 8, every page looked at** (35 pages; the PDFs in `test8/`, with the drivers that made them):
+- **The value case by its Print button** (4 pages, Curia run 13 on a throwaway clone of the 14 Nov copy; run 13 has
+  three current errata) and **by the browser's print** (4 pages): every page carries the banners, the full hash and the
+  record line whole, its date on one line; the button wrote one print request (0 → 1), the browser's print none.
+  **No erratum sentence, because the value case shows no errata at all**: Brad's ruling above.
+- **The run page, printed by the browser** (8 pages, run 13): page one carries each of the three errata in full, each
+  with its sentence (two on page 1, the third on page 2); every page carries the banners, "3 ERRATA", the full hash and
+  the date whole. Nothing written (0 → 0).
+- **The story,** full (7 pages) and one page (5 pages), from Test 4's run: the banners, the story hash, the record line
+  whole, the date on one line; **no erratum sentence**, as D2 requires.
+- **The point of view** (7 pages, from Test 5's run): the banners, the record line with each line's run hash, the date
+  whole.
+- Seen, not §40's: the one-page story's ledger runs 1–7 then 11, since the section holding 8–10 is left out of that form.
+- The clone was dropped; its ports free afterwards.
+
+**Test 9:** in `verify_wording`, at 390, 1024, 1250 and 1440 px, no sideways scroll on the six pages and Sign out
+reachable (at 390 by Menu); the header at 97 widths from 640 to 1600 px on four pages, Sign out wholly in view.
+
+**Test 11, the bundle:** a clean build in a fresh worktree at `d43c405` (`npm ci`, then `npm run build`):
+**`index-Euc3Mq1q.js` / `index-r16KBGh7.css`**, the same names from the main checkout's build. Both change from the
+deployed `index-BZcbyuQP.js` / `index-BKkSPKfc.css`.
+
+**The tree, checked by hand** (the regression does not check it; 3.1): `git status --porcelain` empty and HEAD
+unchanged at the start and end of both regressions (`3928f2d`, 10:01:36 and 13:24:09; `d43c405`, 13:28:05 and 14:49:22
+UTC). Between them, `39e598b` and `d43c405` were committed with no run in progress. During the runs no repo file was
+written (only the scratchpad and the logs under `~/lvrf-backups/`).
+
+**Not read from the box.** Gate B's expectations come from the record: §39 closed at `859a871`, 57 migrations, 233
+triggers; §40 adds no migration.
+
+**Logs:** `~/lvrf-backups/regression-logs/d43c405/`, mode 600, with `SHA256SUMS` (485 files): the regression, the tree
+records, `verify_story` on the 26 Nov copy, s3 alone, the equivalence report, the build, and Test 8's PDFs and drivers.
+The first run's logs in `3928f2d/` (77 files) and the three walks' run in `39e598b-pre/` (5), each with its sums.
+
+**§40's Gate A is clean** (8 Dec 2026), at `d43c405`, with item 8 narrowed by Brad and §41 next.

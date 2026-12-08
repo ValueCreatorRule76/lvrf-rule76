@@ -7985,7 +7985,7 @@ Each step says what it writes:
 
 **Gate C** then counts exactly one new session and one new `print_request`, and no other write.
 
-## 40. Wording: plain words and small layout from 3.1 (planned 8 Dec 2026, from 3.1 and Brad's UX review; **approved by Brad, 8 Dec 2026, with D1–D7 as recommended and two changes: D2's `non_customer_credit` sentence, and a 3.1 item for D1**; branch `wording`)
+## 40. Wording: plain words and small layout from 3.1 (planned 8 Dec 2026, from 3.1 and Brad's UX review; **approved by Brad, 8 Dec 2026, with D1–D7 as recommended and two changes: D2's `non_customer_credit` sentence, and a 3.1 item for D1**; branch `wording`; **Gate A 8 Dec 2026** at `d43c405`, with item 8 narrowed by Brad (below))
 
 **Value spine stage:** `return`, mostly: the screens and the printed record a value engineer takes to the CFO. Items
 10 and 11 serve `measure` and `verify` (what the score rests on and what it is waiting for).
@@ -8227,3 +8227,47 @@ pending, deploy with the expected bundle, the read-only checks. Then Brad's look
 
 **Gate C** then counts exactly one new session and one new `print_request`, and no other write. U-20's refusal is
 proven on a clone only; no access grant is attempted on prod (rule 9).
+
+### Gate A rulings and departures (8 Dec 2026)
+
+Recorded after Gate A at `d43c405` (`BUILD_STATUS.md`, "Wording (LVRF_PLAN §40) — Gate A"). Each is Brad's ruling, or a
+departure he accepted, during the gate.
+
+1. **Item 8 narrowed (Brad, 8 Dec 2026).** The plan put each erratum's sentence "in the printed value case". The value
+   case (`ValueCasePage`, `/runs/:id/case`) has never shown errata: its banners come from its own route (the reference
+   marker, outside-in, unverified), on `main` as now. The build put the sentence on the run page (`Workbench.tsx`: on
+   screen, and in the printed page one), and took that for the value case; Test 8 found it. Brad's ruling, verbatim:
+   "Narrow §40 as recommended, with two conditions: (1) "the value case discloses its run's current errata, each with
+   its sentence, as the story does (a sealed score never appears without its current errata)" is the very next slice,
+   §41, planned straight after §40 closes and before anything else on 3.1; (2) the record states that until §41 is
+   deployed, no value case is given to anyone outside Brad. Note in the Gate A record that the value cases printed this
+   week (Curia run 1) show the gap too." So item 8's sentence is on Runs, the run page (screen and printed page one),
+   the account frame and the workspace; not on the value case, until §41. **Until §41 is deployed, no value case is
+   given to anyone outside Brad.**
+2. **Test 6's count.** The plan said "65 passed". `main` has 66 verify scripts (65 passed and `verify_story` not run, as
+   at §38 and §39); §40 adds `verify_wording`, the 67th, so 66. The figure did not count the slice's own script.
+3. **Item 1 did not reproduce** on the copy (four pages, 640 to 1600 px in 10 px steps, headless Chrome, the steward's
+   identity). No fix was invented; the sweep stays as a guard, and break H forces the actor bar wider than the window.
+   Brad (8 Dec 2026): his earlier screenshots look cropped, so Gate B checks Sign out live at about 1250 px; if it
+   shows, item 1 closes as not a defect.
+4. **U-20's premise corrected.** `findStaff` (`scripts/lib/cli.ts:96`, since `da006603`, 11 Oct 2026) already refused a
+   customer-side or simulated grantee before any write. `grant_access.ts` now checks first, with the approved sentence.
+   Brad: correct the register's row, with the 11 Oct check as its proof.
+5. **Three raises beyond the six** (accepted by Brad, beyond the plan): the check over every raise found three more that
+   put a table name on screen, `hardening.sql:2706` (`governance_act_present` on `value_outcome_evidence`), `:3618` and
+   `:3629` (`value_outcomes_withdrawal_recorded`, naming `outcome_withdrawals`). Each has a sentence in the same map.
+6. **Two additions beyond the plan** (accepted by Brad): the pack page's lever citations in the body font too, and the
+   Policies page's CFO threshold read as "n / 100".
+7. **Walks the build's search missed.** The first regression at `3928f2d` failed three walks that read what §40 no longer
+   shows: `verify_cohort` (D6 hid `BookConfidence` and `CohortCard` behind `account_count > 0`), and
+   `verify_value_levers` and `verify_walk_runs` (item 7(b) splits a fixture's measure name across the heading and the
+   line below). Fixed at `39e598b`. `CLAUDE.md`'s walk-search rule was rewritten in Brad's words (`d43c405`), and the
+   testid inventory is a priority on 3.1.
+
+**Gate B, as amended by these rulings** (it replaces steps 5 and 7 above; the wording lists go to Brad for approval
+first):
+
+5. **War Room:** the book is empty on prod, so the one sentence, once: no tiles, no table, no confirmation gap, no book
+   confidence card; "Not in the book" lists Curia and Scotts (reference examples) and the tenant's own account. Writes nothing.
+7. **Curia's value case, printed by the button:** writes **one `print_request`**; on every page the banner, the hash and
+   the record line whole, its date on one line. **No erratum sentence** (item 8, narrowed: §41).

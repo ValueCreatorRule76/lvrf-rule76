@@ -123,6 +123,12 @@ cut line applied first.
 
 ## 3.1 (deferred, recorded so nothing is lost)
 
+- **§41, next, before anything else on 3.1 (Brad, 8 Dec 2026, from §40's Gate A):** "the value case discloses its run's
+  current errata, each with its sentence, as the story does (a sealed score never appears without its current
+  errata)". Planned straight after §40 closes. The value case (`ValueCasePage`) has never shown errata: Curia run 13's
+  printed case carries three current errata and says nothing of them, and the value cases of Curia run 1 printed this
+  week show the same gap. **Until §41 is deployed, no value case is given to anyone outside Brad.**
+
 - **From the 3.0 ratification (Brad, 15 Nov 2026):** Q1, the Rule76 doctrine source; roster items 7 (total vs
   addressable) and 8 (sources as entities) (Q11); 11 (research reliability) (Q12); 14 (staleness and
   contradiction) (Q13); 15's reference sections generated from the system; the rest of 3 (Q7: parents and
