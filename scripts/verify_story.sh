@@ -566,7 +566,7 @@ race() {  # -> stdout: session B's result. A inserts with its act and holds 6 s,
   psql -X -q -d "$VERIFY_DB" -f "$a" > "$W/race_a.out" 2>&1 & local ap=$!
   sleep 2; local t0; t0=$(date +%s)
   psql -X -q -At -d "$VERIFY_DB" -f "$b" > "$W/race_b.out" 2>&1 || true
-  echo "waited $(( $(date +%s) - t0 ))s: $(tr '\n' ' ' < "$W/race_b.out" | cut -c1-200)"
+  echo "waited $(( $(date +%s) - t0 ))s: $(tr '\n' ' ' < "$W/race_b.out" | cut -c1-600)"  # §39 Gate A: 200 cut the constraint's name when the session's id printed first
   wait "$ap"
 }
 R1="$(race)"
@@ -602,7 +602,7 @@ echo "  L3: the withdrawal line's (UTC) dropped"
 edit "$PAGE" 'Withdrawn {s.withdrawn.at.slice(0, 10)} (UTC) by' 'Withdrawn {s.withdrawn.at.slice(0, 10)} by'; sleep 3
 walk withdrawn "L3" "$W/l3.log" STORY="$WD"; broke "L3" "$W/l3.log" 'withdrawal line says'; restore "$PAGE"
 echo "  D1: the matching banner shown when the record has changed (the composer reports every draft changed, on the clone)"
-edit "$COMP" "payload_hash = encode(sha256(convert_to(\$3::jsonb::text, 'UTF8')), 'hex') AS same" "false AS same"; restart_server
+edit "$COMP" "'hex') AS same" "'hex') AND false AS same"; restart_server
 cur "D1 control" "$W/d1c.log" changed; [ "$(fails "$W/d1c.log")" = 0 ] && ok "  ...D1 control: with the record reported changed, the page shows DRAFT and \"a draft, not issued\"" || bad "  ...D1 control: $(grep -m1 '^FAIL' "$W/d1c.log")"
 edit "$PAGE" "const sameAs: SameAs = current?.same ? {" "const sameAs: SameAs = current ? {"; sleep 3
 cur "D1" "$W/d1.log" changed; broke "D1" "$W/d1.log" "the DRAFT banner, not the issued one"; restore "$PAGE"; restore "$COMP"; restart_server

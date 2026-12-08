@@ -127,6 +127,14 @@ fontcheck() {  # NAME
     && ok "$1.pdf embeds Bebas Neue, Barlow and Barlow Condensed (fonts: $f)" || bad "$1.pdf fonts: $f"
 }
 textcheck() {  # NAME
+  # §39 (D1, D3, Brad 7 Dec 2026), declared: the value case gains one line beside Print. It is taken out of both texts
+  # (this checkout's, and the deployed code's once §39 is deployed), at most once each; every other line must match.
+  local d39='Only this button records a print. Print with Margins: Default. With Margins: None the browser drops the banners and the record line from every page.' f
+  for f in "$OUT/$1.screen.txt" "$OUT/$1.main.txt"; do
+    [ -f "$f" ] || continue
+    [ "$(grep -cxF -- "$d39" "$f" || true)" -le 1 ] || bad "$1: §39's line more than once in $(basename "$f")"
+    grep -vxF -- "$d39" "$f" > "$f.tmp" || true; mv "$f.tmp" "$f"
+  done
   local nl; nl="$(wc -l < "$OUT/$1.screen.txt" | tr -d ' ')"
   [ "$nl" -ge 20 ] || { bad "$1: its screen text is $nl line(s): flattened, not the rendered lines"; return; }
   if cmp -s "$OUT/$1.screen.txt" "$OUT/$1.main.txt"; then ok "$1: its screen text is the deployed code's, word for word ($(wc -l < "$OUT/$1.screen.txt" | tr -d ' ') lines)"
