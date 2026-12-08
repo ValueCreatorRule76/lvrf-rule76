@@ -72,20 +72,20 @@ is still on 3.1.
 | Evidence (EVD) | 89 | 41 | 5 | 43 | 0 | 109 | 52 |
 | Outcomes: commit, measure, verify (OUT) | 101 | 32 | 10 | 59 | 0 | 149 | 58 |
 | Runs and the value case (RUN) | 30 | 11 | 1 | 18 | 0 | 40 | 18 |
-| Documents, policies and lenses (DOC) | 48 | 12 | 5 | 31 | 0 | 80 | 24 |
+| Documents, policies and lenses (DOC) | 49 | 13 | 5 | 31 | 0 | 81 | 25 |
 | Packs and research (PCK) | 126 | 65 | 10 | 51 | 0 | 176 | 89 |
 | Access and sign-in (ACC) | 31 | 20 | 0 | 10 | 1 | 31 | 20 |
 | Words: dates (WRD) | 3 | 3 | 0 | 0 | 0 | 3 | 3 |
-| **All** | **460** | **188** | **36** | **233** | **3** | **625** | **269** |
+| **All** | **461** | **189** | **36** | **233** | **3** | **626** | **270** |
 
-- **By rule:** 460 rules. 188 are tested in full, 36 in part, 233 not at all, and 3 are stated only.
-- **By refusal:** 625 refusals, 269 of them tested.
+- **By rule:** 461 rules. 189 are tested in full, 36 in part, 233 not at all, and 3 are stated only.
+- **By refusal:** 626 refusals, 270 of them tested.
   - A guard counts each of its sub-ids.
   - LRF-REC-2, 3, 4 and 15 are rules over many tables, tested on some. Each counts as one refusal, split, and never as
     a tested refusal; their table lists give the coverage. LRF-REC-14 (the foreign keys) counts as one, untested.
 - **Where the rules are enforced:**
   - 281 at the database, with the route's own refusal merged in where it says the same thing;
-  - 149 at a route only (LRF-DOC-50 added at §40);
+  - 150 at a route only (LRF-DOC-50 added at §40, LRF-DOC-51 at §41);
   - 9 by the research contract;
   - 2 at the server's start;
   - 14 by the research process;
@@ -93,7 +93,7 @@ is still on 3.1.
   - 1 in part by the verify scripts' helpers, the rest stated (LRF-REC-32);
   - 3 by a ruling only.
 - **Not counted as rules:** input validation, 225 refusals in 37 route files, one row per file.
-- **Not counted here:** [the page layer (version 2)](#the-page-layer-version-2), 3 rules, 2 of them tested.
+- **Not counted here:** [the page layer (version 2)](#the-page-layer-version-2), 4 rules, 3 of them tested.
 - **The 203 guard refusals reconcile.** The 203 refusals raised inside named database guards are 40 single-refusal
   guards (one row each), plus 161 sub-ids in multi-refusal guards, plus 2 merged into LRF-REC-4 (the act-present rule,
   whose refusal two guards also raise).
@@ -453,6 +453,7 @@ value_levers, value_outcomes, value_runs.
 | LRF-DOC-46 | Request a print of a run that names no outcome. | **Route:** `valueCaseInputs.ts:347` (POST /api/value-runs/:runId/print-request) | No check attempts it | Enforced (one layer), untested |
 | LRF-DOC-47 | Share for review a run that is not locked. | **Route:** `valueCaseInputs.ts:316` (POST /api/value-runs/:runId/share-for-review) | `62_verify_value_case.log:139` "a share of an unlocked run -> 409" (`verify_value_case.sh:374`) | Enforced (one layer) and tested |
 | LRF-DOC-50 | Report the confirmation gap over fewer than 5 verified outcomes, or its spread over fewer than 12. In 3.0 the route reports neither, whatever the count: it returns the verified count and the two thresholds, with `reported: false`. | **Route:** `book.ts:141` (GET /api/book; `CONFIRMATION_GAP_MIN` 5, `CONFIRMATION_GAP_DISPERSION_MIN` 12, `book.ts:26`) | At `d43c405`: `regression/52_verify_s6_war_room.log:117` "s6: book: the confirmation gap refuses at 0 verified (it needs 5)" (`s6_walk.mjs:139`); the spread at 12: no check attempts it | Enforced (one layer) and tested on 1 of 2 refusals; untested on 1 |
+| LRF-DOC-51 | Show a value case under the CFO lens while its run has a current erratum. The case is refused with `current_errata` among its reasons, and its ask: "A new run, sealed after this run’s errata, so the CFO lens shows a score with no errata standing against it." / "This is ours to fix before the review: can the corrected record be sealed in a new run?" (§41, D2 and D4 as reworded by Brad). No arithmetic: the threshold still compares the sealed score. The reason is the vendor's (`OURS_CODES`, `caseQuestions.ts`), so a case refused for it alone with no customer ask says it waits on us (§41 finding F1). | **Route:** `valueCase.ts:102` (GET /api/value-runs/:runId/case?lens=cfo); the ask `caseQuestions.ts:19`; `ours` on each reason `valueCase.ts:109` | At `0a1b015`: `0a1b015/verify_case_errata/01_verify_case_errata.log:21` "cfo: refused under the CFO lens with current_errata and its ask, as reworded by Brad (D4)" (`verify_case_errata.sh`), the CFO fixture shown first (`:18`); break EC, the reason removed, caught at the route (`:252`) and on the page (`:253`), its control `:256`; `0a1b015/verify_value_case/01_verify_value_case.log:169` "...current_errata among them, with its ask (§41, D2/D4)" | Enforced (one layer) and tested |
 
 ## Packs and research (PCK)
 
@@ -640,10 +641,15 @@ layer is still on 3.1. Their proofs come from §39's Gate A at `35f25af` (7 Dec 
 **§40 (8 Dec 2026) adds no page-only refusal.** Its empty War Room says one sentence where the tiles stood; that is a
 display, not a refusal, and the confirmation gap it no longer shows is refused at the route (LRF-DOC-50).
 
+**§41 (8 Dec 2026) adds LRF-DOC-52:** the value case never shows a sealed score without its run's current errata. Its
+proofs come from §41's Gate A reruns at `0a1b015`, kept with their `SHA256SUMS` in
+`~/lvrf-backups/regression-logs/0a1b015/`. The page layer's count becomes 4 rules, 3 of them tested.
+
 | Id | What is refused | Where it is enforced | Proof | Status |
 |---|---|---|---|---|
 | LRF-DOC-48 | Print a value case whose print request was not recorded. The page says "The print request was not recorded, so the page was not printed." and does not call the browser's print. | **Page only:** `ValueCasePage.tsx:237` | No check attempts it: no script makes the print request fail and then looks for the print. (The route's own refusal of a request with no outcome is LRF-DOC-46, also untested.) | Enforced (page only, the weakest kind), untested |
 | LRF-DOC-49 | Print a story that is only a draft. A draft page offers no Print; only an issued story prints. | **Page only:** `StoryPage.tsx:232` (`StoryDraftPage` renders no Print control; `IssuedStoryPage` does, line 375) | `story_26nov/01_verify_story.log:38` "draft 1280: draft: no Print control (only an issued story prints)" (`story_walk.mjs:167`), and at 390 (`:65`); break B5, Print put on a draft, caught: `:655` "B5: caught — FAIL  B5: draft: no Print control (only an issued story prints)" (`verify_story.sh:492`) | Enforced (page only, the weakest kind) and tested |
+| LRF-DOC-52 | Render a value case's sealed score without its run's current errata. The page shows each current erratum's line in the banner stack (on screen, and in the print header on the cover and every printed page) and, on the executive page beside the score, "Errata on this run" with each line's §40 plain sentence. | **Page only:** `ValueCasePage.tsx:225` (the banner line, `banner-errata`) and `:301` (the list, `case-errata`); the errata from the route (`valueCase.ts:81`, read only; its superseded filter and order checked at the route, breaks ES and EO) | At `0a1b015`: `0a1b015/verify_case_errata/01_verify_case_errata.log:49` (the line on screen), `:50` (each line with its sentence), `:53` (the print header under print media), `:123` (the line on every page of the PDF); break EB, the line out of the print header, caught `:234` and on the PDF `:235`; break EM, a sentence missing, caught `:238`; ES `:242`, EO `:247` | Enforced (page only, the weakest kind) and tested |
 | LRF-EVD-90 | Record the baseline's evidence in W6 once the run is locked without it. W6 reads "Closed", says the evidence would not be in the run, and offers no form. | **Page only:** `OutsideInWalk.tsx:430` (the sentence) and `:436` (the form only while no run is locked); the state from `workspaceStatus.ts` (`s6`, `closed`) | `regression/30_verify_outside_in_walk.log:116` "W6 closed: the run was locked without the baseline's evidence", `:119` "...and no form" (`outside_in_walk.mjs:206`); break W, closed mapped back to next, caught: `:126` "W: caught — W6 closed: the run was locked without the baseline's evidence — next" (`verify_outside_in_walk.sh:221`) | Enforced (page only, the weakest kind) and tested |
 
 - **The route underneath LRF-EVD-90 still accepts the write.** A link of evidence to the baseline after the lock is

@@ -19140,3 +19140,121 @@ each show the first two asks on their own lines, each with its full stop, then "
 **§40 is closed** (8 Dec 2026 UTC). Item 8 was narrowed by Brad: **§41 (the value case discloses its run's current
 errata) is next, before anything else on 3.1, and until it is deployed no value case is given to anyone outside Brad.**
 Three findings from Gate B are on 3.1 (`fd3bbe8`).
+
+### The value case discloses its run's current errata (LVRF_PLAN §41) — Gate A, 8 Dec 2026
+
+Branch `case-errata`. Client, scripts, and read-only changes to one route (`GET /api/value-runs/:runId/case`: the
+run's current `errata`, the CFO reason `current_errata` with its ask, `ours` on each CFO reason): no migration, guard or
+hardening.
+- `a8ad7fd`, docs: §41 recorded, its Tests copied in full and byte-equal to the Tests as approved;
+- `c89a33d`: the build, with `verify_case_errata` and its breaks;
+- `0a1b015`: finding F1, fixed within §41 (below);
+- this commit, docs: the register's rows (LRF-DOC-51, LRF-DOC-52), §41's Gate A rulings in the plan, and this record.
+
+Brad's `scripts/demo/` is in none of them.
+
+**Finding F1, fixed within §41 (Brad's ruling, 8 Dec 2026; LVRF_PLAN §41, "Gate A rulings and departures", 1).** Test
+9 found it: the CFO fixture's case, refused for `current_errata` alone, said "What would meet them is under … the asks"
+over an empty asks section, and its box pointed to "the 0 asks". Fixed at `0a1b015` with Brad's words, approved before
+the commit: with no customer ask and every reason the vendor's, "Nothing is needed from your side. This case waits on
+us:" and the vendor-side asks, the box ending "Nothing is needed from your side; what would meet it is ours to do."; with
+a customer-side reason but no customer ask, "No ask is open with you. The reasons under “Why the CFO lens refuses” say
+why this case is refused.", the box ending "No ask is open with you; the reasons above say why." One fixture for each
+state (`verify_case_errata` step 7b: the reference example marked by route makes the mixed one), each with its check;
+break EP, the old pointer and sentence back, caught (`0a1b015/verify_case_errata/01_verify_case_errata.log:192`), its
+control `:194`; the mixed state `:196`, `:199`; neither PDF points to asks, `:230`, `:231`. The singular "with" for one
+reason was fixed with it.
+
+**Moving the vendor-side codes into `OURS_CODES` left `sealedAsks`'s output byte-identical** (Brad asked for the checks
+that prove it, 8 Dec 2026). The change (`server/lib/sealedAsks.ts`): `const ours = new Set(['no_months', 'no_lens'])`
+became `const ours = OURS_CODES`, which adds `current_errata`. By construction nothing moves: `sealedAsks` partitions
+codes from the sealed payload and from `lvrf_cost_of_delay`'s reasons, and no file under `db/` names `current_errata`
+(it appears only in `caseQuestions.ts` and `valueCase.ts`), so the added member is never among them. `sealedAsks` has
+three readers, and each is proved by a named check at `0a1b015`:
+1. **The case's `asks`:** the equivalence against `cca7409` on the 26 Nov copy (`0a1b015/equivalence/`): all 54 case
+   GETs carry asks, none empty, and `asks` is byte-equal A to B in **54 of 54**
+   (`0a1b015/sealedasks_equivalence.txt`, by `sealedasks_cmp.py` beside it). And `verify_value_case` at `0a1b015`, a
+   fresh 14 Nov restore, **230/0**: every CFO reason code has its ask, `current_errata` included
+   (`0a1b015/verify_value_case/01_verify_value_case.log:169`).
+2. **The case's `vendor_gaps`:** `verify_value_case.sh:252`, "...and the case lists it apart, as the vendor's to set"
+   (`no_months` on its fixture run), passes at `0a1b015` (`01_verify_value_case.log:46`). **The equivalence does not
+   prove this one:** `vendor_gaps` is byte-equal in 54 of 54, but empty in all 54 on the 26 Nov copy, so the comparison
+   is vacuous for it.
+3. **The story's asks** (`story.ts:187`, `sealedAsks(...).asks`): neither check above reads a story route
+   (`equivalence_paths.sh` has none). `verify_story` at `0a1b015` on a fresh 26 Nov restore, **699/0**: "this draft is
+   that story, unchanged" for issued story `fb473904` at 1280 and 390 px (`0a1b015/story_26nov/01_verify_story.log:97`,
+   `:108`; the draft's payload, asks included, hashes equal to the issued story's, `:93`), and "version-1 story
+   `cf99dbf3`: payload and hash as in the prod copy" (`:235`).
+
+**Test 6, the full regression** (`run_regression.sh`, a fresh 14 Nov restore, at `c89a33d`, 16:46:14–18:10:27 UTC): 68 of
+68 run in 84 min. **67 passed, 0 failed, 1 not run** (`verify_story`, as expected), 0 refused by the port guard, 0 left
+a server running; **7,210 checks passed.** Afterwards: 0 listeners on watched ports, 0 npm exec/vite/tsx processes;
+`lvrf_prodcopy` restored to 14 Nov.
+
+**Tests 1, 3, 4, 5 in that regression, and again after F1:**
+- **Test 1,** `verify_case_errata` 100/0 at `c89a33d` (`regression/10_verify_case_errata.log`); **134/0 at `0a1b015`**
+  on its own fresh restore. Every break caught with its control, each file restored byte-identical: EB (the line out of
+  the print header) `:234`, on the PDF `:235`; EM (a sentence missing) `:238`; ES (superseded errata shown) `:242`; EO
+  (the order reversed) `:247`; EC (the reason removed) `:252`/`:253`, control `:256`; and EP (F1). The route check
+  equals SQL for **27 runs**, the 26 on the copy and the CFO fixture (the plan said 26; LVRF_PLAN §41, rulings, 3).
+- **Test 3, the walk search.** Terms, taken from the rendered page: the banner stack's testids and strings, `banner-`,
+  `exec-refused`, `exec-money`, `exec-asks`, `asks-title`, `cfo-asks-pointer`, "Why the CFO lens refuses", "What we
+  need from you", and for F1 `exec-asks-none`, "What would meet", "Nothing more is needed", "asks on the first page",
+  "each with the question", "for one reason". Searched over `scripts/*.sh` (heredocs included), `scripts/lib/*` and
+  every `.mjs`/`.ts` that drives a page. **Readers found:** `equivalence_paths`, `l41_walk`, `plain_words_page`,
+  `promised_walk`, `s1_walk`, `s5_walk`, `s3_walk` (`verify_s3_print_family`), `wording_walk`, `verify_corrections`,
+  `verify_pov_print`, `verify_run_page`, `verify_s1_hypothesis_rule`, `verify_tenant_scope_cases`, `verify_value_case`,
+  `verify_commit_measure_verify` (its `EXPECT_TEXT` "What would meet them is under…", `:331`, reads a case with asks, so
+  it is unchanged). Only `verify_value_case` reads what §41 changes; it gains one line, "...current_errata among them,
+  with its ask (§41, D2/D4)". All passed in the regression; after F1, each on a fresh 14 Nov restore at `0a1b015`:
+  `verify_value_case` 230/0, `verify_s3_print_family` 138/0, `verify_commit_measure_verify` 245/0.
+  `scripts/demo/record.mjs` reads the page too; it is Brad's and was not touched.
+- **Test 4,** `verify_value_case` 230/0, the `current_errata` line at `regression/63_verify_value_case.log:169`.
+- **Test 5,** `verify_plain_words` 52/0, the source check and the rendered sweep clean.
+
+**Test 2, story mode** on a fresh 26 Nov restore at `c89a33d`: 5/0. For all 6 runs in Curia's issued story (6 with
+errata), the value case's errata lines are byte-equal to the issued story's and the draft's, in order;
+`misstated_finding` among them (`c89a33d/case_errata_story.out`).
+
+**Test 7, `verify_story` on the 26 Nov copy:** **699/0** at `c89a33d` and again at `0a1b015`, every break caught; the
+story's words and hashes unchanged (above, 3).
+
+**Test 8, equivalence against `cca7409`, the deployed commit** (the 26 Nov dump): at `c89a33d`, GETs 219, **identical
+165, differing 54**, each with only the added `errata` key; 25 runs gain `current_errata` in `cfo.reasons`; no
+`refused` flag changes; non-200 on either side 10, the same 10 as at §40; GET routes unchanged. At `0a1b015` the same,
+**with `$.cfo.reasons[].ours` named beside `errata`** on each of the 54 (`0a1b015/equivalence.out`); with the declared
+additions removed, all 54 are identical, and `ours` is true exactly on `no_months`, `no_lens` and `current_errata`.
+
+**Test 9, every page looked at.** At `c89a33d`, 14 PDFs, 52 pages: Curia run 1 (`535387da`; no current erratum on the 14
+Nov copy) and run 13 (three), general and CFO, each by the button and by the browser's print; the CFO fixture after its
+erratum, both lenses; a run with no errata (Skillsoft `98a71a82`). Every page carries the banners, the hash, the record
+line whole, and the errata line where the run has errata; the sentences sit on the executive page; the run with none
+shows none. **F1 was found here.** At `0a1b015`, the fixture's PDFs reprinted and all 18 pages looked at again: the
+vendor-only and mixed states read as Brad worded them, and nothing points to asks that don't exist. Seen, not §41's:
+the record line breaks between "printed" and its date (on 3.1 since §40's Gate B); the fixture's text carries ".,".
+
+**Test 10:** at 390, 1024, 1250 and 1440 px, no sideways scroll on run 13's case and its errata line (3 errata) wraps
+whole inside the window (`regression/10_verify_case_errata.log:86`–`:89`).
+
+**Test 11, before the gate:** the branch against `main` for every file a verify script breaks. The one changed line in
+`valueCase.ts` carries no break anchor; the 15 anchors into `ValueCasePage.tsx`, `valueCase.ts` and `caseQuestions.ts`
+each match once; no break anchors into `sealedAsks.ts` (`verify_value_case` only reads its codes).
+
+**Test 12, the bundle:** a clean build in a fresh worktree at `0a1b015` (`npm ci`, then `npm run build`):
+**`index-B9tzjXe0.js` / `index-r16KBGh7.css`**, the same names as the main checkout's build
+(`0a1b015/t12_assets.txt`). The JS changes from §40's deployed `index-Euc3Mq1q.js`; the CSS does not.
+
+**The tree, checked by hand** (the regression does not check it; 3.1): `git status --porcelain` empty and HEAD unchanged
+at the start and end of each run (`c89a33d`, 16:46:14 and 18:10:27 UTC; `0a1b015`, 18:21:12 and 19:05:25 UTC, the
+reruns, equivalence, `verify_story` and the build). `0a1b015` was committed with no run in progress; during the runs no
+repo file was written (only the scratchpad and the logs under `~/lvrf-backups/`). One run of `verify_case_errata` during
+the build was spoiled by editing the script while it ran; it was rerun clean, and is not counted.
+
+**Not read from the box.** Gate B's expectations come from the record: §40 closed at `cca7409`, 57 migrations, 233
+triggers; §41 adds no migration.
+
+**Logs:** `~/lvrf-backups/regression-logs/c89a33d/` (the regression, the tree records, story mode, `verify_story`, the
+equivalence) and `0a1b015/` (F1's reruns, the equivalence, the `sealedAsks` comparison, `verify_story`, the build, the
+reprinted PDFs), each file mode 600, with `SHA256SUMS` (67,669 and 9,090 files; each verified with `shasum -c`).
+
+**§41's Gate A is clean** (8 Dec 2026), at `0a1b015`, with F1 found and fixed within the slice.

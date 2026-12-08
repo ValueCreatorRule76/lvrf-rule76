@@ -8402,3 +8402,36 @@ It runs on a clone of the 14 Nov copy, plus a story mode on the 26 Nov copy.
   4. Print with Cmd+P: writes nothing.
   5. Switch to the CFO lens: refused, with the errata ask among its reasons. Writes nothing.
 - **Gate C** counts exactly those writes.
+### Gate A rulings and departures (8 Dec 2026)
+
+Recorded after Gate A at `0a1b015` (`BUILD_STATUS.md`, "The value case discloses its run's current errata (LVRF_PLAN
+§41) — Gate A"). Each is Brad's ruling, or a departure recorded for him, during the gate.
+
+1. **F1, found by Test 9 and fixed within §41 (Brad, 8 Dec 2026).** The CFO fixture's case, refused for
+   `current_errata` alone, read "What would meet them is under … the asks" over an empty asks section, and its box
+   pointed to "the 0 asks". `current_errata` is the vendor's to clear, so it is never a customer ask. Brad's ruling:
+   fix it in §41, with these words, approved before the commit:
+   - **No customer ask, every reason the vendor's:** the asks section reads "Nothing is needed from your side. This
+     case waits on us:" followed by the vendor-side asks; the box's last line reads "Nothing is needed from your side;
+     what would meet it is ours to do."
+   - **No customer ask, a customer-side reason among them** (the mixed edge): the asks section reads "No ask is open
+     with you. The reasons under “Why the CFO lens refuses” say why this case is refused."; the box's last line reads
+     "No ask is open with you; the reasons above say why."
+   - A case with asks reads as before. The executive line's "What would meet them…" sentence appears only when there
+     are asks.
+
+   The build (`0a1b015`): `current_errata` joins `no_months` and `no_lens` in one set, `OURS_CODES`
+   (`caseQuestions.ts`), read by `sealedAsks.ts` (which held its own copy of the other two) and by the case route,
+   which now marks each CFO reason `ours: true|false`. A fixture for each state, with its check, and break EP (the old
+   pointer back), caught with its control. **Moving the codes into `OURS_CODES` left `sealedAsks`'s output
+   byte-identical;** the checks that prove it are named in the Gate A record.
+2. **The route gains a key beyond `errata`:** `cfo.reasons[].ours`, named in the equivalence report at `0a1b015`
+   beside `errata`. Test 8's "apart from the added `errata` key and the added `current_errata` entries" now also
+   reads "and `ours` on each CFO reason".
+3. **The route check counts 27 runs, not "all 26".** The 14 Nov copy has 26; the CFO fixture adds the 27th before the
+   check runs. Every one equals SQL.
+4. **Curia run 1 is `535387da`** (lot acceptance), taken from Curia's newest engagement: the copy has two run 1s. On
+   the 14 Nov copy it has no current erratum, so its general and CFO cases print with none; run 13 carries the three.
+   On the 26 Nov copy (and on prod) run 1 has current errata, and Gate B looks at it there.
+5. **"with" for one reason.** The executive line read "for one reason …, each with the question that clears it"; it
+   now reads "with" for one reason and "each with" for more. Found in Test 9, fixed with F1.
