@@ -43,7 +43,8 @@ placed and how they are proved was settled by reading the code.
 
 **Not in version 1:** the page layer. That includes refusals made only by a page (D4: the weakest kind, since anything
 that does not use the page skips them), the War Room's refusal to sum money, and the disclosure banner (`CLAUDE.md` rule
-6). These are recorded on 3.1 as version 2.
+6). These are recorded on 3.1 as version 2. Version 2 opened at §39 with three rows ([the page layer](#the-page-layer-version-2)); the rest
+is still on 3.1.
 
 ### Status vocabulary
 
@@ -88,6 +89,7 @@ that does not use the page skips them), the War Room's refusal to sum money, and
   - 1 in part by the verify scripts' helpers, the rest stated (LRF-REC-32);
   - 3 by a ruling only.
 - **Not counted as rules:** input validation, 225 refusals in 37 route files, one row per file.
+- **Not counted here:** [the page layer (version 2)](#the-page-layer-version-2), 3 rules, 2 of them tested.
 - **The 203 guard refusals reconcile.** The 203 refusals raised inside named database guards are 40 single-refusal
   guards (one row each), plus 161 sub-ids in multi-refusal guards, plus 2 merged into LRF-REC-4 (the act-present rule,
   whose refusal two guards also raise).
@@ -621,6 +623,29 @@ value_levers, value_outcomes, value_runs.
 | LRF-WRD-1 | The commit date can't be later than today. | **Database, guard:** `value_outcomes_commit_not_future` (`lvrf_block_simulated_attestor`) | `26_verify_future_date.log:36` "a commitment dated 2026-12-09 → refused by the database: \"The commit date can't be later than today.\"" (`verify_future_date.sh:118`); `26_verify_future_date.log:45` "an INSERT carrying a commit date of 2026-12-09 → refused by the database: \"The commit date can't be later than today.\"" (`verify_future_date.sh:118`) | Enforced and tested |
 | LRF-WRD-2 | The measurement date can't be later than today. | **Database, guard:** `value_outcomes_measure_not_future` (`lvrf_block_simulated_attestor`); **route:** `outcomeWalk.ts:387` | `26_verify_future_date.log:40` "a measurement dated 2026-12-09 → refused by the database: \"The measurement date can't be later than today.\"" (`verify_future_date.sh:118`); `26_verify_future_date.log:36` "a commitment dated 2026-12-09 → refused by the database: \"The commit date can't be later than today.\"" (`verify_future_date.sh:118`); `26_verify_future_date.log:29` "a measurement dated 2026-12-09 -> 422" (`verify_future_date.sh:173`) | Enforced and tested |
 | LRF-WRD-3 | The verification date can't be later than today. | **Database, guard:** `value_outcomes_verify_not_future` (`lvrf_block_simulated_attestor`) | `26_verify_future_date.log:43` "a verification dated 2026-12-09 → refused by the database: \"The verification date can't be later than today.\"" (`verify_future_date.sh:118`); `26_verify_future_date.log:36` "a commitment dated 2026-12-09 → refused by the database: \"The commit date can't be later than today.\"" (`verify_future_date.sh:118`) | Enforced and tested |
+
+## The page layer (version 2)
+
+Version 2 records refusals made only by a page: the weakest kind, since anything that does not use the page (a route
+called directly, SQL) skips them. It opens with the three that §39 touches (LVRF_PLAN §39, D5); the rest of the page
+layer is still on 3.1. Their proofs come from §39's Gate A at `35f25af` (7 Dec 2026), kept with their `SHA256SUMS` in
+`~/lvrf-backups/regression-logs/35f25af/`: `regression/` for the full regression on the 14 Nov copy, `story_26nov/` for
+`verify_story` on `lvrf-pre-os-20261126T161631Z.dump`. These rows are not counted in "At a glance", which is version 1.
+
+| Id | What is refused | Where it is enforced | Proof | Status |
+|---|---|---|---|---|
+| LRF-DOC-48 | Print a value case whose print request was not recorded. The page says "The print request was not recorded, so the page was not printed." and does not call the browser's print. | **Page only:** `ValueCasePage.tsx:237` | No check attempts it: no script makes the print request fail and then looks for the print. (The route's own refusal of a request with no outcome is LRF-DOC-46, also untested.) | Enforced (page only, the weakest kind), untested |
+| LRF-DOC-49 | Print a story that is only a draft. A draft page offers no Print; only an issued story prints. | **Page only:** `StoryPage.tsx:232` (`StoryDraftPage` renders no Print control; `IssuedStoryPage` does, line 375) | `story_26nov/01_verify_story.log:38` "draft 1280: draft: no Print control (only an issued story prints)" (`story_walk.mjs:167`), and at 390 (`:65`); break B5, Print put on a draft, caught: `:655` "B5: caught — FAIL  B5: draft: no Print control (only an issued story prints)" (`verify_story.sh:492`) | Enforced (page only, the weakest kind) and tested |
+| LRF-EVD-90 | Record the baseline's evidence in W6 once the run is locked without it. W6 reads "Closed", says the evidence would not be in the run, and offers no form. | **Page only:** `OutsideInWalk.tsx:430` (the sentence) and `:436` (the form only while no run is locked); the state from `workspaceStatus.ts` (`s6`, `closed`) | `regression/30_verify_outside_in_walk.log:116` "W6 closed: the run was locked without the baseline's evidence", `:119` "...and no form" (`outside_in_walk.mjs:206`); break W, closed mapped back to next, caught: `:126` "W: caught — W6 closed: the run was locked without the baseline's evidence — next" (`verify_outside_in_walk.sh:221`) | Enforced (page only, the weakest kind) and tested |
+
+- **The route underneath LRF-EVD-90 still accepts the write.** A link of evidence to the baseline after the lock is
+  not refused by the database or the route; the page closes W6 because such evidence would not be in the locked run,
+  and the run itself is sealed (its payload cannot change). So the page refusal guards against a misleading act, not
+  against a change to the run.
+- **A closed W6 is never done** (Brad, 7 Dec 2026): it is skipped when choosing the open step, never shown or counted
+  as done, and nothing under `server/` or `db/` reads the step state, so it reaches no stage, score or story.
+  `regression/30_verify_outside_in_walk.log` proves it on the closed fixture, with break CD (closed turned into done)
+  caught.
 
 ## Input validation, one row per route file
 
