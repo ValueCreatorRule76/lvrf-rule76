@@ -18,6 +18,7 @@
 #   PK1   item 7: the old group title back                            PK2 item 7: the full name back in the heading
 #   PK3   item 7: a measure missing from the contents                 ER  item 8: one kind's sentence missing
 #   LN    item 9: the line's name removed                             AK  item 10: the asks' order reversed
+#   AL    item 10: the asks back on one line (Brad, 8 Dec 2026: a short list)
 #   DT    item 13: the date joiner removed, caught on the button-printed value case's PDF
 # (PC is verify_plain_words.sh's; RF verify_plain_refusals.sh's; U20 verify_access_grants.sh's.)
 
@@ -212,6 +213,9 @@ broke frame ln 'frame: "Latest locked run on' "LN: the line's name removed"; res
 # AK — the asks' order reversed.
 edit "$ASKS" "asks.asks.slice(0, TOP_ASKS).map(" "[...asks.asks].reverse().slice(0, TOP_ASKS).map("
 broke workspace ak 'workspace: under the score' "AK: the asks' order reversed"; restore "$ASKS"
+# AL — the asks run on one line again (Brad, 8 Dec 2026: each ask on its own line).
+edit "$ASKS" '<span key={i} className="block" data-testid="top-ask">' '<span key={i} className="inline" data-testid="top-ask">'
+broke workspace al 'workspace: under the score' "AL: the asks back on one line"; restore "$ASKS"
 # DT — the joiner removed: the button-printed value case's date breaks at its hyphen.
 edit "$PTEXT" "export const DATE_JOINER = '\\u2060';" "export const DATE_JOINER = '';"
 sleep 4; walk case dt "$W/dt.log"; cp "$W/dt.log" "$OUT/dt.log"

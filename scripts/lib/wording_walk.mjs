@@ -186,12 +186,14 @@ if (SECTIONS.includes('frame')) {
 }
 if (SECTIONS.includes('workspace')) {
   const ws1 = await ev(`(()=>{const c=document.querySelector('[data-testid=ws-confidence]');if(!c)return null;return {line:c.querySelector('[data-testid=headline-erratum]')?.textContent??null,meaning:c.querySelector('[data-testid=erratum-meaning]')?.textContent??null,
-    asks:[...c.querySelectorAll('[data-testid=top-ask]')].map(a=>a.textContent.replace(/^; /,'')),more:c.querySelector('[data-testid=top-asks-more]')?.textContent??null}})()`);
+    asks:[...c.querySelectorAll('[data-testid=top-ask]')].map(a=>a.textContent),lines:[...c.querySelectorAll('[data-testid=top-ask],[data-testid=top-asks-more]')].every(a=>getComputedStyle(a).display==='block'),more:c.querySelector('[data-testid=top-asks-more]')?.textContent??null}})()`);
   if (EXP.curia.erratum_line !== null) check(ws1 && ws1.line === EXP.curia.erratum_line && ws1.meaning === meaningsOf(EXP.curia.kinds), `workspace: the headline's erratum line, byte equal, with its plain meaning`, JSON.stringify(ws1));
   const gaps = await api(`/api/value-outcomes/${EXP.curia.outcome_id}/gaps`);
   const reqs = Array.isArray(gaps) ? gaps.map((g) => g.requirement) : null;
-  const wantMore = reqs && reqs.length > 2 ? `; and ${reqs.length - 2} more` : null;
-  check(reqs && reqs.length > 0 && ws1 && JSON.stringify(ws1.asks) === JSON.stringify(reqs.slice(0, 2)) && ws1.more === wantMore,
+  // Brad, 8 Dec 2026: a short list, each ask on its own line with its own full stop, then "and N more".
+  const stop = (t) => (/[.!?]$/.test(t.trim()) ? t.trim() : `${t.trim()}.`);
+  const wantMore = reqs && reqs.length > 2 ? `and ${reqs.length - 2} more` : null;
+  check(reqs && reqs.length > 0 && ws1 && ws1.lines && JSON.stringify(ws1.asks) === JSON.stringify(reqs.slice(0, 2).map(stop)) && ws1.more === wantMore,
     `workspace: under the score, the gap register's first ${Math.min(2, reqs?.length ?? 0)} asks in its order${wantMore ? `, then "and ${reqs.length - 2} more"` : ''} (${reqs?.length ?? 0} open)`, JSON.stringify({ shown: ws1?.asks, more: ws1?.more, register: reqs?.slice(0, 3) }));
   await shot('workspace');
 }
@@ -223,14 +225,15 @@ if (SECTIONS.includes('war')) {
   const outcomes = (raw?.accounts?.[0]?.outcomes.list ?? []).map((o) => o.id);
   const reqs = [];
   for (const o of outcomes) { const r = await api(`/api/value-outcomes/${o}/gaps`); if (Array.isArray(r)) reqs.push(...r.map((x) => x.requirement)); }
-  const asksAt = async (sel) => ev(`(()=>{const c=document.querySelector(${JSON.stringify(sel)});return c?{asks:[...c.querySelectorAll('[data-testid=top-ask]')].map(a=>a.textContent.replace(/^; /,'')),more:c.querySelector('[data-testid=top-asks-more]')?.textContent??null}:null})()`);
-  const wantMore = reqs.length > 2 ? `; and ${reqs.length - 2} more` : null;
+  const asksAt = async (sel) => ev(`(()=>{const c=document.querySelector(${JSON.stringify(sel)});return c?{asks:[...c.querySelectorAll('[data-testid=top-ask]')].map(a=>a.textContent),lines:[...c.querySelectorAll('[data-testid=top-ask],[data-testid=top-asks-more]')].every(a=>getComputedStyle(a).display==='block'),more:c.querySelector('[data-testid=top-asks-more]')?.textContent??null}:null})()`);
+  const stop = (t) => (/[.!?]$/.test(t.trim()) ? t.trim() : `${t.trim()}.`);
+  const wantMore = reqs.length > 2 ? `and ${reqs.length - 2} more` : null;
   const row = await asksAt('[data-testid=book-row-confidence]');
-  check(reqs.length > 0 && row && JSON.stringify(row.asks) === JSON.stringify(reqs.slice(0, 2)) && row.more === wantMore, `war: the row's first two asks, in the register's order (${reqs.length} open)`, JSON.stringify({ row, register: reqs.slice(0, 3) }));
+  check(reqs.length > 0 && row && row.lines && JSON.stringify(row.asks) === JSON.stringify(reqs.slice(0, 2).map(stop)) && row.more === wantMore, `war: the row's first two asks, in the register's order (${reqs.length} open)`, JSON.stringify({ row, register: reqs.slice(0, 3) }));
   await shot('war');
   await size(390); await go('/book'); await waitFor(`document.querySelectorAll('[data-testid=book-card]').length === 1`, 30000); await sleep(1500);
   const card = await asksAt('[data-testid=book-card]');
-  check(card && JSON.stringify(card.asks) === JSON.stringify(reqs.slice(0, 2)) && card.more === wantMore, 'war @390: the card\'s first two asks, the same', JSON.stringify(card));
+  check(card && card.lines && JSON.stringify(card.asks) === JSON.stringify(reqs.slice(0, 2).map(stop)) && card.more === wantMore, 'war @390: the card\'s first two asks, the same', JSON.stringify(card));
   await shot('war_390', 390); await size(1280);
 }
 

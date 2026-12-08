@@ -19,15 +19,15 @@ export const PLAIN_RAISE: readonly { raise: RegExp; sentence: string }[] = [
   { raise: new RegExp(`^LVRF: evidence ${UUID} citation resolution is final\\b`),
     sentence: "This evidence's citation has been opened, and that can't be undone or rewritten. Supersede the evidence instead." },
   { raise: new RegExp(`^LVRF: institution ${UUID} would have \\d+ current entities\\b`),
-    sentence: 'This account already has its entity, and an account has one. Correct it by superseding it.' },
+    sentence: 'This account already has its legal entity; an account has only one. Correct it by superseding it.' },
   { raise: new RegExp(`^LVRF: account ${UUID} would have \\d+ current reference-example markers\\b`),
-    sentence: 'This account already has its reference-example marker, and it has one. Supersede it instead.' },
+    sentence: 'This account already has its reference-example marker; an account has only one. Supersede it instead.' },
   { raise: new RegExp(`^LVRF: erratum ${UUID} is final\\b`),
     sentence: 'This erratum is final: it records what a sealed run got wrong, who said so and when. A further finding is a further erratum.' },
   // Three more, found by the check over every raise (scripts/check_raise_screen.ts) while building §40: each names a
   // table on screen. Not among the six the plan named; reported to Brad.
   { raise: /^LVRF: value_outcome_evidence \(outcome /,
-    sentence: "An outcome's evidence changes only with a person's act recorded with it, and none was recorded." },
+    sentence: "An outcome's evidence can change only through a recorded act by a person, and none was recorded." },
   { raise: /^LVRF: value_outcomes: a measurement is withdrawn only with its record of what is withdrawn \(outcome_withdrawals\)\./,
     sentence: 'A measurement is withdrawn only with its record of what is withdrawn.' },
   { raise: /^LVRF: value_outcomes: a commitment is withdrawn only with its record of what is withdrawn \(outcome_withdrawals\)\./,
