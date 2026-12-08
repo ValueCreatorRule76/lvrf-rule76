@@ -128,6 +128,12 @@ cut line applied first.
   errata)". Planned straight after §40 closes. The value case (`ValueCasePage`) has never shown errata: Curia run 13's
   printed case carries three current errata and says nothing of them, and the value cases of Curia run 1 printed this
   week show the same gap. **Until §41 is deployed, no value case is given to anyone outside Brad.**
+- **Two findings seen at §40's Gate A (Brad, 8 Dec 2026):**
+  - **The one-page story's ledger numbers jump** from 7 to 11: that form leaves out "What outside-in research found",
+    which holds 8–10, but keeps their numbers. The issued story's words and hash are unchanged; any change is to how the
+    one-page form numbers its ledger, and must leave every issued story's hash as it is.
+  - **The run page's errata run over:** run 13's three errata, in full on the printed page one, run onto page 2 before
+    the run itself begins. To decide how a run with several errata prints them without pushing the record down.
 
 - **From the 3.0 ratification (Brad, 15 Nov 2026):** Q1, the Rule76 doctrine source; roster items 7 (total vs
   addressable) and 8 (sources as entities) (Q11); 11 (research reliability) (Q12); 14 (staleness and
