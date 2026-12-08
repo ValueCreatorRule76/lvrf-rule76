@@ -134,6 +134,13 @@ cut line applied first.
     one-page form numbers its ledger, and must leave every issued story's hash as it is.
   - **The run page's errata run over:** run 13's three errata, in full on the printed page one, run onto page 2 before
     the run itself begins. To decide how a run with several errata prints them without pushing the record down.
+- **Three findings from §40's Gate B (Brad, 8 Dec 2026):**
+  - **Accounts home shows erratum lines without their plain sentences.** §40 put the sentence on Runs, the run page,
+    the account frame and the workspace; Accounts home still shows the line alone.
+  - **One word for the empty book:** Accounts home's band says "No live customer engagements yet"; the War Room says "No
+    live customer accounts yet". Pick one and use it in both.
+  - **The record line breaks between "printed" and its date.** §40 holds the date itself on one line; the line still
+    wraps before it, leaving "printed" at the end of one line and the date on the next.
 
 - **From the 3.0 ratification (Brad, 15 Nov 2026):** Q1, the Rule76 doctrine source; roster items 7 (total vs
   addressable) and 8 (sources as entities) (Q11); 11 (research reliability) (Q12); 14 (staleness and
