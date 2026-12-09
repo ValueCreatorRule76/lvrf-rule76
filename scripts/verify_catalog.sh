@@ -3,9 +3,12 @@
 # §43 (the solution catalog; LVRF_PLAN §43, approved by Brad 8 Dec 2026, Tests amended and approved 9 Dec 2026; Test 1's
 # sealed-payload line amended by Brad, 9 Dec 2026, recorded as a Gate A ruling). Local verification, Test 1.
 #
-#   ./scripts/verify_catalog.sh [out_dir]      on the 14 Nov copy (lvrf_prodcopy restored from it)
+#   ./scripts/verify_catalog.sh [out_dir]      on the 14 Nov copy (CATALOG_DUMP, by default the 14 Nov snapshot)
 #
-# Clones `lvrf_prodcopy` to `lvrf_verifycatalog` (dropped on exit). The clone starts at 0056, as prod is before Gate B:
+# The clone starts at 0056, as prod is before Gate B. restore_prod_copy.sh migrates the copy to its checkout's newest
+# migration, so the dump is restored by MAIN's restore (a worktree of main: 0056 and main's hardening), cloned to
+# `lvrf_verifycatalog` (dropped on exit), and then restored again by this checkout's, leaving lvrf_prodcopy as the
+# regression expects it (the method of equivalence_gets.sh; the EXIT trap restores it too if the run stops between).
 # main's hardening is applied and main's server (a worktree of main) states the hypothesis and seals run 1 on Curia's
 # lot-acceptance outcome. Then 0057 and this branch's hardening; run 2 is sealed before anything is ratified; one
 # offering (on the outcome's capability) and the LAR claim are ratified by route with a published-catalog source, and
@@ -40,7 +43,10 @@ case "$LOCAL_URL" in */lvrf) ;; *) echo "REFUSING: .env does not name lvrf"; exi
 CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 [ -x "$CHROME" ] || { echo "REFUSING: Chrome not found"; exit 1; }
 command -v pdftotext > /dev/null || { echo "REFUSING: pdftotext not found"; exit 1; }
-psql -X -At -d lvrf_prodcopy -c "SELECT 1" > /dev/null 2>&1 || { echo "REFUSING: lvrf_prodcopy is missing (run scripts/restore_prod_copy.sh)"; exit 1; }
+DUMP="${CATALOG_DUMP:-$HOME/lvrf-backups/lvrf_snapshot_20261114.dump}"
+[ -r "$DUMP" ] || { echo "REFUSING: $DUMP is not readable"; exit 1; }
+[ -r .env.migrate ] || { echo "REFUSING: .env.migrate is missing (restore_prod_copy.sh needs it)"; exit 1; }
+PRODCOPY_AT_MAIN=""
 
 VERIFY_DB=lvrf_verifycatalog
 VERIFY_URL="${LOCAL_URL%/*}/${VERIFY_DB}"
@@ -62,6 +68,7 @@ cleanup() {
   stop_port "$PORT"; stop_port "$MAIN_PORT"; stop_port "$VITE_PORT"
   [ -n "$CHROME_PID" ] && kill "$CHROME_PID" 2>/dev/null || true
   for f in "${EDITED[@]}"; do cmp -s "$W/$(basename "$f").orig" "$f" || { cp "$W/$(basename "$f").orig" "$f"; echo "  (EXIT trap restored $f)"; }; done
+  [ -n "$PRODCOPY_AT_MAIN" ] && { echo "  (EXIT trap: lvrf_prodcopy restored again by this checkout)"; ./scripts/restore_prod_copy.sh "$DUMP" > "$W/restore_branch_trap.log" 2>&1 || echo "  (EXIT trap: the restore failed; see $W/restore_branch_trap.log)"; }
   [ -d "$W/main" ] && git worktree remove --force "$W/main" > /dev/null 2>&1 || true
   git worktree prune > /dev/null 2>&1 || true
   sleep 1; [ -n "${KEEP_DB:-}" ] || dropdb --if-exists "$VERIFY_DB" 2>/dev/null || true
@@ -131,12 +138,19 @@ step "1. Typecheck"
 (cd client && npx tsc -b) > "$W/tsc.log" 2>&1 && ok "client tsc -b" || bad "client tsc: $(head -5 "$W/tsc.log")"
 npx tsc --noEmit -p tsconfig.json > "$W/tsc_s.log" 2>&1 && ok "server tsc" || bad "server tsc: $(head -5 "$W/tsc_s.log")"
 
-step "2. Clone the 14 Nov copy at 0056, as prod is before Gate B; main's hardening; main's server (a worktree)"
+step "2. The 14 Nov copy at 0056, as prod is before Gate B, by main's restore (a worktree); cloned; main's server"
+git worktree add -q "$W/main" main 2> /dev/null && ln -s "$PWD/node_modules" "$W/main/node_modules" && ln -s "$PWD/.env" "$W/main/.env" \
+  && ln -s "$PWD/.env.migrate" "$W/main/.env.migrate" \
+  && ok "main ($(git rev-parse --short main)) in a worktree" || { bad "main worktree"; exit 1; }
+PRODCOPY_AT_MAIN=1
+(cd "$W/main" && ./scripts/restore_prod_copy.sh "$DUMP") > "$W/restore_main.log" 2>&1 \
+  && ok "$(basename "$DUMP") restored by main's restore_prod_copy.sh" || { bad "main's restore: $(tail -3 "$W/restore_main.log")"; exit 1; }
 dropdb --if-exists "$VERIFY_DB"
 make_clone "$VERIFY_DB" lvrf_prodcopy && ok "cloned the prod copy" || { bad "clone"; exit 1; }
+./scripts/restore_prod_copy.sh "$DUMP" > "$W/restore_branch.log" 2>&1 && PRODCOPY_AT_MAIN="" \
+  && ok "lvrf_prodcopy restored again by this checkout's restore_prod_copy.sh (58 migrations: $(psql -X -At -d lvrf_prodcopy -c "SELECT count(*) FROM drizzle.__drizzle_migrations"))" \
+  || { bad "this checkout's restore: $(tail -3 "$W/restore_branch.log")"; exit 1; }
 [ "$(q "SELECT count(*) FROM drizzle.__drizzle_migrations")" = "57" ] && ok "the clone is at 0056 (57 migrations)" || bad "migrations: $(q "SELECT count(*) FROM drizzle.__drizzle_migrations")"
-git worktree add -q "$W/main" main 2> /dev/null && ln -s "$PWD/node_modules" "$W/main/node_modules" && ln -s "$PWD/.env" "$W/main/.env" \
-  && ok "main ($(git rev-parse --short main)) in a worktree" || { bad "main worktree"; exit 1; }
 psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f "$W/main/db/hardening.sql" > "$W/harden_main.log" 2>&1 && ok "main's hardening applied" || { bad "main's hardening: $(tail -3 "$W/harden_main.log")"; exit 1; }
 CHAIN_MD5_0="$(q "SELECT md5(pg_get_functiondef('lvrf_case_chain(uuid)'::regprocedure))")"
 TRIG_0="$(q "SELECT count(DISTINCT tgname) FROM pg_trigger WHERE NOT tgisinternal")"
