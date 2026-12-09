@@ -376,12 +376,27 @@ HL="$(header_lines)"
 [ "$C1B_PAGES" -ge 2 ] && ok "  ...it prints on $C1B_PAGES pages, so the repeating header is tested past page 1" || bad "  ...the C1b fixture printed on $C1B_PAGES page(s): the check needs 2+"
 
 step "7. Deliberate breaks"
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; }
+# Each edit and restore waits until Vite SERVES the changed module, never only a fixed sleep (§43 Gate A, Brad, 9 Dec
+# 2026): at 154eda5 B1's restore and B2's edit of Workbench.tsx came within the file watcher's coalescing window; Vite
+# read the file once, before the edit, and B2 printed the unbroken page ("not caught"). served() is a hash of the module
+# as Vite transforms it now; a change not served within 20 s is touched once to raise a fresh event, then waited for
+# again; one never served is a FAIL naming it, not a break reported as uncaught.
+served() { curl -s "http://localhost:$VITE_PORT/${1#client/}" | shasum | cut -c1-40; }
+wait_served() {  # FILE BEFORE
+  local i
+  for i in $(seq 1 40); do [ "$(served "$1")" != "$2" ] && return 0; sleep 0.5; done
+  touch "$1"
+  for i in $(seq 1 40); do [ "$(served "$1")" != "$2" ] && return 0; sleep 0.5; done
+  bad "  ...$1: the change was never served by Vite (40 s); the break or restore did not take effect"; return 1
+}
+restore() { local before; before="$(served "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; wait_served "$1" "$before" || true; }
 edit() {  # FILE OLD NEW
+  local before; before="$(served "$1")"
   python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) == 1, a; open(p, 'w').write(s.replace(a, b))
 PY
+  wait_served "$1" "$before" || true
 }
 B="$W/breaks"; mkdir -p "$B"
 brk() {  # LABEL NAME ID XFILE PATTERN -> caught if the walk prints a FAIL line matching PATTERN

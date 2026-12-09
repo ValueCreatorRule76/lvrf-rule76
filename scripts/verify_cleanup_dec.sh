@@ -54,8 +54,12 @@ EDITED=("$HOME_PAGE" "$WALK7" "$WAR" "$PTEXT" "$STORY" "$WB")
 for f in "${EDITED[@]}"; do cp "$f" "$W/$(basename "$f").orig"; done
 PASS=0; FAIL=0; CHROME_PID=""; MAINWT=""
 step() { echo; echo "==> $*"; }
-ok()   { PASS=$((PASS + 1)); echo "  PASS  $*"; }
-bad()  { FAIL=$((FAIL + 1)); echo "  FAIL  $*"; }
+# Each result is also appended to a file: lines_of runs at the end of a pipe, in a subshell, where PASS and FAIL do
+# not reach this shell; the tally is read from the file, so a FAIL printed in a pipe fails the run (§43 Gate A, Brad,
+# 9 Dec 2026).
+TALLY_FILE="$(mktemp -t lvrf_tally)"
+ok()   { PASS=$((PASS + 1)); echo P >> "$TALLY_FILE"; echo "  PASS  $*"; }
+bad()  { FAIL=$((FAIL + 1)); echo F >> "$TALLY_FILE"; echo "  FAIL  $*"; }
 cleanup() {
   stop_port "$PORT"; stop_port "$VITE_PORT"
   [ -n "$CHROME_PID" ] && kill "$CHROME_PID" 2>/dev/null || true
@@ -302,6 +306,7 @@ for f in "${EDITED[@]}"; do cmp -s "$W/$(basename "$f").orig" "$f" && ok "$f byt
 echo "  out: $OUT"
 
 echo
+PASS="$(grep -c P "$TALLY_FILE" || true)"; FAIL="$(grep -c F "$TALLY_FILE" || true)"; rm -f "$TALLY_FILE"
 echo "==> ${PASS} passed, ${FAIL} failed"
 REACHED_TALLY=1
 [ "$FAIL" = "0" ]
