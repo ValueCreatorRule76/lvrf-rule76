@@ -8436,7 +8436,7 @@ Recorded after Gate A at `0a1b015` (`BUILD_STATUS.md`, "The value case discloses
 5. **"with" for one reason.** The executive line read "for one reason …, each with the question that clears it"; it
    now reads "with" for one reason and "each with" for more. Found in Test 9, fixed with F1.
 
-## 42. 3.1 cleanup: errata sentences, one word, the record line, the ledger, run 13's page one (planned 8 Dec 2026, from §40's Gate A and Gate B and §41's Gate C; **approved by Brad, 8 Dec 2026, with D1–D3 as recommended**; branch `cleanup-dec`; target: closed by 12 Dec, and no gate is shortened to meet it; **Gate A 8 Dec 2026** at `9d390ba`, with the walk fix `412c13a` (`BUILD_STATUS.md`, "3.1 cleanup (LVRF_PLAN §42) — Gate A"))
+## 42. 3.1 cleanup: errata sentences, one word, the record line, the ledger, run 13's page one (planned 8 Dec 2026, from §40's Gate A and Gate B and §41's Gate C; **approved by Brad, 8 Dec 2026, with D1–D3 as recommended**; branch `cleanup-dec`; target: closed by 12 Dec, and no gate is shortened to meet it; **Gate A 8 Dec 2026** at `9d390ba`, with the walk fix `412c13a` (`BUILD_STATUS.md`, "3.1 cleanup (LVRF_PLAN §42) — Gate A"); **closed 9 Dec 2026 (UTC)**, deployed at `9354d36`, Gate C clean (`BUILD_STATUS.md`, "§42 closed"))
 
 **Spine stage:** `verify` and `return`. Every item is about how a sealed record and its errata read, on screen or on paper.
 

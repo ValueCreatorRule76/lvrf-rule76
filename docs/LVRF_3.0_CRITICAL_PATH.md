@@ -134,6 +134,17 @@ cut line applied first.
 - **§42, approved 8 Dec 2026 (LVRF_PLAN §42), takes the five findings below:** Accounts home's and W7's erratum
   sentences with "No live customer accounts yet", the record line's "printed" with its date, the one-page ledger's
   numbering, and run 13's errata on its printed page one. Target: closed by 12 Dec.
+  **Done:** §42 closed 9 Dec 2026 (UTC), deployed at `9354d36`, Gate C clean.
+- **Three findings from §42's Gate B (Brad, 9 Dec 2026):**
+  - **(a) The "·" separators dangle at line breaks in Curia's band:** where the band's line wraps, a "·" ends one line
+    or starts the next. Keep each separator with the item it follows.
+  - **(b) Run 13's sentences on Accounts home don't follow the order of its errata listed above them.** The line orders
+    its errata by when each was recorded (`lvrf_run_erratum_line`, `hardening.sql:1502`); the sentences follow
+    `ERRATUM_MEANING`'s key order, one per kind (`erratumMeanings`, `erratumMeaning.ts:13`). Give the sentences the
+    line's order.
+  - **(c) The word joiners inside printed footer dates break searching and copying the date** (U+2060 between a date's
+    parts, `joinDates`, `printText.ts`; pdftotext reads "2026-⁠1 2-⁠0 8"). Keep the date together with styling (for
+    example a `white-space: nowrap` span) instead of characters in the text.
 - **Two findings seen at §40's Gate A (Brad, 8 Dec 2026):**
   - **The one-page story's ledger numbers jump** from 7 to 11: that form leaves out "What outside-in research found",
     which holds 8–10, but keeps their numbers. The issued story's words and hash are unchanged; any change is to how the

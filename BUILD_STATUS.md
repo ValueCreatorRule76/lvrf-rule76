@@ -19412,3 +19412,71 @@ the 26 Nov story runs, `verify_run_page` with its PDFs, the equivalence, Tests 8
 `SHA256SUMS` (70,622 files, most of them the Chrome profiles `verify_s3_print_family` leaves, kept as at §41; verified with `shasum -c`).
 
 **§42's Gate A is clean** (8 Dec 2026), at `9d390ba` with the walk fix `412c13a`.
+
+### §42 closed: 3.1 cleanup, deployed at `9354d36`; Gate C clean — 9 Dec 2026 (UTC)
+
+**A first attempt, superseded.** At 23:12 UTC on 8 Dec Brad began Gate B before §42 was pushed: the pull reached only
+`e2f0665` (docs), with a backup (`…20261208T231209Z.dump`, TOC 990) and a deploy serving `index-B9tzjXe0.js`, the
+bundle already served. It changed nothing of §42's and falls before Gate C's window. **Step 6's triggers, health and
+stories checks were run in that attempt** (233 triggers; health ok; `cf99dbf3` withdrawn `t`, `fb473904` current `t`,
+`78c1a025` withdrawn `t`, by the corrected stories query), not after the `9354d36` deploy; Gate C read all three again
+on the deployed box (below).
+
+**Gate B** (Brad, 9 Dec 2026), after main was fast-forwarded to `9354d36` and pushed:
+- **Backup:** `/home/brad/lvrf-pre-s42-20261209T002013Z.dump`, TOC **990**.
+- **Pull** `e2f0665..9354d36`, 22 files; 57 migrations, newest `0056_s7b2_one_current_story`.
+- **Deploy OK** at `9354d36`, serving **`index-BbUH1d6u.js` / `index-r16KBGh7.css`**; drift none (1,381 objects match
+  `0056_snapshot.json`); D1/D3/D4 no findings; ownership OK; health 200; both 401 checks as expected. The served bundle
+  is the clean build's: 806,494 bytes, sha256 `3bc7b930785e5ac7…`; "No live customer accounts yet" ×3, "Full text at
+  the end" ×2, "Errata, in full" ×1.
+- **Brad's look,** all six parts:
+  1. signed out and back in;
+  2. Accounts home: each erratum line with its sentence; the band reads "No live customer accounts yet";
+  3. W7: its erratum line with its sentence;
+  4. run 13's run page (`/runs/0cb2bf96…`) printed by Cmd+P, 8 pages: "4 ERRATA. Full text at the end. Recorded after
+     sealing, the latest 15 Nov 2026." on every page; the four short lines with their sentences on page one, where the
+     run itself begins; "Errata, in full" on pages 7–8, with all four;
+  5. Curia run 1's value case printed by the button: print request **`35f9703d`** on all 4 pages, "printed" with its
+     date;
+  6. `fb473904` one page, 5 pages: both gap rows, "not a recorded print", "printed" with its date.
+
+  **One more write, named by Brad:** run 13's value case printed by the button, print request **`e63ff377`** on run
+  `0cb2bf96`; the same case printed twice more by Cmd+P, which writes nothing.
+
+**Gate C** (read-only, as `lvrf_app`, LVRF key only, rolled back; 03:53:59 UTC, 9 Dec 2026), since 00:20:13 UTC:
+- **Every table, counted:** each public table's rows with any timestamp column at or after 00:20:13 (53 tables with a
+  time column; `industries`, `offering_capabilities`, `reflection_evidence` have none; `lvrf_app` reads every table).
+  Non-zero: `audit_log` 2, `record_documents` 2, `sessions` 6, `engagements` 1. Zero: `access_grants`,
+  `account_person_links`, `assessments`, `business_metrics`, `capabilities`, `capability_industry_measures`,
+  `customer_role_grants`, `evidence`, `executive_summaries`, `figure_checks`, `figure_findings`, `governance_acts`
+  (243 in all), `hardening_manifest`, `heartbeat_events`, `heartbeats`, `industry_measure_exclusions`,
+  `industry_measures`, `institution_entities`, `institution_facts`, `institutions`, `lens_policies`, `lever_offerings`,
+  `monetization_rates`, `offerings`, `outcome_withdrawals`, `person_credentials`, `person_roles`, `persons`,
+  `policy_values`, `reference_example_markers`, `reflections`, `refusals`, `research_call_claims`, `research_calls`,
+  `research_clearances`, `research_imports`, `research_process_refusals`, `research_prompts`, `research_results`,
+  `roadmap_milestones`, `run_errata`, `stewardship_returns`, `story_records`, `system_exercise_marks`, `tenants`,
+  `value_hypotheses`, `value_levers`, `value_outcome_evidence`, `value_outcomes`, `value_runs`.
+- **The non-zero rows, read:**
+  - **`sessions`:** **one revoked,** `99386ec2` (Brad Piver's from 19:29:28 on 8 Dec), at 00:37:57; **one created,**
+    `f6577f73`, at 00:38:14, not revoked. The other rows counted are older sessions whose `expires_at` or
+    `absolute_expires_at` lies after 00:20:13, and `last_seen_at` moves as a session is used; neither is a write of
+    Gate B's.
+  - **`record_documents`:** **two `print_request`s,** by Brad Piver, general lens: `35f9703d` on `535387da` at
+    00:41:19, and `e63ff377` on `0cb2bf96` at 01:07:50.
+  - **`audit_log`:** their two inserts, nothing else.
+  - **`engagements`:** counted only by `renewal_date` (Customer Zero, 31 Jan 2027, a future date); created and last
+    updated 3 Aug 2026. Not a write.
+  - **Nothing else:** 0 governance acts, 0 refusals, 0 research-process refusals, 0 heartbeat events, 0 evidence rows,
+    0 credentials created or revoked, 0 errata.
+- **The deployed box:** `git rev-parse HEAD` `9354d36b0736c6dd65bc6930e1f194867da40fc4`; 57 migrations, newest
+  `0056_s7b2_one_current_story`; **233 triggers**, none disabled; `lvrf_story_record_guard` `md5(prosrc)`
+  **`beb740bb189f4e503b6a23458abca548`**; health ok (`origin_check` configured, `actor_header` off, `ai_research`
+  off); the three story rows `cf99dbf3` withdrawn `t`, `fb473904` current `t`, `78c1a025` withdrawn `t`; current
+  errata **2** on `535387da` and **4** on `0cb2bf96`.
+
+**§42 is closed** (9 Dec 2026 UTC): on prod, Accounts home and W7 show each erratum line with its plain sentence, the
+band says "accounts", "printed" stays with its date, the one-page story keeps its sealed numbers with gap rows, and a
+run with two or more errata prints them in brief on page one with the full texts at the end. **Three findings from
+Gate B go on 3.1** (`docs/LVRF_3.0_CRITICAL_PATH.md`): the "·" separators that dangle at line breaks in Curia's band;
+run 13's sentences on Accounts home not in the order of the errata above them; the word joiners in printed footer
+dates, which break searching and copying the date.
