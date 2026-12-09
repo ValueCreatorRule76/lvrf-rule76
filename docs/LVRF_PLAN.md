@@ -8593,3 +8593,218 @@ Gate A"). Each is Brad's ruling, or a departure recorded for him, during the gat
    every entry and no gap row on both.
 8. **W7 sits inside workspace step 5, folded once done.** `cleanup_dec_walk` opens the step by its toggle before
    reading W7 (`section[data-step]`).
+
+## 43. The solution catalog (planned 8 Dec 2026; **approved by Brad, 8 Dec 2026, with D1–D7 as recommended and three adjustments** (the panel's heading; D1's source class binding at ratification; a 3.1 item for a second steward), **and its Tests amended and approved by Brad, 9 Dec 2026, with three additions**; branch `catalog`; target: deployed by 23 Dec, and no gate is shortened to meet it)
+
+**Spine stage:** `attach` (an offering attaches to the outcome's capability) and `model` (the lever by which it moves the measure).
+
+**What's on prod today** (read-only, 8 Dec):
+- 12 offerings, every one `status = draft`, `steward_person_id` null, `evidence_ratification = unratified`. They came from `server/seed/seedOfferings.ts`, with 0 governance acts and 12 audit rows.
+- 4 capabilities and 5 offering–capability links.
+- 3 capability claims (`capability_industry_measures`). One is "GMP procedural execution → Lot Acceptance Rate (LAR)", which is Curia run 1's outcome.
+- 7 value levers and 3 lever–offering links.
+- `lvrf_app` holds **neither INSERT nor UPDATE on `offerings`**.
+
+### 1. What an entry is
+
+- **A catalog entry is one `offerings` row,** with its capability links and its claims.
+- **Lifecycle:** `draft → proposed → ratified → active`, using the `lifecycle_status` enum already on the table (A2), plus `superseded` and `retired`.
+- **Approved means `ratified`.** Only the steward ratifies, with its governance act, and the act records who and when.
+- **A change to a ratified entry is a new version.** It is inserted as a draft with `supersedes`. When it is ratified, the old version becomes `superseded`. A ratified row's fields never change (A3: version is an event, not a state).
+- **Every change is logged:**
+  - `audit_log` already audits `offerings`;
+  - the acts go in `governance_acts`;
+  - an act-present trigger refuses a ratification, retirement or supersession that has no act.
+- **Claims** (`capability_industry_measures`) gain:
+  - `citation`;
+  - `status`, with `ratified_by` and `ratified_at`;
+  - a CHECK: a ratified claim has a citation of at least 12 characters (rule 5).
+
+  The three existing claims stay drafts. Nothing is backfilled: a citation is never invented.
+
+### 2. Migration 0057
+
+**What it changes:**
+- **G-REC-1:** `offering_capabilities.offering_id` → `offerings` goes from `CASCADE` to `RESTRICT`, so all 247 FKs are `RESTRICT`.
+- `offerings` gains:
+  - `ratified_by_person_id` and `ratified_at`;
+  - `retired_by_person_id` and `retirement_reason`, with an `offerings_retirement_is_complete` CHECK, which moves `offerings` off G-REC-4's stated-only list;
+  - a status-requires-marks CHECK;
+  - `offerings_guard`: only legal transitions, and a ratified row is frozen.
+- `capability_industry_measures` gains its columns, CHECK and guard.
+- `db/ownership.sql`: INSERT and UPDATE on `offerings`, and UPDATE on `capability_industry_measures`, for `lvrf_app`. The guard narrows UPDATE to the transitions.
+- `hardening.sql` gains the new triggers.
+
+**What it could orphan:** nothing.
+- The FK change drops no row, and the CASCADE could never fire (no-delete trigger, no DELETE grant).
+- The new columns are null on existing rows, and every CHECK holds for a draft.
+- A `pg_dump -Fc` is taken before it runs (rule 8).
+
+### 3. Entry by the paste path (no API key)
+
+- **A new contract kind, `offering` v1,** in `server/research/contracts.ts`.
+- **The prompt is generated from live rows:** the tenant's current entries, the offering families, the capabilities, and the pack measures. It asks for Skillsoft's catalog entries, each field with its source.
+- **The steps:** a person runs the prompt, then pastes the response. It is stored as an immutable import with its SHA-256, staged in `research_results`, and accepted or rejected per field by a person. An accepted entry becomes a **draft**, never ratified.
+- **The writers:**
+  - a new `server/routes/catalogResearch.ts`;
+  - a new `server/lib/offeringWriter.ts`, the one writer of `offerings`, as `institutionFactWriter.ts` is for `institution_facts`.
+- **Conflict with `CLAUDE.md`, flagged:** `CLAUDE.md` names only `industryResearch.ts` and `accountResearch.ts` as writers of the research tables. This needs your ruling to add the third (D3). It stays one research path, not a second one.
+- **Drafts are edited by a form,** a draft only. Ratification happens on the steward's page.
+
+### 4. What an account executive sees
+
+Only ratified (or active) entries and claims are shown. Drafts never reach these routes.
+
+- **From an account's outcome:** outcome → its capability → the ratified offerings on that capability (`offering_capabilities`).
+- **From a pack measure:**
+  - measure → ratified claims → capability → offerings; and
+  - measure → value levers → `lever_offerings` → offerings.
+- **The pack page's "Value levers (0)"** gets this beside it.
+- **The label, every time:**
+  - "Skillsoft's claim, not a result";
+  - the claim's sentence, its citation, and "approved by \<steward\> on \<date\>".
+  - Never a number (D5).
+- **Where (D4):**
+  - a panel, headed "Skillsoft offerings claimed to move this outcome" (adjustment 1), on the value case **on screen only**, plus the pack page and the account workspace;
+  - never in the value case's print or its sealed payload. The CFO's document carries evidence and results, not a vendor's claims.
+- **A catalog page for the steward:** every entry by status, the version history, and Approve and Retire, each with its act. The 12 seeded drafts wait there for review.
+
+### 5. Decisions (Brad, 8 Dec 2026: D1–D7 as recommended; D1 adjusted to bind at ratification)
+
+- **D1. Where entries may come from.** *Recommended, as you proposed:*
+  - Skillsoft's published catalog (a public URL, retrieved on a recorded date);
+  - or material Skillsoft provides under the SOW (named document and date);
+  - never customer data and never CVAF data.
+
+  Enforced: each `source_refs` element that carries a class carries `class IN ('published_catalog','sow_material')`,
+  checked by a CHECK on the array. **The class binds at ratification (adjustment 2, Brad, 8 Dec 2026):** a draft may
+  lack a class, but no offering or claim is ratified without a source of class `published_catalog` or `sow_material`;
+  once ratified, its source cannot be cleared or its class changed (Brad, 9 Dec 2026). The seeded drafts get theirs
+  recorded when Brad reviews them. **SOW material only if it is Skillsoft's own offering material, with nothing about a
+  Skillsoft customer** (Brad, 9 Dec 2026).
+- **D2. Who may approve.** *Recommended:* the steward, with its act. You are today both the drafter and the only steward. Self-approval is allowed and the record names you in both roles. A second-person rule waits until there is a second steward.
+- **D3. The intake writer.** *Recommended:* the new `catalogResearch.ts`, added to `CLAUDE.md`'s named writers by your ruling.
+- **D4. Placement on the value case.** *Recommended:* screen only, never printed or sealed.
+- **D5. Figures in claims.** *Recommended:* a claim may not carry a percentage or a currency figure. This is enforced by a CHECK.
+  - Why: Skillsoft's published "x% improvement" is evidence for a lever's citation, not a catalog result. Under the AI principle, the catalog never manufactures value.
+- **D6. The 12 seeded drafts.** *Recommended:* you review each on the catalog page and ratify or retire it, one act per entry (12 is a small number). They come from Skillsoft's published pages, retrieved August 2026. The alternative is a batch page: a dry-run count, then one confirmation.
+- **D7. Approval of claims.** *Recommended:* separately from offerings, each with its own act. A claim can be ratified while the offering's other claims are still drafts.
+
+### 6. Matt's demo path
+
+**Account → story of record → value case → the offerings that move the outcome:**
+1. **Curia** (a reference example, for Skillsoft only).
+2. **Its issued story, `fb473904`.**
+3. **Run 1's value case:** the general lens with its 2 errata, and the CFO lens refused with its reasons.
+4. **"Skillsoft offerings claimed to move this outcome":** Lot Acceptance Rate (LAR) → GMP procedural execution → Skillsoft's ratified offerings, each labelled "Skillsoft's claim, not a result".
+
+That last step needs the LAR claim and its offerings ratified on prod. **That is your act, through the page (rule 10).** The build enters no content on prod.
+
+### 7. The checks: `verify_catalog.sh` (new) and `verify_record_invariants.sh` (new, generic)
+
+**`verify_catalog`:**
+- **Lifecycle:** each legal transition, and each illegal one refused, both by route and by SQL (the guard).
+- **Approval:** ratification by a non-steward is refused, and a ratification without an act is refused.
+- **Freezing:** a ratified row's field update is refused, and a change becomes a new version that supersedes.
+- **Retirement** carries its complete marks.
+- **What AE routes show:** a draft never appears on them, and every shown entry carries the label and approval.
+- **The paste path:**
+  - the prompt comes from live rows, with its hash and contract version;
+  - the import is immutable;
+  - a result names its prompt;
+  - acceptance is per field;
+  - a source of another class is refused (D1), and so is a claim with a figure (D5);
+  - a draft with no source class is accepted; a ratification without a source of class `published_catalog` or
+    `sow_material` is refused, by route and by SQL (adjustment 2); once ratified, clearing the source or changing its
+    class is refused, by route and by SQL.
+- **NULL-input refusal for each new CHECK.**
+- **Walks:**
+  - the pack page, the workspace panel, the value case panel on screen;
+  - the value case's panel, headed "Skillsoft offerings claimed to move this outcome", each entry labelled
+    "Skillsoft's claim, not a result";
+  - the value case **print**, which carries no offering, panel heading or label;
+  - a run locked after ratifications carries none of them in its sealed payload or its hash's input;
+  - the steward's catalog page.
+- **Breaks, each caught with its control:**
+  - **CG:** the guard off;
+  - **CA:** the act check off;
+  - **CD:** drafts shown to the AE;
+  - **CL:** the label removed;
+  - **CP:** the panel in the print;
+  - **CS:** the source class unchecked (a source of another class);
+  - **CR:** the ratification source check off (a ratification with no qualifying source);
+  - **CR2:** the ratified row's source freeze off (a ratified row's source cleared or its class changed);
+  - **CF:** the figure check off.
+
+**`verify_record_invariants`:** for the tables §43 touches (`offerings`, `offering_capabilities`, `capability_industry_measures`, `lever_offerings`):
+- a delete as the owner is refused;
+- every FK in the catalog is `RESTRICT`;
+- a table with `deleted_at` enforces its status change;
+- a write to `hardening_manifest` as `lvrf_app` is refused.
+
+Each part has a break:
+- **RI-D:** the no-delete trigger dropped;
+- **RI-F:** one FK set back to CASCADE;
+- **RI-R:** the retirement CHECK dropped;
+- **RI-H:** a grant on the manifest.
+
+It is generic by construction, so 3.1 can widen it to every governed table.
+
+### 8. Tests (copied in full, as approved; amended and approved by Brad, 9 Dec 2026)
+
+1. `verify_catalog` on a fresh 14 Nov restore, migrated to 0057 and hardened: every check passes, each break (CG, CA, CD, CL, CP, CS, CR, CR2, CF) is caught with its control, and each file is restored byte-identical. Among the checks:
+   - the value case's panel is headed "Skillsoft offerings claimed to move this outcome", and each entry is labelled "Skillsoft's claim, not a result" (adjustment 1);
+   - a draft offering or claim with no source class is accepted;
+   - ratifying an offering, or a claim, that has no source of class `published_catalog` or `sow_material` is refused, by route and by SQL (adjustment 2);
+   - ratifying one that has such a source succeeds;
+   - a NULL-input refusal for the new CHECK;
+   - once an offering or claim is ratified, clearing its source or changing its source class is refused, by route and by SQL. CR's control has to catch this as well, or add a break of its own, CR2, with its control;
+   - a run locked on the copy after an offering and the LAR claim are ratified has no offering, claim, panel heading or label in its sealed payload. Its record hash is computed over a payload with none of them.
+
+   New break CR: the ratification source check off, caught with its control. New break CR2: the ratified row's source freeze off, caught with its control. CS stays as before: a source of any other class refused.
+2. `verify_record_invariants` on the same: every part passes for `offerings`, `offering_capabilities`, `capability_industry_measures` and `lever_offerings`, each break (RI-D, RI-F, RI-R, RI-H) is caught with its control, and the catalog shows 247 of 247 foreign keys `RESTRICT`.
+3. Migration 0057 on a fresh restore of the 26 Nov dump:
+   - before and after, every existing row of the four tables is byte-equal apart from the new null columns;
+   - the 12 offerings stay `draft`, with no source class, which the ratification check allows for drafts;
+   - the three existing claims stay drafts;
+   - ownership clean;
+   - drift none at 58 migrations;
+   - the trigger count is the expected new figure, stated in the Gate A record (up from 233).
+4. The walks found by the search are re-run. Each is changed only where it reads what §43 changes, and each passes. The search includes walks that read a container's whole text where §43 adds an element inside it (`CLAUDE.md`, since §42). The Gate A record lists the terms and walks.
+5. `verify_plain_words` and `verify_plain_refusals`: the new text and the new refusals are plain, including the refusal of a ratification without a source.
+6. The full regression on a fresh 14 Nov restore: every script passes and `verify_story` is not run (the count stated at Gate A). Then `lvrf_prodcopy` is restored to 14 Nov again. The tree is checked by hand at start and end.
+7. `verify_story` on a fresh restore of the 26 Nov dump, migrated: it passes with every break caught, and the stories' words and hashes are unchanged.
+8. Equivalence against §42's deployed commit, `9354d36`, on the 26 Nov copy: every GET identical apart from the added catalog routes and the added offering keys, each named in the report.
+9. On a fresh restore of the 26 Nov copy, migrated, ratify one offering and the LAR claim through the route, each with a published_catalog source. Confirm Curia run 1's value case shows the panel on screen, headed "Skillsoft offerings claimed to move this outcome", with the entry labelled "Skillsoft's claim, not a result". Then print it to PDF by the button and by the browser's print, and look at every page: no offering, no panel heading and no label on any page. Also print the pack page and look at every page.
+10. At 390, 1024, 1250 and 1440 px: no sideways scroll on the catalog page, the pack page and the value case's panel.
+11. Before Gate A, diff the branch against main for every file a verify script breaks.
+12. A clean build in a fresh worktree gives the bundle names Gate B expects.
+13. `pg_restore -l` on the 26 Nov copy after 0057 gives the TOC count Gate B's backup expects for the next slice, stated in the Gate A record.
+
+### 9. Gate B
+
+- **Back up first** (`pg_dump -Fc`, TOC 990).
+- **Migrate 0057** as `lvrf_migrate`, then re-run `ownership.sql`, then `hardening.sql`.
+- **Deploy.** Expect 58 migrations and the new trigger count.
+- **Brad's look:**
+  1. Sign in: writes one session.
+  2. The catalog page: the 12 drafts. Writes nothing.
+  3. Approve one offering and the LAR claim. **The seeded drafts have no source class, so each first has its source
+     recorded through the page, which Brad supplies** (Brad, 9 Dec 2026): Skillsoft's published page with its retrieval
+     date, or SOW material that is Skillsoft's own offering material with nothing about a Skillsoft customer. The build
+     enters nothing on prod. Each entry's writes are named in the Gate B steps: its source update, its status change and
+     its governance act, each with its audit row; Gate C counts them.
+  4. Curia run 1's value case on screen: the panel, labelled. Writes nothing.
+  5. Print by the button: no offering on any page. Writes one `print_request`.
+- **Gate C** counts exactly those writes.
+
+### Timeline (targets; no gate is shortened to meet them)
+
+| Dates | Work |
+|---|---|
+| 9–18 Dec | Build §43. |
+| 19–20 Dec | §43 Gate A. |
+| 22–23 Dec | §43 Gate B and close. |
+| 28–31 Dec | Demo refresh: Brad's ratifications on prod, through the page. |
+
+The test-harness items and the access tests stay on 4–15 Jan, as tests only.
