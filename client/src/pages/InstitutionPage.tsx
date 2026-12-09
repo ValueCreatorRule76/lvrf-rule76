@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { ClaimedOfferings } from '../components/ClaimedOfferings';
+import { fetchAccountClaimed, type AccountClaimed as AccountClaimedData } from '../api/catalog';
 import { scoreWords } from '../lib/score';
 import { ErratumMeaning } from '../components/ErratumMeaning';
 import { TopAsks } from '../components/TopAsks';
@@ -490,6 +492,8 @@ function Workspace({ view, refresh }: { view: InstitutionView; refresh: () => vo
               <Card n="01d" title="Commit, measure and verify">
                 <OutcomeSpine institutionId={id} />
               </Card>
+              {/* §43: what the company claims moves each outcome; approved entries only, shown only when there are any. */}
+              <AccountClaimed institutionId={id} />
               <PackSection pack={view.pack} measuredIds={measuredIds} isTenantSelf={false} />
               <MetricsSection metrics={view.metrics} isTenantSelf={false} />
               <GapSection gap={view.gap} pack={view.pack} />
@@ -506,6 +510,22 @@ function Workspace({ view, refresh }: { view: InstitutionView; refresh: () => vo
       </div>
     </div>
     </>
+  );
+}
+
+/** §43: the account's outcomes, each with the offerings its company claims move it. Nothing until something is approved. */
+function AccountClaimed({ institutionId }: { institutionId: string }) {
+  const [d, setD] = useState<AccountClaimedData | null>(null);
+  useEffect(() => { fetchAccountClaimed(institutionId).then(setD); }, [institutionId]);
+  if (!d || d.outcomes.length === 0) return null;
+  return (
+    <div className="print:hidden" data-testid="account-claimed"><Card n="01e" title="Offerings claimed to move the outcomes">
+      {d.outcomes.map((o) => (
+        <div key={o.outcome_id} data-testid="account-claimed-outcome">
+          <p className="m-0 mt-1 text-[12.5px] text-ink-45">{o.metric} · {o.capability}</p>
+          <ClaimedOfferings panel={o} company={d.tenant_name} subject="outcome" headingLevel={4} />
+        </div>))}
+    </Card></div>
   );
 }
 

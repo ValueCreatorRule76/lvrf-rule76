@@ -57,7 +57,10 @@ import { gapRegisterRouter } from './routes/gapRegister.js';
 import { researchPromptRouter } from './routes/researchPrompt.js';
 import { industryResearchRouter, researchResultsReviewRouter } from './routes/industryResearch.js';
 import { industryPackRouter } from './routes/industryPack.js';
-import { capabilityClaimsRouter } from './routes/capabilityClaims.js';
+import { capabilityClaimsRouter, claimActsRouter } from './routes/capabilityClaims.js';
+// §43 (LVRF_PLAN §43): the solution catalog.
+import { catalogRouter, offeringActsRouter, claimedOfferingsRunRouter, claimedOfferingsPackRouter, claimedOfferingsInstitutionRouter } from './routes/catalog.js';
+import { catalogResearchRouter, catalogResearchReviewRouter } from './routes/catalogResearch.js';
 
 const app = express();
 // Caddy is the only client of this process and connects from 127.0.0.1.
@@ -177,6 +180,15 @@ app.use('/api/industries', industryPackRouter(pool));
 app.use('/api/industries', industryExclusionsRouter(pool));
 app.use('/api/research-results', researchResultsReviewRouter(pool));
 app.use('/api/capabilities', capabilityClaimsRouter(pool));
+// §43: the catalog page and its research, an entry's acts, a claim's acts, and the panels an account executive reads.
+app.use('/api/catalog', catalogRouter(pool));
+app.use('/api/catalog', catalogResearchRouter(pool));
+app.use('/api/catalog-research-results', catalogResearchReviewRouter(pool));
+app.use('/api/offerings', offeringActsRouter(pool));
+app.use('/api/capability-claims', claimActsRouter(pool));
+app.use('/api/value-runs', claimedOfferingsRunRouter(pool));
+app.use('/api/industries', claimedOfferingsPackRouter(pool));
+app.use('/api/institutions', claimedOfferingsInstitutionRouter(pool));
 app.use('/api/cohort', cohortRouter(pool));
 // S6 (LVRF_PLAN §25): the War Room's read. No money in it (D1).
 app.use('/api/book', bookRouter(pool));

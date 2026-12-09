@@ -84,8 +84,8 @@ PY
 }
 trig() { q "SELECT count(DISTINCT t.tgname) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND NOT t.tgisinternal"; }
 reharden() {
-  psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/hardening.sql > "$W/hard2.log" 2>&1 && [ "$(trig)" = "233" ] \
-    && ok "  ...hardening.sql re-applied: every function as declared, 233 triggers" || bad "  ...re-harden: $(grep -m2 ERROR "$W/hard2.log")"
+  psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/hardening.sql > "$W/hard2.log" 2>&1 && [ "$(trig)" = "237" ] \
+    && ok "  ...hardening.sql re-applied: every function as declared, 237 triggers" || bad "  ...re-harden: $(grep -m2 ERROR "$W/hard2.log")"
 }
 edit() { python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
@@ -142,9 +142,9 @@ RUNS0="$(q "SELECT md5(string_agg(md5(r::text), '' ORDER BY id)) FROM value_runs
 migrate_clone "$VERIFY_DB" > "$W/migrate.log" 2>&1 && ok "migrated (no migration in §26)" || { bad "migrate: $(tail -5 "$W/migrate.log")"; exit 1; }
 psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/ownership.sql > /dev/null 2>&1 && psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/hardening.sql > "$W/hard.log" 2>&1 \
   && ok "hardened (0 ERROR lines)" || { bad "hardening: $(grep -m2 ERROR "$W/hard.log")"; exit 1; }
-[ "$(trig)" = "233" ] && ok "233 triggers (§26 adds none; §32 section 38: +2)" || bad "triggers: $(trig)"
+[ "$(trig)" = "237" ] && ok "237 triggers (§43 section 40: +4) (§26 adds none; §32 section 38: +2)" || bad "triggers: $(trig)"
 DRIFT="$(DATABASE_URL="$VERIFY_URL" node scripts/check_schema_drift.mjs 2>&1 | tail -1)"
-printf '%s' "$DRIFT" | grep -q "schema drift: none (journal 57 migrations, newest 0056_s7b2_one_current_story" && ok "drift: none ($DRIFT)" || bad "drift: $DRIFT"
+printf '%s' "$DRIFT" | grep -q "schema drift: none (journal 58 migrations, newest 0057_s43_catalog" && ok "drift: none ($DRIFT)" || bad "drift: $DRIFT"
 [ "$(q "SELECT md5(string_agg(md5(r::text), '' ORDER BY id)) FROM value_runs r")" = "$RUNS0" ] && ok "every run byte-identical after hardening" || bad "a run changed"
 [ "$(q "SELECT count(*) FROM value_outcomes WHERE promised_measured_at IS NOT NULL")" = "0" ] && ok "no outcome on the copy carries a promised date (none backfilled)" || bad "a promised date on the copy"
 CURIA_O="$(q "SELECT id FROM value_outcomes WHERE id::text LIKE 'e3fb0061%'")"; CURIA="$(q "SELECT institution_id FROM value_outcomes WHERE id = '$CURIA_O'")"
@@ -173,6 +173,7 @@ grep -qF "'Attribution: not stated (committed before attribution was recorded, 6
 step "5. The rendered sweep: every page at 1280"
 {
   echo /; echo /book; echo /runs; echo /packs; echo /policies
+  echo /catalog  # §43: the steward's catalog page
   q "SELECT '/accounts/' || id FROM institutions WHERE tenant_id = '$TEN' AND deleted_at IS NULL"
   q "SELECT '/accounts/' || id || '/pov' FROM institutions WHERE tenant_id = '$TEN' AND deleted_at IS NULL"
   # S7b.1 Gate A (Brad, 25 Nov 2026): the story pages, each account's draft and every issued story
@@ -213,7 +214,7 @@ APPN="$(grep -c '^APP' "$W/classified.txt" || true)"; RECN="$(grep -c '^RECORD' 
 [ "$APPN" = "0" ] && ok "the sweep: 0 plan codes in app text" || { bad "the sweep: $APPN plan code(s) in app text"; grep '^APP' "$W/classified.txt" | sort -u | head -20; }
 # §40 item 3 (Brad, 8 Dec 2026): an empty value is "—" only, and a score is never bare. Every VALUE line fails.
 VALN="$(grep -c '^VALUE ' "$W/sweep.log" || true)"
-[ "$VALN" = "0" ] && ok "the sweep: no value shown as \"-\", \"–\" or \"n/a\", and no bare score" || { bad "the sweep: $VALN value(s) shown as a dash, n/a or a bare score"; grep '^VALUE ' "$W/sweep.log" | sort -u | head -20 | cut -c1-200; }
+[ "$VALN" = "0" ] && ok "the sweep: no value shown as \"-\", \"–\" or \"n/a\", no bare score, and no raw source class (§43)" || { bad "the sweep: $VALN value(s) shown as a dash, n/a or a bare score"; grep '^VALUE ' "$W/sweep.log" | sort -u | head -20 | cut -c1-200; }
 echo "  listed, not failed: $RECN hit(s) in the record's own words (people's text, sealed text, ids), by code and text:"
 grep '^RECORD' "$W/classified.txt" | cut -f3,4 | sort | uniq -c | sort -rn | head -30 | sed 's/^/    /'
 echo "  B6: a plan code in the story page's own text, read by the sweep (S7b.1)"

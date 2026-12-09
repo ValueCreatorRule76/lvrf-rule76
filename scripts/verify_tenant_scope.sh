@@ -233,6 +233,22 @@ CALL_A="$(printf "BEGIN;\nSELECT set_config('lvrf.actor_person_id', '%s', true);
 
 step "5. The cases"
 export PROMPT_A CLR_A CALL_A
+# §43: tenant A's catalog rows, for the catalog routes' cases: an offering (a seeded draft), a claim on A's capability
+# (a draft, by SQL on the clone; a claim's insert needs no act), and a pending catalog research result naming its
+# offering prompt and import (with the import's act). Tenant B's own offering prompt, for the paste's body case.
+OFF_A="$(A1 "SELECT id FROM offerings WHERE tenant_id = '$TENANT_A' AND deleted_at IS NULL AND superseded_by_id IS NULL ORDER BY offering_key")"
+CLAIM_A="$(q "INSERT INTO capability_industry_measures (capability_id, industry_measure_id, claim, claimed_by_person_id) VALUES ('$CAP_A', '$MEASURE_A', 'Verification fixture: a claim for the tenant scope checks.', '$STAFF_A') RETURNING id" | head -1)"
+OPROMPT_A="$(q "INSERT INTO research_prompts (tenant_id, result_kind, contract_version, template_version, prompt_text, prompt_sha256, generated_by_person_id)
+  VALUES ('$TENANT_A', 'offering', 1, 1, 'tenant scope fixture (catalog)', encode(sha256(convert_to('tenant scope fixture (catalog)', 'UTF8')), 'hex'), '$STAFF_A') RETURNING id" | head -1)"
+OIMP_A="$(newid)"
+q "$(import_sql "$OIMP_A" "$OPROMPT_A" "$STAFF_A" '{"tenant scope fixture":"catalog"}')" > /dev/null
+RRO_A="$(q "INSERT INTO research_results (tenant_id, result_kind, field_name, found, raw_response, research_query, query_as_executed, research_tool, parsed_by_person_id, prompt_id, contract_version, import_id)
+  VALUES ('$TENANT_A', 'offering', 'verify_scope_offering', true, '{\"offering_key\":\"verify_scope_offering\"}'::jsonb, 'q', 'qe', 't', '$STAFF_A', '$OPROMPT_A', 1, '$OIMP_A') RETURNING id" | head -1)"
+OPROMPT_B="$(q "INSERT INTO research_prompts (tenant_id, result_kind, contract_version, template_version, prompt_text, prompt_sha256, generated_by_person_id)
+  VALUES ('$TENANT_B', 'offering', 1, 1, 'tenant scope fixture (catalog, B)', encode(sha256(convert_to('tenant scope fixture (catalog, B)', 'UTF8')), 'hex'), '$STAFF_B') RETURNING id" | head -1)"
+for v in OFF_A CLAIM_A OPROMPT_A RRO_A OPROMPT_B; do [ -n "${!v}" ] || { bad "§43 fixture $v empty"; exit 1; }; done
+ok "§43: A's offering ${OFF_A:0:8}, claim ${CLAIM_A:0:8}, catalog research result ${RRO_A:0:8}; B's catalog prompt ${OPROMPT_B:0:8}"
+export OFF_A CLAIM_A RRO_A OPROMPT_B
 # S7b (§27): a story of A's, issued by A's steward in its own transaction with its act, as the route does: sealed
 # (the hash is the sha256 of its payload's text), on A's account, for internal use, at the stage its marker allows (a reference
 # example's story is a reference story; section 39 refuses any other). Its payload is a fixture: the tenant cases read only that the row exists and whose it is.

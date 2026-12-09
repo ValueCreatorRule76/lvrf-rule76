@@ -155,6 +155,7 @@ export const researchResultKind = pgEnum('research_result_kind', [
   'metric_value',     // a published figure for one metric at one institution. Scalar: value + citation.
   'industry_measure', // a candidate pack entry for an industry. Rich shape, carried in raw_response.
   'institution_fact', // 0033 (Q4h): one researched field about an account — a fact, its entity, its regime, or a not-found.
+  'offering',         // §43 (0057): a candidate entry in the tenant's own catalog. Rich shape, carried in raw_response.
 ]);
 
 /** 0034 (Q4h): what makes an entity unambiguous (3.0 item 3's minimum). */
@@ -197,6 +198,10 @@ export const governanceAct = pgEnum('governance_act', [
   // S7b (3.1; LVRF_PLAN §27, approved by Brad 24 Nov 2026): the steward issues a story of record (story_records); its
   // withdrawal is the existing 'withdraw'.
   'issue',
+  // §43 (LVRF_PLAN §43, approved by Brad 8 Dec 2026): the solution catalog. A drafter proposes a catalog entry; a source
+  // is recorded on an entry or a claim (Brad, 9 Dec 2026: every change of a claim is a governance act). Ratifying,
+  // activating, approving, retiring and superseding use the existing acts.
+  'propose', 'record_source',
 ]);
 
 /* ================================================================== */
@@ -1690,7 +1695,9 @@ export const researchPrompts = pgTable('research_prompts', {
   check('research_prompts_subject_shape',
     sql`(${t.resultKind}::text = 'industry_measure' AND ${t.industryId} IS NOT NULL AND ${t.institutionId} IS NULL AND ${t.phase} IS NULL)
         OR (${t.resultKind}::text = 'institution_fact' AND ${t.institutionId} IS NOT NULL AND ${t.industryId} IS NULL AND ${t.phase} IS NOT NULL
-            AND ((${t.phase} = 'facts') = (${t.entityId} IS NOT NULL)))`),
+            AND ((${t.phase} = 'facts') = (${t.entityId} IS NOT NULL)))
+        OR (${t.resultKind}::text = 'offering' AND ${t.industryId} IS NULL AND ${t.institutionId} IS NULL AND ${t.phase} IS NULL
+            AND ${t.entityId} IS NULL)`),
   check('research_prompts_versions_positive', sql`${t.contractVersion} > 0 AND ${t.templateVersion} > 0`),
   check('research_prompts_sha256_is_the_text',
     sql`${t.promptSha256} = encode(sha256(convert_to(${t.promptText}, 'UTF8')), 'hex')`),
@@ -1742,6 +1749,8 @@ export const researchResults = pgTable('research_results', {
   institutionFactId: uuid('institution_fact_id').references(() => institutionFacts.id, { onDelete: 'restrict' }),
   /** 0034 (Q4h): set when an accepted institution_fact result pinned the entity. */
   institutionEntityId: uuid('institution_entity_id').references(() => institutionEntities.id, { onDelete: 'restrict' }),
+  /** §43 (0057): an accepted offering result's draft catalog entry (offeringWriter.ts). */
+  offeringId: uuid('offering_id').references((): AnyPgColumn => offerings.id, { onDelete: 'restrict' }),
 
   parsedAt: timestamp('parsed_at', { withTimezone: true }).notNull().defaultNow(),
   parsedByPersonId: uuid('parsed_by_person_id').notNull().references(() => persons.id, { onDelete: 'restrict' }),
@@ -1807,6 +1816,11 @@ export const researchResults = pgTable('research_results', {
            AND ${t.institutionId} IS NOT NULL
            AND ${t.industryId} IS NULL
            AND ${t.businessMetricId} IS NULL
+           AND ${t.industryMeasuresId} IS NULL)
+        OR (${t.resultKind}::text = 'offering'
+           AND ${t.institutionId} IS NULL
+           AND ${t.industryId} IS NULL
+           AND ${t.businessMetricId} IS NULL
            AND ${t.industryMeasuresId} IS NULL)`),
   /**
    * The response shape is enforced, not trusted. 0018 required
@@ -1825,6 +1839,8 @@ export const researchResults = pgTable('research_results', {
         OR (${t.found} = true AND ${t.resultKind} = 'industry_measure'
               AND ${t.value} IS NULL AND ${t.citation} IS NULL)
         OR (${t.found} = true AND ${t.resultKind}::text = 'institution_fact'
+              AND ${t.value} IS NULL AND ${t.citation} IS NULL)
+        OR (${t.found} = true AND ${t.resultKind}::text = 'offering'
               AND ${t.value} IS NULL AND ${t.citation} IS NULL)`),
   /**
    * Accepting means the kind's own record exists — renamed from
@@ -1852,7 +1868,9 @@ export const researchResults = pgTable('research_results', {
         OR (${t.resultKind}::text = 'institution_fact' AND ${t.found} = false
               AND ${t.evidenceId} IS NULL AND ${t.institutionFactId} IS NULL AND ${t.institutionEntityId} IS NULL)
         OR (${t.resultKind}::text = 'institution_fact' AND ${t.found} = true AND ${t.evidenceId} IS NOT NULL
-              AND ((${t.institutionFactId} IS NOT NULL) <> (${t.institutionEntityId} IS NOT NULL)))`),
+              AND ((${t.institutionFactId} IS NOT NULL) <> (${t.institutionEntityId} IS NOT NULL)))
+        OR (${t.resultKind}::text = 'offering' AND ${t.offeringId} IS NOT NULL
+              AND ${t.evidenceId} IS NULL AND ${t.industryMeasuresId} IS NULL)`),
   index('research_results_tenant_idx').on(t.tenantId),
   index('research_results_institution_idx').on(t.institutionId),
   index('research_results_business_metric_idx').on(t.businessMetricId),
@@ -2012,6 +2030,18 @@ export const offerings = pgTable('offerings', {
   evidenceRatification: text('evidence_ratification').notNull().default('unratified'),
 
   /**
+   * §43 (0057): the catalog entry's own lifecycle, the steward's acts. A change to a ratified entry is a NEW VERSION: a
+   * draft row naming the entry it would replace (supersedes_id), with the same key; when the steward ratifies it, the
+   * old row becomes superseded (superseded_by_id) in the same transaction. A ratified row's fields never change
+   * (offerings_guard, db/hardening.sql section 40). Who ratified and when; who retired and why (retired at deleted_at).
+   */
+  supersedesId: uuid('supersedes_id').references((): AnyPgColumn => offerings.id, { onDelete: 'restrict' }),
+  ratifiedByPersonId: uuid('ratified_by_person_id').references((): AnyPgColumn => persons.id, { onDelete: 'restrict' }),
+  ratifiedAt: timestamp('ratified_at', { withTimezone: true }),
+  retiredByPersonId: uuid('retired_by_person_id').references((): AnyPgColumn => persons.id, { onDelete: 'restrict' }),
+  retirementReason: text('retirement_reason'),
+
+  /**
    * 0006: offerings was hand-rolled with only createdAt/updatedAt instead of
    * the shared governance() convention every other governed table uses —
    * which is exactly why deleted_at was missing (lvrf_audit() assumes it on
@@ -2029,8 +2059,13 @@ export const offerings = pgTable('offerings', {
   // constraint with the same latent gap — none exempt soft-deleted rows.
   // That is a shared pre-existing defect, not a convention to replicate; 0006
   // fixes it here rather than adding a fifth instance of it.
+  // §43 (0057): one current entry per key, where a pending new version (a draft or proposal naming the entry it would
+  // replace) is not yet current; it becomes current when ratified, after its predecessor is superseded. At most one
+  // pending version per entry.
   uniqueIndex('offerings_tenant_key_unique').on(t.tenantId, t.offeringKey)
-    .where(sql`${t.deletedAt} IS NULL`),
+    .where(sql`${t.deletedAt} IS NULL AND ${t.supersededById} IS NULL AND (${t.supersedesId} IS NULL OR ${t.status} NOT IN ('draft', 'proposed'))`),
+  uniqueIndex('offerings_one_pending_version').on(t.supersedesId)
+    .where(sql`${t.deletedAt} IS NULL AND ${t.status} IN ('draft', 'proposed')`),
 
   index('offerings_tenant_idx').on(t.tenantId),
   index('offerings_evidence_class_idx').on(t.evidenceClass),
@@ -2066,6 +2101,41 @@ export const offerings = pgTable('offerings', {
   check('offerings_evidence_ratification_valid', sql`
     ${t.evidenceRatification} IN ('unratified','ratified','revoked')
   `),
+
+  /**
+   * §43 D1 (Brad, 8 Dec 2026; CS): where a catalog entry may come from. Every source that states a class states one of
+   * two, each with what names it: Skillsoft's published catalog (a public URL and the date it was retrieved) or material
+   * Skillsoft provides under the SOW (the named document and its date; only Skillsoft's own offering material, with
+   * nothing about a Skillsoft customer). Never customer data, never CVAF data. A source with no class is allowed on a
+   * draft (the 12 seeded drafts have none); the class binds at ratification (offerings_ratified_has_source).
+   * Every term is definite under NULL: source_refs is NOT NULL and jsonb_path_exists answers true or false.
+   */
+  check('offerings_source_class_known', sql`
+    NOT jsonb_path_exists(${t.sourceRefs}, '$[*] ? (exists(@.class) && !(
+        (@.class == "published_catalog" && @.url.type() == "string" && @.url starts with "https://"
+          && @.retrieved_at.type() == "string" && @.retrieved_at like_regex "^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+     || (@.class == "sow_material" && @.document.type() == "string" && @.document like_regex "[^ ]{3,}"
+          && @.dated.type() == "string" && @.dated like_regex "^[0-9]{4}-[0-9]{2}-[0-9]{2}$")))')
+  `),
+  /** §43 adjustment 2 (CR, SQL layer): no entry is ratified without a source of one of the two classes. */
+  check('offerings_ratified_has_source', sql`
+    ${t.ratifiedByPersonId} IS NULL
+    OR jsonb_path_exists(${t.sourceRefs}, '$[*] ? (@.class == "published_catalog" || @.class == "sow_material")')
+  `),
+  /** §43: who ratified and when come together, and only on an entry that was ratified. */
+  check('offerings_status_requires_marks', sql`
+    ((${t.ratifiedByPersonId} IS NULL) = (${t.ratifiedAt} IS NULL))
+    AND (${t.status} NOT IN ('ratified', 'active', 'superseded') OR ${t.ratifiedByPersonId} IS NOT NULL)
+    AND (${t.status} NOT IN ('draft', 'proposed', 'rejected') OR ${t.ratifiedByPersonId} IS NULL)
+    AND (${t.status} <> 'superseded' OR ${t.supersededById} IS NOT NULL)
+  `),
+  /** §43 (G-REC-4): a retirement carries its marks together: deleted_at, who, why (at least 12 characters), status. */
+  check('offerings_retirement_is_complete', sql`
+    (${t.deletedAt} IS NULL AND ${t.retiredByPersonId} IS NULL AND ${t.retirementReason} IS NULL AND ${t.status} <> 'retired')
+    OR (${t.deletedAt} IS NOT NULL AND ${t.retiredByPersonId} IS NOT NULL
+        AND coalesce(char_length(btrim(${t.retirementReason})), 0) >= 12 AND ${t.status} = 'retired')
+  `),
+  index('offerings_supersedes_idx').on(t.supersedesId),
 ]);
 
 // ------------------------------------------------------------------
@@ -2080,7 +2150,9 @@ export const offerings = pgTable('offerings', {
 
 export const offeringCapabilities = pgTable('offering_capabilities', {
   offeringId:   uuid('offering_id').notNull()
-                  .references(() => offerings.id, { onDelete: 'cascade' }),
+                  // §43 (0057, G-REC-1): RESTRICT, as every other foreign key. The CASCADE could never fire (no delete
+                  // grant, and offerings_no_delete), but it said a link would follow its offering out of the record.
+                  .references(() => offerings.id, { onDelete: 'restrict' }),
   capabilityId: uuid('capability_id').notNull()
                   .references(() => capabilities.id, { onDelete: 'restrict' }),
   isPrimary:    boolean('is_primary').notNull().default(false),
@@ -2131,10 +2203,18 @@ export const offeringCapabilities = pgTable('offering_capabilities', {
 // "primary" would assert an ordering nobody has judged. The asymmetry
 // with offering_capabilities is deliberate, not a gap.
 //
-// INSERT-ONLY, same shape as industry_measure_exclusions and refusals: no
-// deleted_at, no superseded_by_id, no status, no version. A claim was
-// made; that is a fact. To withdraw it, supersede the CAPABILITY (which
-// already carries superseded_by_id via governance()) — not this row.
+// §43 (0057; Brad, 9 Dec 2026) — A GUARDED CHANGE, no longer insert-only. Was: insert-only, same shape as
+// industry_measure_exclusions and refusals (no status, no deleted_at). What is true now:
+//   - the claim's text, its capability, its measure, its author and when it was made are FROZEN from insert;
+//   - its CITATION is written once (from none to a sentence of at least 12 characters, while the claim is a draft)
+//     and is then frozen with them;
+//   - its SOURCE CLASS (published_catalog or sow_material, §43 D1) may be recorded or changed only while it is a draft;
+//   - its STATUS moves only forward: draft -> approved -> retired (a draft may also be retired), never back. Approval
+//     needs the citation and the source class (CR); after it, neither changes (CR2);
+//   - approving and retiring are the steward's acts, and every change (a source recorded, an approval, a retirement)
+//     is a governance act in the same transaction (capability_industry_measures_act_present).
+// Enforced by capability_industry_measures_guard (db/hardening.sql section 40) and the CHECKs below. A claim is still
+// never deleted; to withdraw one, retire it (or, as before, supersede the capability).
 //
 // SURROGATE id, UNLIKE offering_capabilities — a deliberate divergence
 // from that table's shape, not an inconsistency. offering_capabilities
@@ -2170,9 +2250,45 @@ export const capabilityIndustryMeasures = pgTable('capability_industry_measures'
   claimedByPersonId: uuid('claimed_by_person_id').notNull()
                   .references(() => persons.id, { onDelete: 'restrict' }),
   claimedAt: timestamp('claimed_at', { withTimezone: true }).notNull().defaultNow(),
+  /** §43: the source the claim rests on, in words (rule 5). Written once, while a draft; then frozen. */
+  citation: text('citation'),
+  /** §43 D1: published_catalog or sow_material. Recorded while a draft; bound at approval. */
+  sourceClass: text('source_class'),
+  /** §43: draft -> approved -> retired, forward only. */
+  status: text('status').notNull().default('draft'),
+  approvedByPersonId: uuid('approved_by_person_id').references(() => persons.id, { onDelete: 'restrict' }),
+  approvedAt: timestamp('approved_at', { withTimezone: true }),
+  retiredByPersonId: uuid('retired_by_person_id').references(() => persons.id, { onDelete: 'restrict' }),
+  retiredAt: timestamp('retired_at', { withTimezone: true }),
+  retirementReason: text('retirement_reason'),
 }, (t) => [
   unique('capability_industry_measures_pair_key').on(t.capabilityId, t.industryMeasureId),
   index('capability_industry_measures_measure_idx').on(t.industryMeasureId),
+  check('capability_industry_measures_status_known', sql`${t.status} IN ('draft', 'approved', 'retired')`),
+  /** §43 D1 (CS): a source class is one of the two, or not yet recorded. */
+  check('capability_industry_measures_source_class_known',
+    sql`${t.sourceClass} IS NULL OR ${t.sourceClass} IN ('published_catalog', 'sow_material')`),
+  /** §43 (rule 5; CR, SQL layer): an approved claim has its citation (at least 12 characters) and its source class. */
+  check('capability_industry_measures_approved_has_source',
+    sql`${t.approvedByPersonId} IS NULL
+        OR (${t.sourceClass} IS NOT NULL AND coalesce(char_length(btrim(${t.citation})), 0) >= 12)`),
+  /** §43: who approved and when, together, on an approved claim (or one retired after approval), never on a draft. */
+  check('capability_industry_measures_approval_marks',
+    sql`((${t.approvedByPersonId} IS NULL) = (${t.approvedAt} IS NULL))
+        AND (${t.status} <> 'approved' OR ${t.approvedByPersonId} IS NOT NULL)
+        AND (${t.status} <> 'draft' OR ${t.approvedByPersonId} IS NULL)`),
+  /** §43: a retirement carries who, when and why (at least 12 characters), and only a retired claim carries them. */
+  check('capability_industry_measures_retirement_is_complete',
+    sql`(${t.status} <> 'retired' AND ${t.retiredByPersonId} IS NULL AND ${t.retiredAt} IS NULL AND ${t.retirementReason} IS NULL)
+        OR (${t.status} = 'retired' AND ${t.retiredByPersonId} IS NOT NULL AND ${t.retiredAt} IS NOT NULL
+            AND coalesce(char_length(btrim(${t.retirementReason})), 0) >= 12)`),
+  /**
+   * §43 D5 (CF): a claim states a mechanism, never a figure: no percentage and no currency amount. A published "x%
+   * improvement" is evidence for a lever's citation, not a catalog result. The AI principle: the catalog never
+   * manufactures value. claim is NOT NULL, so the term is definite.
+   */
+  check('capability_industry_measures_no_figure',
+    sql`${t.claim} !~* '[0-9][0-9.,]*[[:space:]]*(%|percent|per cent|pct)|[$£€¥][[:space:]]*[0-9]|[0-9][0-9.,]*[[:space:]]*((thousand|million|billion|bn|k|m)[[:space:]]*)?(usd|eur|gbp|dollars|euros)([^a-z]|$)'`),
 ]);
 
 /* ================================================================== */

@@ -202,7 +202,10 @@ BEGIN
     -- S2 (§21, 0051): insert-only. research_call_claims and research_process_refusals are written by lvrf_research only.
     'research_clearances', 'research_calls',
     -- S7b (§27, 0055): issued, then withdrawn once (story_records_guard), so INSERT here and UPDATE below.
-    'story_records']
+    'story_records',
+    -- §43 (0057): catalog entries, written by server/lib/offeringWriter.ts only; offerings_guard narrows UPDATE to the
+    -- legal transitions (section 40).
+    'offerings']
   LOOP
     IF to_regclass(format('public.%I', t)) IS NOT NULL THEN
       EXECUTE format('GRANT INSERT ON public.%I TO lvrf_app', t);
@@ -213,7 +216,10 @@ BEGIN
     'industry_measures', 'institution_entities', 'institution_facts', 'institutions',
     'lever_offerings', 'person_credentials', 'persons', 'reference_example_markers',
     'research_results', 'sessions', 'tenants', 'value_hypotheses', 'value_levers',
-    'value_outcome_evidence', 'value_outcomes', 'value_runs', 'story_records']
+    'value_outcome_evidence', 'value_outcomes', 'value_runs', 'story_records',
+    -- §43 (0057): a catalog entry's transitions, and a claim's (its source, approval and retirement; Brad, 9 Dec 2026:
+    -- a guarded change, no longer insert-only). Each narrowed by its guard (hardening.sql section 40).
+    'offerings', 'capability_industry_measures']
   LOOP
     IF to_regclass(format('public.%I', t)) IS NOT NULL THEN
       EXECUTE format('GRANT UPDATE ON public.%I TO lvrf_app', t);

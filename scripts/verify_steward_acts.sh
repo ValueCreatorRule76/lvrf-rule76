@@ -57,7 +57,7 @@ WRONG="$(while read -r m p cls; do t="$(grep "^$m $p " "$W/table.txt" | awk '{pr
 for r in 'POST /api/institutions/:institutionId/stories' 'POST /api/stories/:id/withdraw'; do
   grep -qxF "$r steward" "$W/table.txt" && grep -q "^$r steward" "$W/src.txt" && ok "S7b: $r is found, steward-only in the table and in the source" || bad "S7b: $r not found as steward-only (table: $(grep -F "$r" "$W/table.txt"); source: $(grep -F "$r" "$W/src.txt"))"
 done
-[ "$(grep -c ' steward$' "$W/table.txt")" = "37" ] && ok "37 steward-only routes (S7b: issuing and withdrawing a story of record; S2: clearing an account or a pack for research with Claude, and withdrawing it; B4 addendum: the misstated-finding errata batch; B4: withdrawing a measurement or a commitment; B3: policy values, the CFO lens, the share for review; B1: the supersession batch, its dry run, add an industry; L41: the about batch, a withdrawn verification, a supersession): accept, reject, exclusions, engagement retire, pack-entry retire (Q4c1b), lever, lever-offering, withdraw a lever, withdraw a link (O1), mark, correct and unmark a reference example (O2), correct what an evidence link supports and record an erratum (C1), withdraw an evidence link (C2c), grant and revoke a customer-side role, record the credit errata, mark system exercises (C3), record that a figure has no source on record (C3b) (ratify has no route; sign-in grant/revoke are scripts; model and thresholds are commit + deploy)" || bad "steward count: $(grep -c ' steward$' "$W/table.txt")"
+[ "$(grep -c ' steward$' "$W/table.txt")" = "44" ] && ok "44 steward-only routes (§43: accepting and rejecting catalog research, ratifying, activating and retiring a catalog entry, approving and retiring a claim; S7b: issuing and withdrawing a story of record; S2: clearing an account or a pack for research with Claude, and withdrawing it; B4 addendum: the misstated-finding errata batch; B4: withdrawing a measurement or a commitment; B3: policy values, the CFO lens, the share for review; B1: the supersession batch, its dry run, add an industry; L41: the about batch, a withdrawn verification, a supersession): accept, reject, exclusions, engagement retire, pack-entry retire (Q4c1b), lever, lever-offering, withdraw a lever, withdraw a link (O1), mark, correct and unmark a reference example (O2), correct what an evidence link supports and record an erratum (C1), withdraw an evidence link (C2c), grant and revoke a customer-side role, record the credit errata, mark system exercises (C3), record that a figure has no source on record (C3b) (ratify has no route; sign-in grant/revoke are scripts; model and thresholds are commit + deploy)" || bad "steward count: $(grep -c ' steward$' "$W/table.txt")"
 
 step "3. Clone, migrate, harden"
 dropdb --if-exists "$VERIFY_DB"
@@ -127,6 +127,15 @@ check403 "record an erratum (C1)" "/api/value-runs/00000000-0000-4000-8000-00000
 # S7b (Brad, 25 Nov 2026): each story act refused for a non-steward, before any lookup.
 check403 "issue a story (S7b)" "/api/institutions/00000000-0000-4000-8000-000000000001/stories" '{"audience":"internal"}' "Issuing a story of record"
 check403 "withdraw a story (S7b)" "/api/stories/00000000-0000-4000-8000-000000000001/withdraw" '{"reason":"Verification: X withdraws a story."}' "Withdrawing a story of record"
+# §43 (LVRF_PLAN §43): the catalog's steward acts, each refused for a non-steward before any lookup.
+U='00000000-0000-4000-8000-000000000001'
+check403 "accept catalog research (§43)" "/api/catalog-research-results/$U/accept" '{"review_note":"Verification: X accepts it.","fields":[]}' "Accepting catalog research"
+check403 "reject catalog research (§43)" "/api/catalog-research-results/$U/reject" '{"review_note":"Verification: X rejects it."}' "Rejecting catalog research"
+check403 "ratify a catalog entry (§43)" "/api/offerings/$U/ratify" '{}' "Ratifying a catalog entry"
+check403 "make a catalog entry active (§43)" "/api/offerings/$U/activate" '{}' "Making a catalog entry active"
+check403 "retire a catalog entry (§43)" "/api/offerings/$U/retire" '{"reason":"Verification: X retires it."}' "Retiring a catalog entry"
+check403 "approve a claim (§43)" "/api/capability-claims/$U/approve" '{}' "Approving a claim"
+check403 "retire a claim (§43)" "/api/capability-claims/$U/retire" '{"reason":"Verification: X retires it."}' "Retiring a claim"
 [ "$(q "SELECT coalesce(max(id), 0) FROM audit_log")" = "$AUD0" ] && ok "  ...no audit row from any of them (nothing written)" || bad "  ...a refused act wrote"
 [ "$(q "SELECT count(*) FROM refusals")" = "$REF0" ] && ok "  ...and none recorded as a refusal" || bad "  ...recorded in refusals"
 grep -q "LVRF steward-only act refused: actor $X POST /api/engagements/:id/retire" "$W/server.log" && ok "  ...logged at info: actor and route" || bad "  ...not logged"

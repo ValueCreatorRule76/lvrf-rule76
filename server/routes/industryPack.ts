@@ -204,7 +204,8 @@ export function industryPackRouter(pool: Pool): Router {
       // The tenant's offering catalog, for the steward's "link a solution".
       const { rows: offerings } = await pool.query(
         `SELECT offering_key, name, family, evidence_class, verification_source FROM offerings
-          WHERE tenant_id = $1 AND deleted_at IS NULL AND superseded_by_id IS NULL ORDER BY name, offering_key`,
+          WHERE tenant_id = $1 AND deleted_at IS NULL AND superseded_by_id IS NULL
+            AND NOT (supersedes_id IS NOT NULL AND status IN ('draft', 'proposed')) ORDER BY name, offering_key`,
         [tenantId],
       );
 

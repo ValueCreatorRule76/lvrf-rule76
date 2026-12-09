@@ -4,6 +4,11 @@ import { isUuid } from './params.js';
 import { handleGovernanceError } from '../lib/refusal.js';
 import { isOtherTenant } from '../lib/tenantScope.js';
 import { respondServerError } from '../lib/serverError.js';
+import { recordAct } from '../lib/governanceAct.js';
+import { recordRouteRefusal } from '../lib/refusal.js';
+import { refuseUnknownFields } from '../lib/strictBody.js';
+import { requireSteward } from '../lib/stewardActs.js';
+import { FIGURE } from '../research/contracts.js';
 
 /**
  * All writes here go through req.dbClient, never the pool. actorContext has
@@ -81,6 +86,11 @@ export function capabilityClaimsRouter(pool: Pool): Router {
       const body = requireObject(req.body, 'body');
       const industryMeasureId = requireUuidString(body, 'industry_measure_id', 'body');
       const claim = requireString(body, 'claim', 'body');
+      // §43 D5 (CF, the route's layer): a claim states a mechanism, never a figure. capability_industry_measures_no_figure
+      // holds it in the database too.
+      if (FIGURE.test(claim)) {
+        throw new ValidationError('body.claim carries a figure (a percentage or an amount of money). A claim says how the capability moves the measure, never a result.');
+      }
 
       const actorPersonId = req.actor?.personId;
       if (!actorPersonId) {
@@ -237,6 +247,108 @@ export function capabilityClaimsRouter(pool: Pool): Router {
       respondServerError(res, err);
     }
   });
+
+  return router;
+}
+
+/**
+ * §43 (Brad, 9 Dec 2026) — a claim is a GUARDED change: its source recorded (while a draft), its approval and its
+ * retirement (the steward's), each a governance act. This file stays the sole writer of capability_industry_measures.
+ *
+ *   POST /api/capability-claims/:id/source    { citation, source_class }  (authorized; act record_source)
+ *   POST /api/capability-claims/:id/approve   {}                          (steward; act approve)
+ *   POST /api/capability-claims/:id/retire    { reason }                  (steward; act retire)
+ *
+ * The citation is written once and then frozen; the source class changes only while a draft (CR2); status only moves
+ * forward. capability_industry_measures_guard (db/hardening.sql section 40) holds all of it in the database.
+ */
+export function claimActsRouter(pool: Pool): Router {
+  const router = Router();
+  interface Claim { id: string; tenant_id: string; institution_id: string; status: string; citation: string | null; source_class: string | null; claim: string }
+
+  function act(endpoint: string, allowed: readonly string[], run: (c: { client: import('pg').PoolClient; req: import('express').Request; res: import('express').Response; claim: Claim; actor: string }) => Promise<void>) {
+    return async (req: import('express').Request<{ id: string }>, res: import('express').Response) => {
+      const client = req.dbClient!;
+      const id = req.params.id;
+      if (!isUuid(id)) { res.status(400).json({ message: `invalid claim id: ${id}` }); return; }
+      let tenantId: string | null = null;
+      let institutionId: string | null = null;
+      try {
+        const actor = req.actor?.personId;
+        if (!actor) throw new Error('req.actor missing on a request past requireActor');
+        const { rows: [claim] } = await client.query<Claim>(
+          `SELECT cim.id, i.tenant_id, i.id AS institution_id, cim.status, cim.citation, cim.source_class, cim.claim
+             FROM capability_industry_measures cim JOIN capabilities c ON c.id = cim.capability_id JOIN institutions i ON i.id = c.institution_id
+            WHERE cim.id = $1`, [id]);
+        if (!claim || isOtherTenant(req as unknown as import('express').Request, claim.tenant_id, { table: 'capability_industry_measures', id })) {
+          res.status(404).json({ message: `claim ${id} not found` }); return;
+        }
+        tenantId = claim.tenant_id; institutionId = claim.institution_id;
+        if (await refuseUnknownFields(pool, req as unknown as import('express').Request, res, allowed, { endpoint, subjectTable: 'capability_industry_measures', subjectId: id, tenantId, institutionId })) return;
+        await run({ client, req: req as unknown as import('express').Request, res, claim, actor });
+      } catch (err) {
+        if (err instanceof ValidationError) {
+          if (tenantId) await recordRouteRefusal(pool, req as unknown as import('express').Request, { endpoint, subjectTable: 'capability_industry_measures', subjectId: id, tenantId, institutionId, attemptedPayload: req.body }, err.message);
+          res.status(422).json({ message: err.message });
+          return;
+        }
+        if (await handleGovernanceError(pool, err, req as unknown as import('express').Request, res, {
+          endpoint, subjectTable: 'capability_industry_measures', subjectId: id, tenantId, institutionId, attemptedPayload: req.body,
+        })) return;
+        respondServerError(res, err);
+      }
+    };
+  }
+  const refuse = async (req: import('express').Request, res: import('express').Response, endpoint: string, c: Claim, status: number, message: string) => {
+    await recordRouteRefusal(pool, req as unknown as import('express').Request, { endpoint, subjectTable: 'capability_industry_measures', subjectId: c.id, tenantId: c.tenant_id, institutionId: c.institution_id, attemptedPayload: req.body }, message);
+    res.status(status).json({ message });
+  };
+
+  router.post('/:id/source', act('POST /api/capability-claims/:id/source', ['citation', 'source_class'], async ({ client, req, res, claim }) => {
+    const endpoint = 'POST /api/capability-claims/:id/source';
+    if (claim.status !== 'draft') { await refuse(req, res, endpoint, claim, 409, `This claim is ${claim.status}: its source cannot be cleared or changed.`); return; }
+    const body = req.body as Record<string, unknown>;
+    const cls = body.source_class;
+    if (cls !== 'published_catalog' && cls !== 'sow_material') {
+      throw new ValidationError('body.source_class must be "published_catalog" (the company\'s published catalog) or "sow_material" (statement of work material). Customer data, CVAF data and anything else are never a source.');
+    }
+    let citation: string | null = claim.citation;
+    if ('citation' in body) {
+      if (typeof body.citation !== 'string' || body.citation.trim().length < 12) throw new ValidationError('body.citation must name the source, in at least 12 characters');
+      if (claim.citation !== null && body.citation.trim() !== claim.citation) {
+        await refuse(req, res, endpoint, claim, 409, "This claim's citation is already recorded, and a citation, once recorded, never changes."); return;
+      }
+      citation = body.citation.trim();
+    } else if (claim.citation === null) {
+      throw new ValidationError('body.citation is required: the source the claim rests on, in at least 12 characters');
+    }
+    await client.query(`UPDATE capability_industry_measures SET citation = $2, source_class = $3 WHERE id = $1`, [claim.id, citation, cls]);
+    await recordAct(client, req, endpoint, { act: 'record_source', tenantId: claim.tenant_id, subjectTable: 'capability_industry_measures', subjectId: claim.id });
+    res.json({ id: claim.id, citation, source_class: cls });
+  }));
+
+  router.post('/:id/approve', requireSteward(pool), act('POST /api/capability-claims/:id/approve', [], async ({ client, req, res, claim, actor }) => {
+    const endpoint = 'POST /api/capability-claims/:id/approve';
+    if (claim.status !== 'draft') { await refuse(req, res, endpoint, claim, 409, `This claim is ${claim.status}; only a draft is approved, and a claim never moves back.`); return; }
+    // §43 adjustment 2 (CR, the route's layer).
+    if (!claim.source_class || (claim.citation ?? '').trim().length < 12) {
+      await refuse(req, res, endpoint, claim, 422, "This claim has no citation and source from the published catalog or statement of work material, so it can't be approved. Record its source first.");
+      return;
+    }
+    await client.query(`UPDATE capability_industry_measures SET status = 'approved', approved_by_person_id = $2, approved_at = now() WHERE id = $1`, [claim.id, actor]);
+    await recordAct(client, req, endpoint, { act: 'approve', tenantId: claim.tenant_id, subjectTable: 'capability_industry_measures', subjectId: claim.id });
+    res.json({ id: claim.id, status: 'approved' });
+  }));
+
+  router.post('/:id/retire', requireSteward(pool), act('POST /api/capability-claims/:id/retire', ['reason'], async ({ client, req, res, claim, actor }) => {
+    const endpoint = 'POST /api/capability-claims/:id/retire';
+    const r = (req.body as Record<string, unknown>).reason;
+    if (typeof r !== 'string' || r.trim().length < 12) throw new ValidationError('body.reason must say why, in at least 12 characters');
+    if (claim.status === 'retired') { await refuse(req, res, endpoint, claim, 409, 'This claim is already retired; it is final.'); return; }
+    await client.query(`UPDATE capability_industry_measures SET status = 'retired', retired_by_person_id = $2, retired_at = now(), retirement_reason = $3 WHERE id = $1`, [claim.id, actor, r.trim()]);
+    await recordAct(client, req, endpoint, { act: 'retire', tenantId: claim.tenant_id, subjectTable: 'capability_industry_measures', subjectId: claim.id, reason: r.trim() });
+    res.json({ id: claim.id, status: 'retired' });
+  }));
 
   return router;
 }

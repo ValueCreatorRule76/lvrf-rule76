@@ -8781,6 +8781,18 @@ It is generic by construction, so 3.1 can widen it to every governed table.
 12. A clean build in a fresh worktree gives the bundle names Gate B expects.
 13. `pg_restore -l` on the 26 Nov copy after 0057 gives the TOC count Gate B's backup expects for the next slice, stated in the Gate A record.
 
+**Gate A ruling on Test 1's sealed-payload line (Brad, 9 Dec 2026).** The Tests above are kept as approved; Test 1's
+line on the sealed payload is checked as Brad amended it:
+- three runs are locked on the same outcome: one before 0057, one after 0057 but before any ratification, and one after
+  an offering and the LAR claim are ratified;
+- the offering parts of all three payloads have identical keys, and runs 2 and 3 have identical values;
+- none carries a claim sentence, citation, source class, status, "approved by", the panel's heading or its label;
+- each run's hash is computed over its own payload;
+- the md5 of `lvrf_case_chain` is unchanged by 0057.
+
+`verify_catalog.sh` checks it so: run 1 is sealed by main's code on the copy at 0056 (a worktree of main, with main's
+hardening), then 0057 and this branch's hardening are applied, and runs 2 and 3 are sealed by this branch's code.
+
 ### 9. Gate B
 
 - **Back up first** (`pg_dump -Fc`, TOC 990).

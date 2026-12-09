@@ -100,6 +100,22 @@ export const MUTATING_ROUTE_CLASS: Record<string, 'steward' | 'authorized'> = {
   'POST /api/business-metrics/:metricId/pack-basis': 'authorized',
   'POST /api/business-metrics/:metricId/validate': 'authorized',
   'POST /api/capabilities/:capabilityId/industry-measures': 'authorized',
+  // §43 (D2): ratifying, activating and retiring an entry, accepting or rejecting catalog research, and approving or
+  // retiring a claim are the steward's; drafting, editing a draft, recording a source and proposing are authorized.
+  'POST /api/catalog/research-prompts': 'authorized',
+  'POST /api/catalog/research-results': 'authorized',
+  'POST /api/catalog-research-results/:id/accept': 'steward',
+  'POST /api/catalog-research-results/:id/reject': 'steward',
+  'POST /api/offerings/:id/edit': 'authorized',
+  'POST /api/offerings/:id/versions': 'authorized',
+  'POST /api/offerings/:id/source': 'authorized',
+  'POST /api/offerings/:id/propose': 'authorized',
+  'POST /api/offerings/:id/ratify': 'steward',
+  'POST /api/offerings/:id/activate': 'steward',
+  'POST /api/offerings/:id/retire': 'steward',
+  'POST /api/capability-claims/:id/source': 'authorized',
+  'POST /api/capability-claims/:id/approve': 'steward',
+  'POST /api/capability-claims/:id/retire': 'steward',
   'POST /api/engagements/:engagementId/produce-run': 'authorized',
   'POST /api/industries/:industryId/research-prompts': 'authorized',
   'POST /api/industries/:industryId/research-results': 'authorized',
@@ -160,6 +176,14 @@ const ACT_NAME: Record<string, string> = {
   'POST /api/value-outcomes/:outcomeId/commitment/withdraw': 'Withdrawing a commitment',
   'POST /api/institutions/:institutionId/stories': 'Issuing a story of record',
   'POST /api/stories/:id/withdraw': 'Withdrawing a story of record',
+  // §43
+  'POST /api/catalog-research-results/:id/accept': 'Accepting catalog research',
+  'POST /api/catalog-research-results/:id/reject': 'Rejecting catalog research',
+  'POST /api/offerings/:id/ratify': 'Ratifying a catalog entry',
+  'POST /api/offerings/:id/activate': 'Making a catalog entry active',
+  'POST /api/offerings/:id/retire': 'Retiring a catalog entry',
+  'POST /api/capability-claims/:id/approve': 'Approving a claim',
+  'POST /api/capability-claims/:id/retire': 'Retiring a claim',
 };
 
 /** The actor's tenant's steward: { id, full_name }, or null if none is named. */

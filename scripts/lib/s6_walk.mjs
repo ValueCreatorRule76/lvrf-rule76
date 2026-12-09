@@ -162,7 +162,7 @@ if (SECTIONS.includes('band')) {
   await waitFor(`!!document.querySelector('[data-testid=book-band]')`);
   await ev(`[...document.querySelectorAll('[data-testid=header-desktop] nav a')].find(a=>a.textContent.trim()==='War Room').click()`);
   check(await waitFor(`location.pathname==='/book'`, 15000), 'band: "War Room" is in the main navigation, after Accounts');
-  check(JSON.stringify(await ev(`[...document.querySelectorAll('[data-testid=header-desktop] nav a')].map(a=>a.textContent.trim())`)) === JSON.stringify(['Accounts', 'War Room', 'Packs', 'Runs', 'Policies']), '  ...in the order Accounts, War Room, Packs, Runs, Policies');
+  check(JSON.stringify(await ev(`[...document.querySelectorAll('[data-testid=header-desktop] nav a')].map(a=>a.textContent.trim())`)) === JSON.stringify(['Accounts', 'War Room', 'Packs', 'Runs', 'Policies', 'Catalog']), '  ...in the order Accounts, War Room, Packs, Runs, Policies, Catalog (§43)');
 }
 
 // ---- money (D1) --------------------------------------------------------------------------------------------------

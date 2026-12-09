@@ -58,11 +58,13 @@ async function readPage(tab, path) {
 }
 // §40 item 3 (Brad, 8 Dec 2026): an empty value is "—" and nothing else; a score is "n / 100", never bare ("25.0").
 // A visible text node that is only "-", "–", "n/a", or only a decimal inside a score or confidence element (a measured
-// figure such as a baseline of 1.4 is not a score), is a VALUE line; the shell fails each one.
+// figure such as a baseline of 1.4 is not a score), is a VALUE line; the shell fails each one. §43 (Brad, 9 Dec 2026): a
+// source's class is shown in plain words ("{tenant}'s published catalog", "Statement of work material"), never its stored
+// value: a visible published_catalog or sow_material is a VALUE line too.
 async function readValues(tab) {
   return tab.ev(`(()=>{const out=[];const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
     for(let x=w.nextNode();x;x=w.nextNode()){const t=x.textContent.trim();let kind=null;
-      if(/^(-|–|n\\/a|N\\/A)$/.test(t))kind='dash';else if(/^\\d{1,3}\\.\\d$/.test(t)&&x.parentElement?.closest('[data-testid*=score],[data-testid*=confidence]'))kind='bare score';if(!kind)continue;
+      if(/^(-|–|n\\/a|N\\/A)$/.test(t))kind='dash';else if(/\\b(published_catalog|sow_material)\\b/.test(t))kind='raw source class';else if(/^\\d{1,3}\\.\\d$/.test(t)&&x.parentElement?.closest('[data-testid*=score],[data-testid*=confidence]'))kind='bare score';if(!kind)continue;
       const el=x.parentElement;if(!el||!el.getClientRects().length)continue;
       let vis=true;for(let e=el;e;e=e.parentElement){const s=getComputedStyle(e);if(s.display==='none'||s.visibility==='hidden'){vis=false;break}}if(!vis)continue;
       out.push({kind,text:t,where:(el.closest('[data-testid]')?.dataset.testid)??el.tagName})}return out})()`);

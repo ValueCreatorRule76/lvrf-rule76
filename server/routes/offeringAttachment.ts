@@ -103,7 +103,8 @@ export function offeringAttachmentRouter(pool: Pool): Router {
       const { rows: [offering] } = await client.query<{ id: string }>(
         `SELECT id FROM offerings
           WHERE tenant_id = $1 AND offering_key = $2
-            AND deleted_at IS NULL AND superseded_by_id IS NULL`,
+            AND deleted_at IS NULL AND superseded_by_id IS NULL
+            AND NOT (supersedes_id IS NOT NULL AND status IN ('draft', 'proposed'))`,  // §43: a pending version is not current
         [institution.tenant_id, offeringKey],
       );
       if (!offering) {

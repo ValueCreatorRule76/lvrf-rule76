@@ -146,12 +146,12 @@ route_refusals() { q "SELECT count(*) FROM refusals WHERE source = 'route' AND e
 dj() { node -e "const b=require('$W/draft.json'); const p=b.payload; console.log($1)"; }
 LOG="$W/main.log"; exec > >(tee "$LOG") 2>&1
 
-step "1. Clone the prod copy, migrate to 0056, harden"
+step "1. Clone the prod copy, migrate to 0057, harden"
 dropdb --if-exists "$VERIFY_DB"
 make_clone "$VERIFY_DB" lvrf_prodcopy || { bad "clone"; exit 1; }
 RUNS0="$(q "SELECT md5(string_agg(md5(r::text), '' ORDER BY id)) FROM value_runs r")"
 EV0="$(q "SELECT md5(string_agg(md5(e::text), '' ORDER BY id)) FROM evidence e")"
-migrate_clone "$VERIFY_DB" > "$W/migrate.log" 2>&1 && ok "migrated to 0056 (S7b.2: the copy's story rows satisfy one current story per account and audience)" || { bad "migrate: $(tail -5 "$W/migrate.log")"; exit 1; }
+migrate_clone "$VERIFY_DB" > "$W/migrate.log" 2>&1 && ok "migrated to 0057 (S7b.2: the copy's story rows satisfy one current story per account and audience)" || { bad "migrate: $(tail -5 "$W/migrate.log")"; exit 1; }
 [ "$(q "SELECT indexdef FROM pg_indexes WHERE indexname = 'story_records_one_current'")" = "CREATE UNIQUE INDEX story_records_one_current ON public.story_records USING btree (institution_id, audience) WHERE (withdrawn_at IS NULL)" ] \
   && ok "S7b.2: story_records_one_current, UNIQUE (institution_id, audience) WHERE withdrawn_at IS NULL" || bad "the index: $(q "SELECT indexdef FROM pg_indexes WHERE indexname = 'story_records_one_current'")"
 [ "$(q "SELECT count(*) FROM (SELECT 1 FROM story_records WHERE withdrawn_at IS NULL GROUP BY institution_id, audience HAVING count(*) > 1) x")" = 0 ] \
@@ -159,13 +159,13 @@ migrate_clone "$VERIFY_DB" > "$W/migrate.log" 2>&1 && ok "migrated to 0056 (S7b.
 
 psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/ownership.sql > /dev/null 2>&1 && psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/hardening.sql > "$W/hard.log" 2>&1 \
   && ok "hardened (0 ERROR lines)" || { bad "hardening: $(grep -m2 ERROR "$W/hard.log")"; exit 1; }
-[ "$(trig)" = "233" ] && ok "233 triggers (section 39: +4)" || bad "triggers: $(trig)"
+[ "$(trig)" = "237" ] && ok "237 triggers (§43 section 40: +4) (section 39: +4)" || bad "triggers: $(trig)"
 [ "$(q "SELECT string_agg(tgname, ',' ORDER BY tgname) FROM pg_trigger WHERE tgrelid = 'story_records'::regclass AND NOT tgisinternal")" = "story_records_act_present,story_records_audit,story_records_guard,story_records_no_delete" ] \
   && ok "story_records: guard, audit, no_delete, act_present" || bad "story_records triggers: $(q "SELECT string_agg(tgname, ',') FROM pg_trigger WHERE tgrelid = 'story_records'::regclass AND NOT tgisinternal")"
 [ "$(q "SELECT has_table_privilege('lvrf_app','story_records','INSERT')::text || has_table_privilege('lvrf_app','story_records','UPDATE')::text || has_table_privilege('lvrf_app','story_records','DELETE')::text")" = "truetruefalse" ] \
   && ok "lvrf_app: insert and update on story_records, never delete" || bad "story_records grants"
 DRIFT="$(DATABASE_URL="$VERIFY_URL" node scripts/check_schema_drift.mjs 2>&1 | tail -1)"
-printf '%s' "$DRIFT" | grep -q "schema drift: none (journal 57 migrations, newest 0056_s7b2_one_current_story" && ok "drift: none" || bad "drift: $DRIFT"
+printf '%s' "$DRIFT" | grep -q "schema drift: none (journal 58 migrations, newest 0057_s43_catalog" && ok "drift: none" || bad "drift: $DRIFT"
 [ "$(q "SELECT md5(string_agg(md5(r::text), '' ORDER BY id)) FROM value_runs r")" = "$RUNS0" ] && ok "every run byte-identical" || bad "a run changed"
 [ "$(q "SELECT md5(string_agg(md5(e::text), '' ORDER BY id)) FROM evidence e")" = "$EV0" ] && ok "every evidence row byte-identical" || bad "an evidence row changed"
 

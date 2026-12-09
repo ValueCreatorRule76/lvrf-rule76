@@ -2507,7 +2507,9 @@ BEGIN
                -- S2 (§21, section 36)
                'research_clearances',
                -- S7b (§27, section 39)
-               'story_records') THEN
+               'story_records',
+               -- §43 (section 40)
+               'offerings', 'capability_industry_measures') THEN
     RETURN NULL;
   END IF;
   EXECUTE format('SELECT to_jsonb(x) FROM public.%I x WHERE x.id = $1', t) INTO j USING p_id;
@@ -2518,6 +2520,10 @@ BEGIN
   END IF;
   IF j ? 'industry_id' AND j->>'industry_id' IS NOT NULL THEN
     RETURN (SELECT d.tenant_id FROM industries d WHERE d.id = (j->>'industry_id')::uuid);
+  END IF;
+  -- §43 (section 40): a claim's company is its capability's account's.
+  IF j ? 'capability_id' AND j->>'capability_id' IS NOT NULL THEN
+    RETURN (SELECT i.tenant_id FROM capabilities c JOIN institutions i ON i.id = c.institution_id WHERE c.id = (j->>'capability_id')::uuid);
   END IF;
   RETURN NULL;
 END $$;
@@ -2662,6 +2668,16 @@ BEGIN
         -- S7b (section 39): a story's withdrawal.
         WHEN 'story_records' THEN
           IF o->>'withdrawn_at' IS NULL AND n->>'withdrawn_at' IS NOT NULL THEN what := 'a story withdrawn'; END IF;
+        -- §43 (section 40): a catalog entry's status change, or its source recorded.
+        WHEN 'offerings' THEN
+          IF (o->'status') IS DISTINCT FROM (n->'status') THEN what := 'the entry made ' || (n->>'status');
+          ELSIF (o->'source_refs') IS DISTINCT FROM (n->'source_refs') THEN what := 'a source recorded';
+          END IF;
+        -- §43 (Brad, 9 Dec 2026): every change of a claim is a governance act.
+        WHEN 'capability_industry_measures' THEN
+          IF (o->'status') IS DISTINCT FROM (n->'status') THEN what := 'the claim made ' || (n->>'status');
+          ELSIF (o->'citation') IS DISTINCT FROM (n->'citation') OR (o->'source_class') IS DISTINCT FROM (n->'source_class') THEN what := 'a source recorded';
+          END IF;
         ELSE NULL;
       END CASE;
     END IF;
@@ -2727,7 +2743,9 @@ BEGIN
     'account_person_links', 'institution_facts', 'institution_entities', 'business_metrics',
     'industry_measure_exclusions', 'value_outcome_evidence', 'run_errata', 'customer_role_grants', 'system_exercise_marks', 'figure_findings',
     'policy_values', 'lens_policies', 'monetization_rates', 'roadmap_milestones', 'record_documents', 'outcome_withdrawals',
-    'research_clearances', 'story_records']
+    'research_clearances', 'story_records',
+    -- §43 (section 40)
+    'offerings', 'capability_industry_measures']
   LOOP
     EXECUTE format('DROP TRIGGER IF EXISTS %I ON %I', t || '_act_present', t);
     EXECUTE format('CREATE CONSTRAINT TRIGGER %I AFTER INSERT OR UPDATE ON %I DEFERRABLE INITIALLY DEFERRED '
@@ -4613,6 +4631,238 @@ DROP TRIGGER IF EXISTS story_records_no_delete ON story_records;
 CREATE TRIGGER story_records_no_delete BEFORE DELETE ON story_records
   FOR EACH ROW EXECUTE FUNCTION lvrf_block_delete('A story of record is on the record; it is withdrawn, never deleted.');
 
+-- ------------------------------------------------------------------
+-- 40. §43 (0057; LVRF_PLAN §43, approved by Brad 8 Dec 2026; Brad's rulings of 9 Dec 2026) — the solution catalog
+--     (placed before section 14 so the manifest includes these)
+-- ------------------------------------------------------------------
+-- offerings_guard (BEFORE INSERT OR UPDATE) — a catalog entry's legal transitions:
+--   INSERT       a draft, with no ratification or retirement marks. A NEW VERSION names the entry it would replace
+--                (supersedes_id): a current, ratified or active entry of the same company with the same key.
+--   draft        may be edited (its content and its source), proposed, ratified or retired. A ratification is the
+--   proposed     steward's, changes nothing but the status and its marks, and, for a new version, follows its
+--                predecessor's supersession in the same transaction.
+--   ratified     FROZEN (A3: a version is an event, not a state): it may only be activated (from ratified), superseded
+--   active       by a version that names it, or retired by the steward. Its SOURCE is frozen by its own clause (CR2).
+--   superseded,  final: nothing changes.
+--   retired, rejected, archived
+-- capability_industry_measures_guard (BEFORE INSERT OR UPDATE) — a claim (Brad, 9 Dec 2026): its text (CT), capability,
+--   measure, author and date are frozen from insert; its citation is written once, while a draft; its source class
+--   changes only while a draft (CR2); its status moves only forward, draft -> approved -> retired; approving and
+--   retiring are the steward's.
+-- offerings_act_present, capability_industry_measures_act_present — section 27's loop: every governed change of
+--   either table (a status change, a source recorded, a retirement, a supersession) has its act in the transaction.
+-- The CHECKs (offerings_source_class_known (CS), offerings_ratified_has_source (CR), offerings_status_requires_marks,
+-- offerings_retirement_is_complete, capability_industry_measures_* incl. _no_figure (CF)) are in db/schema.ts.
+--
+-- CONSEQUENCE: trigger count goes 233 -> 237 (offerings_guard, capability_industry_measures_guard, and the two
+-- _act_present from section 27's loop).
+
+CREATE OR REPLACE FUNCTION lvrf_offerings_guard() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+  steward uuid;
+  pred record;
+  succ record;
+  frozen_keys text[] := ARRAY['status', 'superseded_by_id', 'deleted_at', 'retired_by_person_id', 'retirement_reason',
+                              'updated_at', 'source_refs'];
+  marks_keys text[] := ARRAY['status', 'ratified_by_person_id', 'ratified_at', 'updated_at'];
+BEGIN
+  SELECT steward_person_id INTO steward FROM tenants WHERE id = NEW.tenant_id;
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.status IS DISTINCT FROM 'draft' OR NEW.ratified_by_person_id IS NOT NULL OR NEW.ratified_at IS NOT NULL
+       OR NEW.deleted_at IS NOT NULL OR NEW.superseded_by_id IS NOT NULL THEN
+      RAISE EXCEPTION 'LVRF: offerings: A catalog entry is entered as a draft; proposing, ratifying and retiring it are later acts.'
+        USING ERRCODE = 'check_violation', CONSTRAINT = 'offerings_guard';
+    END IF;
+    IF NEW.supersedes_id IS NOT NULL THEN
+      SELECT tenant_id, offering_key, status, deleted_at, superseded_by_id INTO pred FROM offerings WHERE id = NEW.supersedes_id;
+      IF NOT FOUND OR pred.tenant_id IS DISTINCT FROM NEW.tenant_id OR pred.offering_key IS DISTINCT FROM NEW.offering_key
+         OR pred.status NOT IN ('ratified', 'active') OR pred.deleted_at IS NOT NULL OR pred.superseded_by_id IS NOT NULL THEN
+        RAISE EXCEPTION 'LVRF: offerings: A new version replaces a current ratified entry of your company, with the same key.'
+          USING ERRCODE = 'check_violation', CONSTRAINT = 'offerings_guard';
+      END IF;
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  IF NEW.id IS DISTINCT FROM OLD.id OR NEW.tenant_id IS DISTINCT FROM OLD.tenant_id OR NEW.created_at IS DISTINCT FROM OLD.created_at
+     OR NEW.supersedes_id IS DISTINCT FROM OLD.supersedes_id THEN
+    RAISE EXCEPTION 'LVRF: offerings: A catalog entry''s identity, company, date and the version it replaces never change.'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'offerings_guard';
+  END IF;
+
+  IF OLD.status IN ('superseded', 'retired', 'rejected', 'archived') THEN
+    RAISE EXCEPTION 'LVRF: offerings: This catalog entry is % and final; nothing on it changes.', OLD.status
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'offerings_guard';
+  END IF;
+
+  -- A retirement, from any current state: the steward's, carrying its marks; nothing else changes.
+  IF NEW.status = 'retired' THEN
+    IF steward IS NULL OR NEW.retired_by_person_id IS DISTINCT FROM steward THEN
+      RAISE EXCEPTION 'LVRF: offerings: Only the steward retires a catalog entry.'
+        USING ERRCODE = 'check_violation', CONSTRAINT = 'offerings_guard';
+    END IF;
+    IF (to_jsonb(NEW) - ARRAY['status', 'deleted_at', 'retired_by_person_id', 'retirement_reason', 'updated_at'])
+       IS DISTINCT FROM (to_jsonb(OLD) - ARRAY['status', 'deleted_at', 'retired_by_person_id', 'retirement_reason', 'updated_at']) THEN
+      RAISE EXCEPTION 'LVRF: offerings: A retirement changes nothing else on the entry.'
+        USING ERRCODE = 'check_violation', CONSTRAINT = 'offerings_guard';
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  IF OLD.status IN ('draft', 'proposed') THEN
+    IF NEW.status NOT IN ('draft', 'proposed', 'ratified') OR (OLD.status = 'proposed' AND NEW.status = 'draft') THEN
+      RAISE EXCEPTION 'LVRF: offerings: A % entry can be edited, proposed, ratified or retired; not made %.', OLD.status, NEW.status
+        USING ERRCODE = 'check_violation', CONSTRAINT = 'offerings_guard';
+    END IF;
+    IF NEW.deleted_at IS NOT NULL OR NEW.retired_by_person_id IS NOT NULL OR NEW.superseded_by_id IS NOT NULL THEN
+      RAISE EXCEPTION 'LVRF: offerings: A draft is retired or replaced only by its own act.'
+        USING ERRCODE = 'check_violation', CONSTRAINT = 'offerings_guard';
+    END IF;
+    IF NEW.status = 'ratified' THEN
+      IF steward IS NULL OR NEW.ratified_by_person_id IS DISTINCT FROM steward THEN
+        RAISE EXCEPTION 'LVRF: offerings: Only the steward ratifies a catalog entry.'
+          USING ERRCODE = 'check_violation', CONSTRAINT = 'offerings_guard';
+      END IF;
+      IF (to_jsonb(NEW) - marks_keys) IS DISTINCT FROM (to_jsonb(OLD) - marks_keys) THEN
+        RAISE EXCEPTION 'LVRF: offerings: A ratification changes nothing but the entry''s status: what is ratified is what was reviewed.'
+          USING ERRCODE = 'check_violation', CONSTRAINT = 'offerings_guard';
+      END IF;
+      IF NEW.supersedes_id IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM offerings p WHERE p.id = NEW.supersedes_id AND p.superseded_by_id = NEW.id) THEN
+        RAISE EXCEPTION 'LVRF: offerings: A new version is ratified once the entry it replaces is superseded by it, in the same act.'
+          USING ERRCODE = 'check_violation', CONSTRAINT = 'offerings_guard';
+      END IF;
+      NEW.ratified_at := now();
+    ELSIF NEW.ratified_by_person_id IS NOT NULL OR NEW.ratified_at IS NOT NULL THEN
+      RAISE EXCEPTION 'LVRF: offerings: Only a ratification records who ratified the entry.'
+        USING ERRCODE = 'check_violation', CONSTRAINT = 'offerings_guard';
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  -- OLD.status IN ('ratified', 'active'): frozen.
+  -- CR2 begin: a ratified entry's source is never cleared or changed (Brad, 9 Dec 2026).
+  IF NEW.source_refs IS DISTINCT FROM OLD.source_refs THEN
+    RAISE EXCEPTION 'LVRF: offerings: A ratified entry''s source cannot be cleared or changed. To change it, draft a new version.'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'offerings_guard';
+  END IF;
+  -- CR2 end
+  IF (to_jsonb(NEW) - frozen_keys) IS DISTINCT FROM (to_jsonb(OLD) - frozen_keys) THEN
+    RAISE EXCEPTION 'LVRF: offerings: A ratified entry is frozen. To change it, draft a new version; the steward ratifies it.'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'offerings_guard';
+  END IF;
+  IF NEW.status = OLD.status AND NEW.superseded_by_id IS NOT DISTINCT FROM OLD.superseded_by_id
+     AND NEW.deleted_at IS NOT DISTINCT FROM OLD.deleted_at THEN
+    RETURN NEW;
+  END IF;
+  IF NEW.status = 'active' AND OLD.status = 'ratified' AND NEW.superseded_by_id IS NULL AND NEW.deleted_at IS NULL THEN
+    RETURN NEW;
+  END IF;
+  IF NEW.status = 'superseded' AND NEW.superseded_by_id IS NOT NULL AND NEW.deleted_at IS NULL THEN
+    SELECT tenant_id, supersedes_id INTO succ FROM offerings WHERE id = NEW.superseded_by_id;
+    IF NOT FOUND OR succ.tenant_id IS DISTINCT FROM NEW.tenant_id OR succ.supersedes_id IS DISTINCT FROM OLD.id THEN
+      RAISE EXCEPTION 'LVRF: offerings: An entry is superseded only by the new version drafted to replace it.'
+        USING ERRCODE = 'check_violation', CONSTRAINT = 'offerings_guard';
+    END IF;
+    RETURN NEW;
+  END IF;
+  RAISE EXCEPTION 'LVRF: offerings: A % entry can be activated, superseded by its new version or retired; not made %.', OLD.status, NEW.status
+    USING ERRCODE = 'check_violation', CONSTRAINT = 'offerings_guard';
+END $$;
+
+DROP TRIGGER IF EXISTS offerings_guard ON offerings;
+CREATE TRIGGER offerings_guard BEFORE INSERT OR UPDATE ON offerings
+  FOR EACH ROW EXECUTE FUNCTION lvrf_offerings_guard();
+
+CREATE OR REPLACE FUNCTION lvrf_capability_claim_guard() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+  steward uuid;
+BEGIN
+  SELECT t.steward_person_id INTO steward
+    FROM capabilities c JOIN institutions i ON i.id = c.institution_id JOIN tenants t ON t.id = i.tenant_id
+   WHERE c.id = NEW.capability_id;
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.status IS DISTINCT FROM 'draft' OR NEW.approved_by_person_id IS NOT NULL OR NEW.approved_at IS NOT NULL
+       OR NEW.retired_by_person_id IS NOT NULL OR NEW.retired_at IS NOT NULL OR NEW.retirement_reason IS NOT NULL THEN
+      RAISE EXCEPTION 'LVRF: capability_industry_measures: A claim is made as a draft; approving and retiring it are later acts.'
+        USING ERRCODE = 'check_violation', CONSTRAINT = 'capability_industry_measures_guard';
+    END IF;
+    RETURN NEW;
+  END IF;
+  -- CT begin: the claim's text never changes (Brad, 9 Dec 2026).
+  IF NEW.claim IS DISTINCT FROM OLD.claim THEN
+    RAISE EXCEPTION 'LVRF: capability_industry_measures: A claim''s words never change once it is made. Retire it and make a new claim.'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'capability_industry_measures_guard';
+  END IF;
+  -- CT end
+  IF NEW.id IS DISTINCT FROM OLD.id OR NEW.capability_id IS DISTINCT FROM OLD.capability_id
+     OR NEW.industry_measure_id IS DISTINCT FROM OLD.industry_measure_id OR NEW.claimed_by_person_id IS DISTINCT FROM OLD.claimed_by_person_id
+     OR NEW.claimed_at IS DISTINCT FROM OLD.claimed_at THEN
+    RAISE EXCEPTION 'LVRF: capability_industry_measures: A claim''s capability, measure, author and date never change.'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'capability_industry_measures_guard';
+  END IF;
+  IF OLD.status = 'retired' THEN
+    RAISE EXCEPTION 'LVRF: capability_industry_measures: This claim is retired and final; nothing on it changes.'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'capability_industry_measures_guard';
+  END IF;
+  IF NEW.status IS DISTINCT FROM OLD.status
+     AND NOT ((OLD.status = 'draft' AND NEW.status IN ('approved', 'retired')) OR (OLD.status = 'approved' AND NEW.status = 'retired')) THEN
+    RAISE EXCEPTION 'LVRF: capability_industry_measures: A claim moves only forward, from draft to approved to retired; never back.'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'capability_industry_measures_guard';
+  END IF;
+  IF OLD.citation IS NOT NULL AND NEW.citation IS DISTINCT FROM OLD.citation THEN
+    RAISE EXCEPTION 'LVRF: capability_industry_measures: A claim''s citation, once recorded, never changes.'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'capability_industry_measures_guard';
+  END IF;
+  IF OLD.status <> 'draft' AND OLD.citation IS NULL AND NEW.citation IS NOT NULL THEN
+    RAISE EXCEPTION 'LVRF: capability_industry_measures: A claim''s citation is recorded while it is a draft.'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'capability_industry_measures_guard';
+  END IF;
+  -- CR2 begin: an approved claim's source class is never changed or cleared (Brad, 9 Dec 2026).
+  IF OLD.status <> 'draft' AND NEW.source_class IS DISTINCT FROM OLD.source_class THEN
+    RAISE EXCEPTION 'LVRF: capability_industry_measures: An approved claim''s source cannot be cleared or changed.'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'capability_industry_measures_guard';
+  END IF;
+  -- CR2 end
+  IF OLD.approved_by_person_id IS NOT NULL AND (NEW.approved_by_person_id IS DISTINCT FROM OLD.approved_by_person_id
+     OR NEW.approved_at IS DISTINCT FROM OLD.approved_at) THEN
+    RAISE EXCEPTION 'LVRF: capability_industry_measures: Who approved a claim, and when, never changes.'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'capability_industry_measures_guard';
+  END IF;
+  IF OLD.status = 'draft' AND NEW.status = 'approved' THEN
+    IF steward IS NULL OR NEW.approved_by_person_id IS DISTINCT FROM steward THEN
+      RAISE EXCEPTION 'LVRF: capability_industry_measures: Only the steward approves a claim.'
+        USING ERRCODE = 'check_violation', CONSTRAINT = 'capability_industry_measures_guard';
+    END IF;
+    IF NEW.citation IS DISTINCT FROM OLD.citation OR NEW.source_class IS DISTINCT FROM OLD.source_class THEN
+      RAISE EXCEPTION 'LVRF: capability_industry_measures: An approval changes nothing but the claim''s status: its source is recorded first.'
+        USING ERRCODE = 'check_violation', CONSTRAINT = 'capability_industry_measures_guard';
+    END IF;
+    NEW.approved_at := now();
+  ELSIF OLD.approved_by_person_id IS NULL AND (NEW.approved_by_person_id IS NOT NULL OR NEW.approved_at IS NOT NULL) THEN
+    RAISE EXCEPTION 'LVRF: capability_industry_measures: Only an approval records who approved the claim.'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'capability_industry_measures_guard';
+  END IF;
+  IF NEW.status = 'retired' AND OLD.status <> 'retired' THEN
+    IF steward IS NULL OR NEW.retired_by_person_id IS DISTINCT FROM steward THEN
+      RAISE EXCEPTION 'LVRF: capability_industry_measures: Only the steward retires a claim.'
+        USING ERRCODE = 'check_violation', CONSTRAINT = 'capability_industry_measures_guard';
+    END IF;
+    IF NEW.citation IS DISTINCT FROM OLD.citation OR NEW.source_class IS DISTINCT FROM OLD.source_class THEN
+      RAISE EXCEPTION 'LVRF: capability_industry_measures: A retirement changes nothing else on the claim.'
+        USING ERRCODE = 'check_violation', CONSTRAINT = 'capability_industry_measures_guard';
+    END IF;
+    NEW.retired_at := now();
+  END IF;
+  RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS capability_industry_measures_guard ON capability_industry_measures;
+CREATE TRIGGER capability_industry_measures_guard BEFORE INSERT OR UPDATE ON capability_industry_measures
+  FOR EACH ROW EXECUTE FUNCTION lvrf_capability_claim_guard();
+
 -- 14. 2.0 item 4 — hardening manifest: what THIS run applied
 -- ------------------------------------------------------------------
 -- WHY: on 23 August five triggers sat DECLARED above and ABSENT from the
@@ -4728,7 +4978,9 @@ COMMIT;
 --   37: business_metrics_basis_note_own — 1
 --   38: person_credentials_needs_email, persons_email_rules — 2
 --   39: story_records_guard, _audit, _no_delete, _act_present (section 27's loop) — 4
---   Total: 233 distinct triggers (229 before section 39: story_records' four, +4; 227 before section 38: person_credentials_needs_email and persons_email_rules, +2; 226 before section 37: business_metrics_basis_note_own, +1; 210 before section 36: research_clearances' five, research_calls' four,
+--   40: offerings_guard, capability_industry_measures_guard, and offerings_act_present and
+--   capability_industry_measures_act_present (section 27's loop) — 4
+--   Total: 237 distinct triggers (233 before section 40: the catalog's two guards and two act checks, +4; 229 before section 39: story_records' four, +4; 227 before section 38: person_credentials_needs_email and persons_email_rules, +2; 226 before section 37: business_metrics_basis_note_own, +1; 210 before section 36: research_clearances' five, research_calls' four,
 --   research_imports_call_matches, research_call_claims' four and research_process_refusals' two, +16; 209 before section 35: value_runs_hypothesis_current, +1; 204 before section 34: value_outcomes_spine_guard and outcome_withdrawals' four, +5;
 --   186 before section 33: four tables × audit, no_delete, guard, act_present, and
 --   record_documents guard and act_present, +18). (0024 took it 78 -> 82: institution_facts
@@ -4755,7 +5007,8 @@ COMMIT;
 -- table this file truncates and repopulates every run would make the
 -- TRUNCATE in section 14 fail. Total stays 229.
 --
--- Expect 333 rows here (330 before section 38: person_credentials_needs_email I, persons_email_rules I and U, +3. 329 before section 37: business_metrics_basis_note_own U, +1. 328 before section 35: value_runs_hypothesis_current I, +1. 320 before section 34: value_outcomes_spine_guard U, outcome_withdrawals audit I+U, no_delete D,
+-- Expect 368 rows here, read on a clone at §43 (360 before section 40: offerings_guard I and U, capability_industry_measures_guard I and U,
+-- and the two _act_present I and U, +8; the 333 below predates sections 36 and 39 and was not updated by them. Was: 330 before section 38: person_credentials_needs_email I, persons_email_rules I and U, +3. 329 before section 37: business_metrics_basis_note_own U, +1. 328 before section 35: value_runs_hypothesis_current I, +1. 320 before section 34: value_outcomes_spine_guard U, outcome_withdrawals audit I+U, no_delete D,
 -- guard I+U, act_present I+U, +8. 288 before section 33: +32, the four tables' audit I+U, no_delete D, guard I+U, act_present I+U
 -- (7 each), and record_documents guard I+U and act_present I+U. 287 before section 32: value_runs_case_current U, +1. 284 before 0046: industries_act_present I+U, industries_steward_only I: +3. 281 before 0045; section 30 adds evidence_final I+U, the about guard I: +3. 274 before 0044; section 29 adds figure_findings guard I, immutable U, audit I+U,
 -- no_delete D, act_present I+U: +7. 260 before 0043; section 28 adds customer_role_grants guard I+U, audit I+U, no_delete D,

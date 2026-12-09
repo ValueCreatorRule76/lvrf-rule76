@@ -1,4 +1,9 @@
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
+import { ClaimedOfferings } from '../components/ClaimedOfferings';
+import { fetchPackClaimed, type PackClaimed } from '../api/catalog';
+
+// §43: the offerings claimed to move each measure, read once for the page and shown after each entry's levers.
+const PackClaimedContext = createContext<PackClaimed | null>(null);
 import { splitMeasureName } from '../lib/measureName';
 import { useParams } from 'react-router-dom';
 import { useActor } from '../actor/ActorContext';
@@ -109,6 +114,11 @@ function RetireEntry({ measure, onRetired }: { measure: IndustryMeasure; onRetir
 // the sentence read aloud; confounders gets its own labeled, bordered
 // block because it is the sentence that stops an overclaim, and burying
 // it beside the definition is how an overclaim happens.
+function PackClaimedPanel({ measureId }: { measureId: string }) {
+  const claimed = useContext(PackClaimedContext);
+  return claimed ? <ClaimedOfferings panel={claimed.measures[measureId]} company={claimed.tenant_name} subject="measure" headingLevel={4} /> : null;
+}
+
 function MeasureEntry({ measure, onRetired, offerings }: { measure: IndustryMeasure; onRetired: () => void; offerings: CatalogOffering[] }) {
   const m = measure;
   return (
@@ -179,6 +189,7 @@ function MeasureEntry({ measure, onRetired, offerings }: { measure: IndustryMeas
 
       {/* O1: the entry's value levers and, per lever, its solutions. */}
       <PackLevers measure={m} offerings={offerings} onChanged={onRetired} />
+      <PackClaimedPanel measureId={m.id} />
       <RetireEntry measure={m} onRetired={onRetired} />
     </div>
   );
@@ -373,6 +384,8 @@ export function IndustryPackPage() {
   const [result, setResult] = useState<
     Awaited<ReturnType<typeof fetchIndustryPack>> | null
   >(null);
+  const [claimed, setClaimed] = useState<PackClaimed | null>(null);
+  useEffect(() => { if (slug && actor) fetchPackClaimed(slug).then(setClaimed); }, [slug, actor]);
 
   useEffect(() => {
     if (!slug || !actor) return;
@@ -433,7 +446,7 @@ export function IndustryPackPage() {
         record at two or more accounts. Nothing in this pack is ratified today.
       </p>
 
-      <PackBody pack={pack} onRetired={refreshPack} />
+      <PackClaimedContext.Provider value={claimed}><PackBody pack={pack} onRetired={refreshPack} /></PackClaimedContext.Provider>
 
       <PackResearch industry={pack.industry} onPackChanged={refreshPack} />
     </div>

@@ -14,6 +14,8 @@ import { PrintClose, PrintCover, PrintRecordLine, PrintStats } from '../componen
 import { printFontsReady } from '../components/print/printFonts';
 import { KICKER_PRINT, MARGINS_NOTE, NOT_RECORDED } from '../components/print/printText';
 import { ERRATUM_MEANING } from '../lib/erratumMeaning';
+import { ClaimedOfferings } from '../components/ClaimedOfferings';
+import { fetchRunClaimed, type RunClaimed } from '../api/catalog';
 
 /**
  * B3 (P6; LVRF_PLAN §19) — /runs/:id/case: one run's value case, read from its sealed payload, through a lens.
@@ -152,6 +154,9 @@ export function ValueCasePage() {
   const [d, setD] = useState<ValueCase | 'not_found' | 'error' | null>(null);
   const [curve, setCurve] = useState<Parameters<typeof ConfidenceCurve>[0]['points'] | null>(null);
   const [printNote, setPrintNote] = useState<string | null>(null);
+  // §43 (D4): the offerings claimed to move this outcome, read apart from the case; on screen only, never printed or sealed.
+  const [claimed, setClaimed] = useState<RunClaimed | null>(null);
+  useEffect(() => { if (id) fetchRunClaimed(id).then(setClaimed); }, [id]);
   // §39 (D1): the print request this print is recorded as, set only by the Print button once the request is recorded, and
   // cleared after the print, so the browser's own print (Cmd+P, File › Print) prints "not a recorded print".
   const [printRequest, setPrintRequest] = useState<string | null>(null);
@@ -442,6 +447,7 @@ export function ValueCasePage() {
             {/* S3, change 3: the disclaimer first, under its heading; the tagline below it, smaller. */}
             <PrintClose heading="About this document" text={disclaimer} />
 
+            {claimed && <div className="print:hidden" data-testid="claimed-screen-only"><ClaimedOfferings panel={claimed} company={claimed.tenant_name} subject="outcome" headingLevel={2} /></div>}
             <div className="print:hidden"><CaseInputs vc={d} actorIsSteward={Boolean(actor?.is_steward)} stewardName={actor?.steward_name ?? null} actorName={actor?.full_name ?? null} onDone={load} /></div>
           </div>
         </td></tr></tbody>

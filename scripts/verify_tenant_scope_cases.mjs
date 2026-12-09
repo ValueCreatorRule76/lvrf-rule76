@@ -61,6 +61,33 @@ const note = (s) => `${s} — ${MARK}`;
 // kind 'special': its own check, run where noted.
 
 const CASES = [
+  // ---- §43: the solution catalog. A's offerings, claims and catalog research are A's alone. The acts' controls send
+  // an unknown field (refused after the entry is found, before anything is written), so A's own request proves the row.
+  { route: 'GET /api/catalog', kind: 'list', path: '/api/catalog', aIds: [E.OFF_A, E.CLAIM_A, E.RRO_A], bIds: [] },
+  { route: 'GET /api/value-runs/:runId/claimed-offerings', kind: 'id', path: `/api/value-runs/${E.RUN_A}/claimed-offerings`,
+    notFound: [404, `run ${E.RUN_A} not found`], target: ['value_runs', E.RUN_A] },
+  { route: 'GET /api/institutions/:institutionId/claimed-offerings', kind: 'id', path: `/api/institutions/${E.INST_A}/claimed-offerings`,
+    notFound: [404, `account ${E.INST_A} not found`], target: ['institutions', E.INST_A] },
+  // By slug, tenant in the WHERE: another tenant's slug is simply not found, nothing to log.
+  { route: 'GET /api/industries/:slug/claimed-offerings', kind: 'id', path: `/api/industries/${E.SLUG_A}/claimed-offerings`,
+    notFound: [404, `industry '${E.SLUG_A}' not found`], target: null },
+  ...['edit', 'source', 'propose', 'ratify', 'activate', 'retire', 'versions'].map((a) => (
+    { route: `POST /api/offerings/:id/${a}`, kind: 'id', path: `/api/offerings/${E.OFF_A}/${a}`, body: { p3_unknown_field: MARK },
+      notFound: [404, `catalog entry ${E.OFF_A} not found`], target: ['offerings', E.OFF_A] })),
+  ...['source', 'approve', 'retire'].map((a) => (
+    { route: `POST /api/capability-claims/:id/${a}`, kind: 'id', path: `/api/capability-claims/${E.CLAIM_A}/${a}`, body: { p3_unknown_field: MARK },
+      notFound: [404, `claim ${E.CLAIM_A} not found`], target: ['capability_industry_measures', E.CLAIM_A] })),
+  // The review routes' controls send a note too short (refused once the result is found).
+  { route: 'POST /api/catalog-research-results/:id/accept', kind: 'id', path: `/api/catalog-research-results/${E.RRO_A}/accept`,
+    body: { review_note: note('P3 verification'), fields: ['offering_key', 'name', 'family', 'description', 'source'] }, controlBody: { review_note: 'short', fields: [] },
+    notFound: [404, `research result ${E.RRO_A} not found`], target: ['research_results', E.RRO_A] },
+  { route: 'POST /api/catalog-research-results/:id/reject', kind: 'id', path: `/api/catalog-research-results/${E.RRO_A}/reject`,
+    body: { review_note: note('P3 verification') }, controlBody: { review_note: 'short' },
+    notFound: [404, `research result ${E.RRO_A} not found`], target: ['research_results', E.RRO_A] },
+  // Create-only, in the actor's tenant, from the actor's tenant's rows: its own check, in G.
+  { route: 'POST /api/catalog/research-prompts', kind: 'special' },
+  // The paste names a prompt in its body: the body case below (another tenant's prompt answered as an unknown one).
+  { route: 'POST /api/catalog/research-results', kind: 'special' },
   // ---- S7b (§27): the story of record. A story's account and its row are the tenant's alone.
   { route: 'GET /api/institutions/:institutionId/story-draft', kind: 'id', path: `/api/institutions/${E.INST_A}/story-draft`,
     notFound: [404, `account ${E.INST_A} not found`], target: ['institutions', E.INST_A] },
@@ -363,6 +390,10 @@ const CASES = [
 // helper logs (a slug lookup scoped in the WHERE is not).
 const UNKNOWN = '00000000-0000-4000-8000-000000000000';
 const BODY_CASES = [
+  // §43: a catalog paste naming another tenant's offering prompt (A's own path: there is no path id).
+  { name: 'catalog paste: prompt_id of another tenant', path: '/api/catalog/research-results',
+    body: (id) => ({ raw_text: JSON.stringify({ prompt_id: id, tenant: 'x', research_query: 'q', query_as_executed: 'q', research_tool: 't', offerings: [] }) }),
+    other: E.OPROMPT_B, logged: null },
   { name: 'claim: industry_measure_id of another tenant', path: `/api/capabilities/${E.CAP_A}/industry-measures`,
     body: (id) => ({ industry_measure_id: id, claim: note('P3') }), other: E.MEASURE_OTHER, logged: ['industry_measures'] },
   { name: 'pack basis: industry_measure_id of another tenant', path: `/api/business-metrics/${E.METRIC_A}/pack-basis`,
@@ -412,7 +443,7 @@ extra.length === 0 ? ok('no case for a route that does not exist') : bad(`cases 
 
 step("B. Tenant B against tenant A's rows — nothing written, nothing recorded as a refusal");
 const auditBefore = q('SELECT coalesce(max(id), 0) FROM audit_log');
-const refusalsBefore = q('SELECT count(*) FROM refusals');
+const refusalsBefore = q("SELECT count(*) FROM refusals WHERE NOT (source = 'parser' AND endpoint = 'POST /api/catalog/research-results')");
 for (const c of CASES.filter((x) => x.kind === 'id')) {
   const before = logText().length;
   const r = await call(cookieB, c.route.split(' ')[0], c.path, c.body);
@@ -487,8 +518,14 @@ for (const c of BODY_CASES) {
     ? ok("validate: metric.owner_person_id = A's CUSTOMER-SIDE person passes the owner check")
     : bad(`customer-side owner on validate -> ${v.status} ${JSON.stringify(v.message)}`);
 }
-const refusalsAfter = q('SELECT count(*) FROM refusals');
-refusalsAfter === refusalsBefore ? ok(`no mismatch recorded in refusals (${refusalsBefore} before and after)`) : bad(`refusals ${refusalsBefore} -> ${refusalsAfter}`);
+// §43: the catalog paste records a parser refusal of the actor's own request (C's body case: A's paste naming B's
+// prompt, then an unknown one). Those two are A's own, in A's tenant, word for word alike apart from the id; every
+// other refusal counts as a mismatch recorded.
+const PASTE = "source = 'parser' AND endpoint = 'POST /api/catalog/research-results'";
+const refusalsAfter = q(`SELECT count(*) FROM refusals WHERE NOT (${PASTE})`);
+const pastes = q(`SELECT count(*) || '|' || count(DISTINCT tenant_id) || '|' || bool_and(tenant_id = '${E.TENANT_A}' AND actor_person_id = '${E.STAFF_A}') || '|' || count(DISTINCT replace(replace(message, '${E.OPROMPT_B}', 'X'), '${UNKNOWN}', 'X')) FROM refusals WHERE ${PASTE}`);
+pastes === '2|1|true|1' ? ok("the catalog paste's body case: A's two parser refusals of its own paste, in A's tenant, alike apart from the id") : bad(`catalog paste refusals: ${pastes}`);
+refusalsAfter === refusalsBefore ? ok(`no mismatch recorded in refusals (${refusalsBefore} before and after, the paste's own two apart)`) : bad(`refusals ${refusalsBefore} -> ${refusalsAfter} (the paste's own two apart)`);
 logText().includes(MARK) ? bad('a request body reached the server log') : ok('no request body in the server log (marker absent)');
 
 step("D. Controls: A's identical requests find the row (not the not-found answer)");
@@ -548,6 +585,20 @@ step("F. C3's batches take the actor's tenant: B can neither mark nor record err
   const marksAfter = q('SELECT count(*) FROM system_exercise_marks');
   const errataAfter = q('SELECT count(*) FROM run_errata');
   marksAfter === marksBefore && errataAfter === errataBefore ? ok(`nothing marked, no erratum recorded (marks ${marksBefore}, errata ${errataBefore})`) : bad(`marks ${marksBefore} -> ${marksAfter}; errata ${errataBefore} -> ${errataAfter}`);
+}
+
+step("G. §43: B's catalog research prompt is B's own, generated from B's rows only");
+{
+  const keysA = q(`SELECT string_agg(offering_key, ',') FROM offerings WHERE tenant_id = '${E.TENANT_A}'`).split(',').filter(Boolean);
+  const r = await call(cookieB, 'POST', '/api/catalog/research-prompts', {});
+  const tenant = r.json?.prompt_id ? q(`SELECT tenant_id FROM research_prompts WHERE id = '${r.json.prompt_id}'`) : '';
+  const leaked = keysA.filter((k) => (r.json?.prompt ?? '').includes(k));
+  r.status === 201 && tenant === E.TENANT_B && leaked.length === 0
+    ? ok(`B -> 201, the prompt in tenant B, naming none of A's ${keysA.length} offering keys`)
+    : bad(`B's prompt -> ${r.status} tenant ${tenant}; A's keys in it: ${leaked.slice(0, 3).join(', ')}`);
+  const g = await call(cookieB, 'GET', '/api/catalog');
+  const seen = (g.json?.research ?? []).some((x) => x.id === E.RRO_A) || (g.json?.entries ?? []).some((x) => keysA.includes(x.offering_key));
+  !seen ? ok("B's catalog holds none of A's entries or research") : bad("B's catalog shows A's rows");
 }
 
 console.log(`\n==> cases ${PASS} passed, ${FAIL} failed`);

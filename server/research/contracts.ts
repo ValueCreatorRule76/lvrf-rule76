@@ -687,3 +687,142 @@ export function buildAccountPrompt(inputs: AccountPromptInputs): string {
   lines.push('');
   return lines.join('\n');
 }
+
+/* ================================================================== */
+/* The offering contract (§43, 0057): the tenant's own catalog         */
+/* ================================================================== */
+
+/**
+ * CATALOG RESEARCH (LVRF_PLAN §43.3): what research may say about the tenant's OWN catalog, from its published pages
+ * only. An entry: its key, name, family, a description, what it can evidence (evidence class, verification source,
+ * artifacts), and the published page it came from with the date it was retrieved. Never a customer, never a result,
+ * never a figure (D5: a description with a percentage or an amount of money is refused, at parse and at accept).
+ *
+ * The source class is fixed by the contract: research from a public page is the published catalog (D1). Material
+ * under the SOW is never researched; a person records it on the catalog page.
+ *
+ * An accepted entry becomes a DRAFT (offeringWriter.ts), never ratified. Acceptance is per field: the reviewer names
+ * the fields taken; the key, name, family, description and source are always among them, and a field not taken is
+ * left at its empty value (evidence class 'none', verification source 'none', no artifacts).
+ */
+export const OFFERING_CONTRACT_VERSION = 1;
+export const OFFERING_PROMPT_TEMPLATE_VERSION = 1;
+export const OFFERING_FAMILIES = ['platform', 'assessment', 'practice', 'coaching', 'instructor_led', 'program', 'content', 'enabler'] as const;
+export const OFFERING_EVIDENCE_CLASSES = ['none', 'consumption', 'assessed', 'demonstrated', 'applied'] as const;
+export const OFFERING_VERIFICATION_SOURCES = ['none', 'vendor_platform', 'human_observer', 'third_party', 'customer_system'] as const;
+/** The fields of one entry. The first five are always taken on accept. */
+export const OFFERING_FIELDS = ['offering_key', 'name', 'family', 'description', 'source',
+  'evidence_class', 'verification_source', 'evidence_artifacts'] as const;
+export const OFFERING_REQUIRED_ON_ACCEPT = ['offering_key', 'name', 'family', 'description', 'source'] as const;
+export type OfferingField = (typeof OFFERING_FIELDS)[number];
+export const OFFERING_KEY = /^[a-z][a-z0-9_]{2,62}$/;
+/** D5: a percentage or an amount of money (the same terms as capability_industry_measures_no_figure). */
+export const FIGURE = /[0-9][0-9.,]*\s*(%|percent|per cent|pct)|[$£€¥]\s*[0-9]|[0-9][0-9.,]*\s*((thousand|million|billion|bn|k|m)\s*)?(usd|eur|gbp|dollars|euros)([^a-z]|$)/i;
+
+export interface ResearchedOffering {
+  offering_key: string; name: string; family: (typeof OFFERING_FAMILIES)[number]; description: string;
+  source: { class: 'published_catalog'; url: string; retrieved_at: string };
+  evidence_class: (typeof OFFERING_EVIDENCE_CLASSES)[number]; verification_source: (typeof OFFERING_VERIFICATION_SOURCES)[number];
+  evidence_artifacts: string[];
+}
+
+/** One entry, in 'parse' or 'accept' mode (accept also refuses an unknown key). Returns null with issues pushed. */
+export function validateOffering(raw: unknown, path: string, mode: GateMode, issues: Issues): ResearchedOffering | null {
+  if (!isRec(raw)) { issues.push(`${path} must be an object`); return null; }
+  const before = issues.length;
+  const r = reader(raw, path, mode, [...OFFERING_FIELDS], issues);
+  if (mode === 'parse') for (const k of Object.keys(raw)) if (!(OFFERING_FIELDS as readonly string[]).includes(k)) issues.push(unknownKeyMessage(path, k, [...OFFERING_FIELDS]));
+  const key = r.str('offering_key');
+  if (key !== undefined && !OFFERING_KEY.test(key)) issues.push(`${path}.offering_key must be lower case letters, digits and underscores, 3 to 63 characters, starting with a letter`);
+  const name = r.str('name');
+  const family = r.oneOf('family', OFFERING_FAMILIES);
+  const description = r.str('description');
+  if (description !== undefined && FIGURE.test(description)) issues.push(`${path}.description carries a figure (a percentage or an amount of money). A catalog entry says what the offering is and how it works, never a result.`);
+  const evidenceClass = r.oneOf('evidence_class', OFFERING_EVIDENCE_CLASSES);
+  const verificationSource = r.oneOf('verification_source', OFFERING_VERIFICATION_SOURCES);
+  const artifacts = r.list('evidence_artifacts');
+  let source: ResearchedOffering['source'] | undefined;
+  const s = raw['source'];
+  if (s === undefined) issues.push(missingMessage(mode, `${path}.source`));
+  else if (!isRec(s)) issues.push(`${path}.source must be an object: { class, url, retrieved_at }`);
+  else {
+    for (const k of Object.keys(s)) if (!['class', 'url', 'retrieved_at'].includes(k)) issues.push(`${path}.source.${k} is not a source field (class, url, retrieved_at)`);
+    if (s['class'] !== 'published_catalog') {
+      issues.push(`${path}.source.class must be "published_catalog": research takes entries only from the company's published catalog. Statement of work material is recorded by a person on the catalog page; customer data and anything else are never a source.`);
+    }
+    if (typeof s['url'] !== 'string' || !/^https:\/\/\S+$/.test(s['url'])) issues.push(`${path}.source.url must be the https address of the published page`);
+    if (typeof s['retrieved_at'] !== 'string' || !DATE.test(s['retrieved_at']) || Number.isNaN(new Date(`${s['retrieved_at']}T00:00:00Z`).getTime())) {
+      issues.push(`${path}.source.retrieved_at must be the date the page was read, YYYY-MM-DD`);
+    }
+    if (issues.length === before) source = { class: 'published_catalog', url: s['url'] as string, retrieved_at: s['retrieved_at'] as string };
+  }
+  if (evidenceClass !== undefined && verificationSource !== undefined && !['none', 'consumption'].includes(evidenceClass) && verificationSource === 'none') {
+    issues.push(`${path}: an offering that evidences more than consumption names its verification source`);
+  }
+  if (evidenceClass !== undefined && artifacts !== undefined && evidenceClass !== 'none' && artifacts.length === 0) {
+    issues.push(`${path}: an offering that evidences anything names at least one artifact`);
+  }
+  if (issues.length !== before) return null;
+  return { offering_key: key!, name: name!.trim(), family: family!, description: description!.trim(), source: source!,
+    evidence_class: evidenceClass!, verification_source: verificationSource!, evidence_artifacts: artifacts!.map((a) => a.trim()) };
+}
+
+export interface OfferingPromptInputs {
+  promptId: string;
+  tenant: { name: string };
+  /** The catalog's current entries (draft, proposed, ratified or active; not a pending version). */
+  entries: { offering_key: string; name: string }[];
+  /** The industries' pack measures, by name: what an entry's capability might move. Industry-level, never an account's. */
+  measures: { industry: string; name: string }[];
+}
+
+/**
+ * The catalog research prompt, generated from live rows and this contract, never hand-written. Deterministic: the same
+ * rows give the same text. It names no account and no capability of an account: those are customer records, and a
+ * prompt is run outside LVRF.
+ */
+export function buildOfferingPrompt(inputs: OfferingPromptInputs): string {
+  const entries = [...inputs.entries].sort((a, b) => cmp(a.offering_key, b.offering_key));
+  const measures = [...inputs.measures].sort((a, b) => cmp(a.industry, b.industry) || cmp(a.name, b.name));
+  const envelope = {
+    prompt_id: inputs.promptId,
+    tenant: inputs.tenant.name,
+    research_query: '<this prompt\'s task, in one sentence>',
+    query_as_executed: '<the searches you actually ran>',
+    research_tool: '<your name and version>',
+    offerings: [{
+      offering_key: '<lower_case_key>', name: '<the offering\'s name, as published>',
+      family: `<one of: ${OFFERING_FAMILIES.join(', ')}>`, description: '<what it is and how it works, in two sentences; no figures>',
+      evidence_class: `<one of: ${OFFERING_EVIDENCE_CLASSES.join(', ')}>`, verification_source: `<one of: ${OFFERING_VERIFICATION_SOURCES.join(', ')}>`,
+      evidence_artifacts: ['<an artifact the offering emits, e.g. an assessment score report; or [] if none>'],
+      source: { class: 'published_catalog', url: '<https address of the published page>', retrieved_at: '<YYYY-MM-DD you read it>' },
+    }],
+  };
+  const company = inputs.tenant.name;
+  return [
+    `LVRF catalog research — ${company}`,
+    `Prompt ${inputs.promptId} · offering contract v${OFFERING_CONTRACT_VERSION} · template v${OFFERING_PROMPT_TEMPLATE_VERSION}`,
+    '',
+    `TASK. From ${company}'s own published pages, list the learning offerings it sells: each one's name, what it`,
+    'is and how it works, and what it can evidence about a learner. Each one you return is reviewed by a person, field by',
+    'field, before it enters the catalog as a draft; none is accepted on your word, and none is approved by research.',
+    '',
+    `ALREADY IN THE CATALOG (${entries.length}). Do not return these again.`,
+    ...(entries.length ? entries.map((e) => `- ${e.offering_key}: ${e.name}`) : ['- (none)']),
+    '',
+    `PACK MEASURES (${measures.length}), for context only: the industry measures a capability might move. Do not claim`,
+    'that an offering moves any of them; a person makes that claim, separately.',
+    ...(measures.length ? measures.map((m) => `- ${m.industry}: ${m.name}`) : ['- (none)']),
+    '',
+    'RULES.',
+    `- Only ${company}'s own published pages are a source. Never a customer's material, never a case study's`,
+    '  figures, never a third party\'s description.',
+    '- No figures in a description: no percentage, no amount of money, no "x% improvement". Say how it works.',
+    '- An offering you cannot point to on a published page, leave out. Do not invent a page, a date or an artifact.',
+    `- Return "prompt_id" exactly as shown below: "${inputs.promptId}".`,
+    '',
+    'Return ONE JSON object of exactly this shape, and nothing else:',
+    JSON.stringify(envelope, null, 2),
+    '',
+  ].join('\n');
+}

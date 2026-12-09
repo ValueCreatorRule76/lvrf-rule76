@@ -23,7 +23,9 @@ export type GovernanceAct =
   | 'measure' | 'lock' | 'retire' | 'exclude' | 'mark' | 'link' | 'correct' | 'record_erratum' | 'grant' | 'find' | 'state_about' | 'add_industry'
   | 'record_rate' | 'plan' | 'share'
   // S2 (§21): the steward clears a subject for research with Claude, or withdraws it.
-  | 'clear' | 'withdraw_clearance';
+  | 'clear' | 'withdraw_clearance'
+  // §43: the solution catalog.
+  | 'propose' | 'record_source';
 
 export const ROUTE_ACTS: Readonly<Record<string, readonly GovernanceAct[] | 'create-only'>> = {
   // Research: the import, and the review of each result.
@@ -103,6 +105,22 @@ export const ROUTE_ACTS: Readonly<Record<string, readonly GovernanceAct[] | 'cre
   'POST /api/evidence/supersession-batch/dry-run': 'create-only',
   'POST /api/business-metrics/:metricId/pack-basis': 'create-only',
   'POST /api/capabilities/:capabilityId/industry-measures': 'create-only',
+  // §43 (LVRF_PLAN §43; Brad, 9 Dec 2026): the solution catalog. A draft's edit and a new version create or change a
+  // draft, which is not governed yet; every other change of an entry or a claim is an act.
+  'POST /api/catalog/research-prompts': 'create-only',
+  'POST /api/catalog/research-results': ['import'],
+  'POST /api/catalog-research-results/:id/accept': ['accept'],
+  'POST /api/catalog-research-results/:id/reject': ['reject'],
+  'POST /api/offerings/:id/edit': 'create-only',
+  'POST /api/offerings/:id/versions': 'create-only',
+  'POST /api/offerings/:id/source': ['record_source'],
+  'POST /api/offerings/:id/propose': ['propose'],
+  'POST /api/offerings/:id/ratify': ['ratify', 'supersede'],
+  'POST /api/offerings/:id/activate': ['activate'],
+  'POST /api/offerings/:id/retire': ['retire'],
+  'POST /api/capability-claims/:id/source': ['record_source'],
+  'POST /api/capability-claims/:id/approve': ['approve'],
+  'POST /api/capability-claims/:id/retire': ['retire'],
   'POST /api/engagements/:engagementId/produce-run': 'create-only',
   'POST /api/industries/:industryId/research-prompts': 'create-only',
   'POST /api/institutions/:institutionId/research-prompts': 'create-only',

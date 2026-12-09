@@ -51,6 +51,7 @@ export function outsideInWalkRouter(pool: Pool): Router {
       const { rows: offerings } = await pool.query(
         `SELECT offering_key, name, family FROM offerings
           WHERE tenant_id = $1 AND deleted_at IS NULL AND superseded_by_id IS NULL
+            AND NOT (supersedes_id IS NOT NULL AND status IN ('draft', 'proposed'))
           ORDER BY name, offering_key`,
         [inst.tenant_id],
       );

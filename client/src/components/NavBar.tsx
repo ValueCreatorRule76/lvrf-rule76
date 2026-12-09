@@ -29,11 +29,13 @@ const LINKS: { to: string; label: string; end?: boolean }[] = [
   { to: '/packs', label: 'Packs' },
   { to: '/runs', label: 'Runs' },
   { to: '/policies', label: 'Policies' },
+  // §43 (LVRF_PLAN §43.4): the solution catalog, the steward's page.
+  { to: '/catalog', label: 'Catalog' },
 ];
 
 export function NavBar() {
   return (
-    <nav className="flex items-center gap-2 border-b border-rule bg-white px-[30px] py-2.5">
+    <nav className="flex flex-wrap items-center gap-2 border-b border-rule bg-white px-[30px] py-2.5">
       {LINKS.map((link) => (
         <NavLink key={link.to} to={link.to} end={link.end} className={FOCUS_RING}>
           {({ isActive }) => <Badge tone={isActive ? 'solid' : 'neutral'}>{link.label}</Badge>}

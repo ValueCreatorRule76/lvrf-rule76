@@ -219,16 +219,18 @@ LVRF's own pipeline — prompt → a person runs it → parse → a person accep
 field — behind one module boundary: today `server/research/contracts.ts` (one contract per
 result kind, read by the generated prompt, the parser and the accept mapping),
 `server/routes/industryResearch.ts`, `server/routes/accountResearch.ts` (account research,
-3.0 item 6), `server/lib/institutionFactWriter.ts` (the one writer of `institution_facts`),
+3.0 item 6), `server/routes/catalogResearch.ts` (catalog research, LVRF_PLAN §43),
+`server/lib/institutionFactWriter.ts` (the one writer of `institution_facts`),
+`server/lib/offeringWriter.ts` (the one writer of `offerings`, §43),
 `server/routes/researchPrompt.ts`, the immutable
 `research_prompts` table (each prompt exactly as generated, with its SHA-256 and contract
 version), the immutable `research_imports` table (each pasted response exactly as parsed, with
 its SHA-256; P2, 0041) and the `research_results` staging table; consolidated as `server/research/` when
 3.0 item 6 begins. **No code calls a research tool** — a person runs the prompt. **A prompt
 is generated from live rows, never hand-written**; changing a contract field bumps its
-version. **Only `industryResearch.ts` and `accountResearch.ts` write `research_prompts`,
-`research_imports` and `research_results`**, and **only `institutionFactWriter.ts` writes `institution_facts`** (verify
-scripts excepted, on throwaway clones); **a new result must name the prompt it answered**;
+version. **Only `industryResearch.ts`, `accountResearch.ts` and `catalogResearch.ts` write `research_prompts`,
+`research_imports` and `research_results`**, **only `institutionFactWriter.ts` writes `institution_facts`**, and **only
+`offeringWriter.ts` writes `offerings`** (verify scripts excepted, on throwaway clones); **a new result must name the prompt it answered**;
 other code may read accepted results (e.g. the pack view).
 When Compass OS exists as code, research moves there and this boundary becomes its client.
 Do not build a second research path.

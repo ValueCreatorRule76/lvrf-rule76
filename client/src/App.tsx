@@ -15,6 +15,7 @@ import { SnapshotsPage } from './pages/SnapshotsPage';
 import { ValueCasePage } from './pages/ValueCasePage';
 import { IssuedStoryPage, StoryDraftPage } from './pages/StoryPage';
 import { PoliciesPage } from './pages/PoliciesPage';
+import { CatalogPage } from './pages/CatalogPage';
 import { WarRoomPage } from './pages/WarRoomPage';
 import { AccountFocusProvider } from './components/AccountFocus';
 import { useAccountFocus } from './components/accountFocusContext';
@@ -43,6 +44,8 @@ function SignedInRoutes() {
         <Route path="/runs/:id" element={<RunPage />} />
         <Route path="/runs/:id/case" element={<ValueCasePage />} />
         <Route path="/policies" element={<PoliciesPage />} />
+        {/* §43: the solution catalog, the steward's page. */}
+        <Route path="/catalog" element={<CatalogPage />} />
         <Route path="/engagements/:id/snapshots" element={<SnapshotsPage />} />
         <Route path="/packs" element={<PacksIndexPage />} />
         <Route path="/packs/:slug" element={<IndustryPackPage />} />

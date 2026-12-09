@@ -172,7 +172,8 @@ export function leverOfferingRouter(pool: Pool): Router {
       const basis = text(body, 'basis', 12, issues, 'why this solution pulls this lever');
       if (issues.length > 0) throw new ValidationError(issues);
       const { rows: [offering] } = await client.query<{ id: string; name: string }>(
-        `SELECT id, name FROM offerings WHERE tenant_id = $1 AND offering_key = $2 AND deleted_at IS NULL AND superseded_by_id IS NULL`,
+        `SELECT id, name FROM offerings WHERE tenant_id = $1 AND offering_key = $2 AND deleted_at IS NULL AND superseded_by_id IS NULL
+          AND NOT (supersedes_id IS NOT NULL AND status IN ('draft', 'proposed'))`,  // §43: a pending version is not current
         [lever.tenant_id, offeringKey],
       );
       if (!offering) throw new ValidationError([`body.offering_key "${offeringKey}" is not a current offering in your company's catalog`]);
