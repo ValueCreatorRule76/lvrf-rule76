@@ -19480,3 +19480,41 @@ run with two or more errata prints them in brief on page one with the full texts
 Gate B go on 3.1** (`docs/LVRF_3.0_CRITICAL_PATH.md`): the "·" separators that dangle at line breaks in Curia's band;
 run 13's sentences on Accounts home not in the order of the errata above them; the word joiners in printed footer
 dates, which break searching and copying the date.
+
+**Gate C addendum (read-only, 9 Dec 2026, Brad's two follow-ups).**
+
+*The sessions counted in the window, all six.* Every one is Brad Piver's, each used from the same client (Chrome 158 on
+macOS: `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) … Chrome/158.0.0.0 Safari/537.36`). Times UTC; "in the window"
+names each timestamp at or after 00:20:13:
+
+| Session | Created | Last seen | Expires | Revoked | In the window |
+|---|---|---|---|---|---|
+| `95f3627d` | 7 Dec 05:20:55 | 7 Dec 13:49:46 | 8 Dec 01:49:46 | 7 Dec 13:52:36 | `absolute_expires_at` (14 Dec 05:20:55) only |
+| `0838da83` | 7 Dec 13:52:59 | 7 Dec 13:52:59 | 8 Dec 01:52:59 | — | `absolute_expires_at` (14 Dec 13:52:59) only |
+| `6d472c7d` | 8 Dec 04:12:07 | 8 Dec 16:09:44 | 9 Dec 04:09:44 | 8 Dec 16:09:54 | `expires_at`, `absolute_expires_at` |
+| `f113192c` | 8 Dec 16:10:06 | 8 Dec 19:29:20 | 9 Dec 07:29:20 | 8 Dec 19:29:23 | `expires_at`, `absolute_expires_at` |
+| `99386ec2` | 8 Dec 19:29:28 | **9 Dec 00:37:54** | 9 Dec 12:37:54 | **9 Dec 00:37:57** | `last_seen_at`, `expires_at`, `absolute_expires_at`, `revoked_at` |
+| `f6577f73` | **9 Dec 00:38:14** | **9 Dec 02:20:27** | 9 Dec 14:20:27 | — | `created_at`, `last_seen_at`, `expires_at`, `absolute_expires_at` |
+
+The four other rows (`95f3627d`, `0838da83`, `6d472c7d`, `f113192c`) were not written in the window: their expiry
+times were set before 00:20:13 and fall after it. **The moved `last_seen_at` is an app write,** a session being used
+(with its sliding `expires_at`): on `99386ec2` at 00:37:54, the session used three seconds before Brad's Sign out
+revoked it; on `f6577f73` as Brad's new session was used through Gate B's look, last at 02:20:27. Both
+belong to the two sessions Gate C names, and the comparison below shows them.
+
+*Every table against the backup.* The backup (`/home/brad/lvrf-pre-s42-20261209T002013Z.dump`) was copied to the Mac
+(sha256 equal on both, `f80bf82eb95b12b5…`, TOC 990) and restored into a scratch database there (the vector extension
+filtered, as `restore_prod_copy.sh` does), never on prod. For each of the **58 tables** (the 57 in `public`, with
+`industries`, `offering_capabilities` and `reflection_evidence`, and `drizzle.__drizzle_migrations`; every one has a
+primary key), the row count and the md5 of its rows as text ordered by primary key, `TimeZone` UTC, were read from the
+backup and from prod (read-only as `lvrf_app`, 04:19:05 UTC). **55 tables are identical**, the three without a time
+column among them (`industries` 12, `offering_capabilities` 5, `reflection_evidence` 0). **Three differ, by exactly the
+named rows** (row by row, as sorted sets):
+- `sessions` 37 → 38: `f6577f73` added; `99386ec2` changed in `last_seen_at` (19:33:09 on 8 Dec → 00:37:54),
+  `expires_at` and `revoked_at` (null → 00:37:57), its token and user agent unchanged; no other row changed.
+- `record_documents` 23 → 25: `35f9703d` and `e63ff377` added; no other row changed.
+- `audit_log` 904 → 906: ids 916 and 917 added (the backup's last is 915), the inserts of `35f9703d` and `e63ff377`; no
+  other row changed.
+
+**The addendum confirms Gate C: clean.** Evidence in `~/lvrf-backups/regression-logs/9354d36-gatec/` (the query, both
+sides' counts and md5s, the three tables' rows, the comparison), each file mode 600, with `SHA256SUMS`.
