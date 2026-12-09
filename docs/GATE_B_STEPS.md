@@ -92,8 +92,65 @@ writes one; a value case's Print button writes one `print_request` (note its sho
 
 ## Gate C (read-only, by Claude)
 
-Run over ssh with the LVRF key alone, as `lvrf_app` (the `DATABASE_URL` in `/srv/lvrf/.env`), inside
-`BEGIN READ ONLY … ROLLBACK`. Replace `<T>` with the backup's time in UTC (for example `2026-12-09 00:20:13+00`).
+Prod is read over ssh with the LVRF key alone, as `lvrf_app` (the `DATABASE_URL` in `/srv/lvrf/.env`), inside
+`BEGIN READ ONLY … ROLLBACK`. The backup is read only on the Mac, never restored on prod. `<T>` is the backup's time in
+UTC (for example `2026-12-09 00:20:13+00`); `<dump>` is its file name.
+
+### The standard method: every table against the backup (Brad, 9 Dec 2026)
+
+Every table is compared with step 3's backup by row count and by the md5 of its rows, ordered by primary key. Every
+difference must be a row Gate B named; every other table must be identical.
+
+1. **Copy the backup to the Mac** and check it arrived whole:
+
+   ```
+   D=~/lvrf-backups/<dump>; scp -q -i ~/.ssh/id_ed25519_lvrf -o IdentitiesOnly=yes -o BatchMode=yes brad@72.60.69.221:/home/brad/<dump> $D && chmod 600 $D && shasum -a 256 $D | cut -c1-16
+   ssh -i ~/.ssh/id_ed25519_lvrf -o IdentitiesOnly=yes -o BatchMode=yes brad@72.60.69.221 'sha256sum /home/brad/<dump> | cut -c1-16'
+   ```
+
+2. **Restore it into a scratch database on the Mac**, with the vector extension filtered out as
+   `scripts/restore_prod_copy.sh` does:
+
+   ```
+   T=lvrf_gatec_backup; dropdb --if-exists $T && createdb $T && L=$(mktemp) && pg_restore --list $D | grep -vE '^[0-9]+; [0-9]+ [0-9]+ (EXTENSION|COMMENT) - (EXTENSION )?vector( |$)' > $L && pg_restore --no-owner --no-acl --exit-on-error -L $L -d $T $D; echo "restore $?"; rm -f $L
+   ```
+
+3. **Run the same query on both sides** (`tablemd5.sql`, below): on the scratch database with
+   `psql -X -At -F'|' -d $T -f tablemd5.sql`, and on prod inside `BEGIN READ ONLY … ROLLBACK`. Then `diff` the two
+   outputs. The query fixes the time zone to UTC, so timestamps print the same on both sides, and orders rows by primary
+   key, so both sides are in one order; it prints any table without a primary key.
+
+   ```
+   SET TimeZone = 'UTC';
+   SELECT string_agg(q, E'\nUNION ALL\n' ORDER BY t) || E'\nORDER BY 1' FROM (
+     SELECT n.nspname||'.'||c.relname AS t,
+       format('SELECT %L::text AS tbl, count(*) AS n, md5(coalesce(string_agg(x::text, E''\n'' ORDER BY %s), '''')) AS md5 FROM %I.%I x',
+         n.nspname||'.'||c.relname,
+         coalesce((SELECT string_agg(format('x.%I', a.attname), ', ' ORDER BY k.ord)
+                   FROM pg_index i CROSS JOIN LATERAL unnest(i.indkey) WITH ORDINALITY k(attnum, ord)
+                   JOIN pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=k.attnum
+                   WHERE i.indrelid=c.oid AND i.indisprimary), 'x::text'),
+         n.nspname, c.relname) AS q
+     FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+     WHERE n.nspname IN ('public','drizzle') AND c.relkind IN ('r','p')) s \gexec
+   SELECT 'NO PRIMARY KEY: ' || coalesce(string_agg(n.nspname||'.'||c.relname, ', ' ORDER BY c.relname), 'none') FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname IN ('public','drizzle') AND c.relkind IN ('r','p') AND NOT EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid=c.oid AND i.indisprimary);
+   ```
+
+4. **For each table that differs, compare its rows:** `id|md5(x::text)` for every row on both sides, then `LC_ALL=C
+   sort` each file and `LC_ALL=C comm -23` and `comm -13`. Sort on the Mac, not in either database: the Mac's collation
+   differs from prod's, so the two databases sort text in different orders. Every row only in prod, and every row
+   changed, must be one Gate B named; for a changed row, read the fields that changed.
+5. **Keep the evidence** (the query, both outputs, the row comparison) in
+   `~/lvrf-backups/regression-logs/<commit>-gatec/`, mode 600, with `SHA256SUMS`, and cite it from the record.
+
+At §42 (9 Dec 2026) this compared 58 tables (the 57 in `public` and `drizzle.__drizzle_migrations`, every one with a
+primary key), the three with no time column among them.
+
+### The quick first pass: rows with a timestamp in the window
+
+Before the comparison, this count gives a first look. It is not the proof: it misses a table with no time column and
+an update that leaves every timestamp alone.
 
 ```
 ssh -i ~/.ssh/id_ed25519_lvrf -o IdentitiesOnly=yes -o BatchMode=yes brad@72.60.69.221 'cd /srv/lvrf && set -a && . ./.env && set +a && psql "$DATABASE_URL" -X -At -F" | " -v ON_ERROR_STOP=1' <<'SQL'
@@ -113,19 +170,20 @@ ROLLBACK;
 SQL
 ```
 
-It counts, for every public table, the rows with **any** timestamp column at or after `<T>`. List every table with its
-count, the zeros included, then **read every non-zero table's rows** and account for each. Counts that are not writes,
-seen at §42's Gate C:
-- `sessions`: `expires_at` and `absolute_expires_at` lie in the future for live sessions, and `last_seen_at` moves as a
-  session is used. The writes are `created_at` and `revoked_at` at or after `<T>`.
-- `engagements`: `renewal_date` may lie in the future. The writes are `created_at`, `updated_at`, `deleted_at`.
+It counts every table's rows with **any** timestamp column at or after `<T>`. Read every non-zero table's rows:
+- **`sessions`:** a session created or revoked at or after `<T>` is a write. **A moved `last_seen_at` is an expected app
+  write:** the session being used, with its sliding `expires_at`. It belongs to a session used during Gate B, and the
+  backup comparison shows it as a changed row. A row counted only because its `expires_at` or `absolute_expires_at`,
+  set before `<T>`, falls after it was not written in the window.
+- **`engagements`:** a `renewal_date` after `<T>` is a date, not a write; `created_at`, `updated_at` and `deleted_at`
+  are.
 
-Then the rows themselves, and the deployed box:
+### The named rows, and the deployed box
 
 ```
-SELECT left(id::text,8), person_id, created_at, last_seen_at, revoked_at FROM sessions WHERE created_at >= '<T>' OR revoked_at >= '<T>' ORDER BY created_at;
+SELECT left(id::text,8), person_id, created_at, last_seen_at, revoked_at, user_agent FROM sessions WHERE created_at >= '<T>' OR revoked_at >= '<T>' OR last_seen_at >= '<T>' ORDER BY created_at;
 SELECT left(d.id::text,8), left(d.value_run_id::text,8), d.kind, d.lens, p.full_name, d.rendered_at FROM record_documents d LEFT JOIN persons p ON p.id=d.rendered_by_person_id WHERE d.rendered_at >= '<T>' ORDER BY d.rendered_at;
-SELECT a.table_name, a.operation, left(a.record_id::text,8), p.full_name, a.at FROM audit_log a LEFT JOIN persons p ON p.id=a.actor_person_id WHERE a.at >= '<T>' ORDER BY a.at;
+SELECT a.id, a.table_name, a.operation, left(a.record_id::text,8), p.full_name, a.at FROM audit_log a LEFT JOIN persons p ON p.id=a.actor_person_id WHERE a.at >= '<T>' ORDER BY a.at;
 SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND NOT t.tgisinternal AND t.tgenabled='D';
 SELECT md5(prosrc) FROM pg_proc WHERE proname='lvrf_story_record_guard';
 ```
