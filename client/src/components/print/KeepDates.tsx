@@ -13,7 +13,7 @@ const MONTH = 'Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Ju
 export const DATE_PATTERN = `\\b\\d{4}-\\d{2}-\\d{2}\\b|\\b\\d{1,2} (?:${MONTH}) \\d{4}\\b`;
 
 /** A string with each date in its own nowrap span; the string itself when it has none. */
-export function keepDates(s: string): ReactNode {
+function keepDates(s: string): ReactNode {
   const re = new RegExp(DATE_PATTERN, 'g');
   const out: ReactNode[] = [];
   let last = 0;
