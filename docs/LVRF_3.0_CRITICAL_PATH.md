@@ -763,6 +763,17 @@ cut line applied first.
   still show the link's original (superseded) row. The §43 panels and the catalog follow `superseded_by_id` forward
   (`CAP_CUR` in `server/routes/catalog.ts`); the same walk in each reader, with a check that a version shows once and
   current, and a break that shows the superseded row.
+- **Pipes whose exit status decides PASS or FAIL** (§43 Gate A, Brad, 17 Dec 2026; the list is
+  `~/lvrf-backups/regression-logs/65abbb7/pattern_search/FINDINGS.md`). Under `pipefail`, `grep -q` at the end of a pipe
+  exits at its first match, and a producer still writing makes the pipe read "no match" (measured: 0 of 20 misread at
+  10 KB, 20 of 20 at 100 KB). In a negated check that is a **false PASS**: 30 lines, among them two breaks that would
+  read as caught (`verify_c2.sh:342`, `verify_c3.sh:267`), the refused/went helpers (`verify_record_invariants.sh:42`,
+  `:43`; `verify_catalog.sh:92`, `:98`, `:105`) and the box-side `step0_act_presence.sh:60`, `:76`. In a positive check
+  it is a false FAIL: 303 lines in 47 files. And a bare `N="$(grep -c …)"` under `set -e` stops the script on a count
+  of 0 (`verify_plain_server.sh:170`, `verify_plain_words.sh:195`). Fix the negated lines first, then the positive
+  ones, with the repo's own `has() { grep "$@" > /dev/null; }` (`verify_pov_print.sh:43`); add `|| true` to the bare
+  counts; and have `run_regression.sh`'s 3.1 tree check also refuse `| grep -q` in a script that sets `pipefail`. A
+  break for each kind: a producer of 100 KB with the match on line 1, read right.
 - **Unreachable code on the account page** (found at W6's Gate A, 7 Dec 2026). `InstitutionPage.tsx` returns every
   customer account to the workspace (line 533), so the `!view.institution.is_tenant_self` blocks in the own-company
   view below it never render: the outside-in walk (line 600, from `6d02c40`, 12 Oct 2026, when the walk was a card on

@@ -19518,3 +19518,130 @@ named rows** (row by row, as sorted sets):
 
 **The addendum confirms Gate C: clean.** Evidence in `~/lvrf-backups/regression-logs/9354d36-gatec/` (the query, both
 sides' counts and md5s, the three tables' rows, the comparison), each file mode 600, with `SHA256SUMS`.
+
+### The solution catalog (LVRF_PLAN §43) — Gate A, 17 Dec 2026 (UTC)
+
+Branch `catalog`. Migration 0057, two new route files, guards in `hardening.sql` section 40, the catalog page and two
+panels.
+- `f0312a9`: the build; `154eda5`: `verify_catalog` builds its own 0056 copy by main's restore (found at the first
+  Gate A, at `f0312a9`, which stopped at Test 1);
+- `7c5f859`, the harness (rulings 2 and 3 on the Gate A at `154eda5`): the piped checks of `verify_case_errata` and
+  `verify_cleanup_dec` reach the tally; `verify_run_page`'s edits and restores wait until Vite serves them;
+- `65abbb7`, the build at those rulings: D5 binds at approval, break CN, the counts, the short ids in every catalog
+  confirmation, the refusal register's CAT family and its other rows, the plan's rulings;
+- this commit, docs: this record and the 3.1 item below.
+
+Brad's `scripts/demo/` is in none of them. **The build under test is `65abbb7`.**
+
+**The Gate A at `154eda5` (9 Dec 2026)** failed Tests 3, 7, 8 and 9 on D5: 0057 could not be applied to the 26 Nov
+copy, whose claim `158e3bfc` carries "98% LTM". Brad's rulings, the same day, are in the plan (§43, "Gate A rulings on
+the first Gate A at `154eda5`"). On ruling 2: no saved run of `verify_case_errata` or `verify_cleanup_dec` (at
+`0a1b015`, `c89a33d`, `9d390ba` and `154eda5`) has a FAIL line in a run that reported a pass; the difference between
+each tally and its PASS lines is the piped checks, all PASS. On ruling 3: at `154eda5`, B2's edit and its restore of
+`Workbench.tsx` reached Vite as one update, at 1:47:32, after B1's restore at 1:47:22
+(`154eda5/regression/49/tmp/lvrf_run.Rg0ltR/vite.log:6`–`:9`), so B2 printed the unbroken page, the full hash on all 5
+pages (`…/breaks/b2/check`). The check judges the printed PDF, so the miss failed as "not caught", never a false pass.
+`7c5f859` polls the module Vite serves for the file's change, touching the file once if it does not come.
+
+**The run at `65abbb7`** (`gateA.sh`, 01:35:34–03:15:17 UTC): the tally proof passed (each of the four scripts reports a
+piped FAIL and exits 1); Tests 1, 2, 3, 7, 8, 11, 12 and 13 as below; **two failures, neither in §43's code** (Brad,
+17 Dec 2026: not accepted until three things were done, below):
+- **Test 6:** 71 of 71 run, 69 passed, 1 failed, 1 not run. `verify_wording` 54/33: Chrome stopped answering in its
+  first walk (an `await` on the debugging connection never settled, `wording_walk.mjs:81`), then refused connections on
+  its port (`ECONNREFUSED 127.0.0.1:9522`) for every break from HE on. No crash report. Run alone afterwards at
+  `65abbb7`, 108/0 (`65abbb7/after_gate_wording/`).
+- **Test 9:** 6/1, "the walk". The walk had no FAIL line and ended in DONE; the helper's line 45 read it as failed:
+  `grep -c '^FAIL' … | grep -q '^0$'` under `pipefail`, where `grep -c` exits 1 on a count of 0.
+
+**Brad's three things (17 Dec 2026), done on `65abbb7` with no repo file changed:**
+1. **Test 8's ten non-200 GETs,** each with its status and body sha256 on both sides, from Test 8 rerun through a copy
+   of its comparer that keeps the hashes (`65abbb7/test8_hashes/`, the two diffs against the repo's scripts beside it):
+   - `/api/engagements/b9f2d4bc…/runs` 404 `9aa0fbc7…` both sides; `/api/engagements/c47d075f…/runs` 404 `01d296de…`;
+   - `/api/business-metrics/42727e05…/research-prompt` 422 `ad0f1eb2…`; `…/af2c9062…/research-prompt` 422 `a7f4ac44…`;
+     `…/e6c42f98…/research-prompt` 404 `22f29644…`; `…/fb006457…/research-prompt` 422 `3dcc6083…`;
+   - `/api/value-outcomes/6f4ba1fa…/gaps` 409 `78d69ce9…`; `…/bf6f5b2d…/gaps` 404 `3d3a4930…`;
+     `…/bf6f5b2d…/record-documents` 404 `3d3a4930…`; `…/e3fb0061…/gaps` 409 `78d69ce9…`.
+
+   Every one has the same status and the same body on both sides; the 219 GETs are identical. They are the same ten
+   routes, with the same statuses, as §42's equivalence (`9d390ba/equivalence_dfcb586_412c13a/out/report.txt`; the sorted
+   non-200 lines of both reports md5 `c11e5e43…`). **Test 8 passes.**
+2. **Test 9, the helper fixed:** line 45 now counts with `NF="$(grep -c '^FAIL' … || true)"` and tests `[ "$NF" = 0 ]`
+   (`65abbb7/scripts/test9.sh.fix.diff`; the old `test9.sh` sha256 `cfac46b0…`, the new `test9.fixed.sh` `4f758a56…`,
+   both in `scripts.sha256`). Proved on three inputs: a clean walk reads clean, a FAIL line or a missing DONE reads
+   failed. **Rerun in full on a fresh 26 Nov restore: 7/0,** "the walk: 19 checks, none failing"
+   (`65abbb7/test9_rerun/test9.log`). The pattern search that followed is below.
+3. **Test 6 rerun** on a fresh 14 Nov restore (03:41:25–05:15:27 UTC): **71 of 71 run in 93 min, 70 passed, 0 failed,
+   1 not run** (`verify_story`, exit 3, as expected), 0 refused by the port guard, 0 left a server running; **7,804
+   checks passed**; afterwards 0 listeners on watched ports, 0 npm exec/vite/tsx processes
+   (`65abbb7/test6_rerun/`). The 71 names are `154eda5`'s, in the same order: `run_regression.sh` takes every
+   `scripts/verify_*.sh`. `verify_wording` 108/0; Chrome did not stop answering.
+
+**The Tests, at `65abbb7`:**
+- **Test 1,** `verify_catalog` **265/0** (`65abbb7/test1/verify_catalog.log`; in the rerun,
+  `test6_rerun/regression/12_verify_catalog.log`, 265/0, whose lines are cited here). Every break caught with its
+  control: CG `:233`/`:234`, CA `:235`/`:236`, CS `:237`/`:238`, CR on the offering `:239`/`:240` and on the claim
+  `:241`/`:242`, CR2 on each `:243`–`:246`, CT `:247`/`:248`, CF `:249`/`:250`, CD `:253`/`:256`–`:260`, CL
+  `:261`/`:263`, CP `:264`/`:268`, CN `:295`/`:296`. Step 13, the panels follow a capability link to the current
+  version `:278`. Step 14, on the 26 Nov copy at 0056: 0057 applies, `158e3bfc` byte-equal and a draft, its approval
+  refused by route (422, naming the figure) `:292` and by SQL, retirable on the clone `:298`.
+- **Test 2,** `verify_record_invariants` **32/0** (`test6_rerun/regression/45_verify_record_invariants.log`): 253 of 253
+  foreign keys `RESTRICT` `:18`; RI-D `:36`/`:37`, RI-F (`offering_capabilities.offering_id` back to CASCADE, 252 of
+  253) `:38`/`:39`–`:43`, RI-R `:44`/`:45`, RI-H `:46`/`:47`.
+- **Test 3,** 0057 on a fresh 26 Nov restore (main's restore to 0056, then this checkout's migration as
+  `lvrf_migrate`, `ownership.sql`, `hardening.sql`): **13/0** (`65abbb7/test3/test3.log`). Every existing row of the
+  four tables byte-equal apart from the new columns, all null, claims' status the default `draft`; the 12 offerings
+  draft with no source class; the three claims drafts; ownership clean; drift none (58 migrations, 1,413 objects match
+  `0057_snapshot.json`); **triggers 233 → 237**; `information_schema` trigger rows 368, as `hardening.sql` says.
+- **Test 4, the walk search.** Terms from the rendered page: the catalog's confirmation texts and the claim-approve
+  reason, new since `154eda5`, with those searched for `f0312a9` (the catalog nav link, the panel's heading and label,
+  `catalog-*` testids). Over `scripts/*.sh` (heredocs included), `scripts/lib/*` and every walk that drives a page,
+  whole-text containers included. **No walk reads them** except `verify_catalog` and `verify_steward_safety`, changed
+  with the page in `65abbb7` (the short ids); both pass.
+- **Test 5,** `verify_plain_words` **52/0** and `verify_plain_refusals` **81/0** (in the rerun).
+- **Test 6:** above, the rerun.
+- **Test 7,** `verify_story` on the 26 Nov copy, migrated: **699/0** (`65abbb7/test7/verify_story.log`).
+- **Test 8:** above.
+- **Test 9:** above, the rerun: on screen the value case's panel headed "Skillsoft offerings claimed to move this
+  outcome", each entry labelled "Skillsoft's claim, not a result", with who approved it and when; the pack's panel for
+  the LAR measure; three PDFs, the case by the button and by the browser's print (4 pages each) and the pack (7), each
+  page rendered to PNG and looked at: no panel, heading, label, citation or approval on any page
+  (`65abbb7/test9_rerun/`).
+- **Test 10,** at 390, 1024, 1250 and 1440 px, no sideways scroll on the catalog page, the pack page and the value
+  case's panel (`test6_rerun/regression/12_verify_catalog.log:199`–`:210`).
+- **Test 11,** before the gate: the branch against `main` for every file a verify script breaks
+  (`65abbb7/test11/`: 16 files changed, and for each the scripts that name it).
+- **Test 12,** a clean build in a fresh worktree: **`index-DFLka3Hu.js`** (838,230 bytes, sha256 `6298bea14b1b28f8…`) /
+  **`index-_fHoIdxK.css`** (unchanged from §42) (`65abbb7/test12/`). Rebuilt after the gate to count the bundle's
+  phrases, the same name, size and hash: "s claim, not a result" ×4, "offerings claimed to move this" ×1, "carries a
+  figure" ×2 (the label and heading are built from pieces at render).
+- **Test 13,** `pg_restore -l` on the 26 Nov copy after 0057: **1,002 TOC entries**, 14 more than at 0056 (988).
+
+**The pipe-status search** (Brad's thing 2; `65abbb7/pattern_search/FINDINGS.md`, with its searches). 92 files
+(`scripts/*.sh`, `scripts/lib/*.sh`, the gate helpers), 80 with `pipefail` and the rest sourced into them. Two causes:
+a producer that exits non-zero on a right answer (`grep -c` on 0), and SIGPIPE: `grep -q` exits at its first match,
+and under `pipefail` a producer still writing makes the pipe read "no match" (measured: a match on line 1 of 10 KB, 0
+of 20 misread; of 100 KB, 20 of 20). The repo's own fix exists: `has() { grep "$@" > /dev/null; }` in
+`verify_pov_print.sh:43`, `verify_s3_print_family.sh:51`, `verify_s4_form_confirmation.sh:66`.
+- **`grep -c` deciding by its status:** `test9.sh:45` (fixed, false FAIL); `verify_plain_server.sh:170` and
+  `verify_plain_words.sh:195`, a bare `N="$(grep -c …)"` under `set -e` (a count of 0 stops the script: false FAIL);
+  `test3.sh:49` (false FAIL only at 0 TOC entries, a real failure). The other 31 uses compare the count's output.
+- **Positive checks, a pipe into `grep -q`:** 303 lines in 47 files. They can err only as a false FAIL, and only above
+  the pipe buffer.
+- **Negated checks:** 31 lines. 30 can err as a **false PASS** above the pipe buffer, among them two breaks that would
+  read as caught (`verify_c2.sh:342`, `verify_c3.sh:267`), the refused/went helpers (`verify_record_invariants.sh:42`,
+  `:43`; `verify_catalog.sh:92`, `:98`, `:105`), and `step0_act_presence.sh:60`, `:76`, a box-side script; one,
+  `verify_run_page.sh:414`, errs as a false FAIL. Each is listed in FINDINGS.md with its producer. No output behind
+  them is known to exceed the buffer today, and no verdict at `65abbb7` traces to one. On the 3.1 list (below); nothing
+  fixed in the repo.
+
+**The tree, checked by hand** (3.1): `git status --porcelain` empty and HEAD `65abbb7` at the start and end of the gate
+run (`tree_start.txt`, `tree_end.txt`) and of the regression rerun (`test6_rerun/tree_start.txt`, `tree_end.txt`), and
+after the Test 8 and Test 9 reruns. No repo file was written from `65abbb7`'s commit to this record; the helpers, the
+fixed `test9.sh` and every rerun's output are under `~/lvrf-backups/`.
+
+**Logs:** `~/lvrf-backups/regression-logs/65abbb7/`, each file mode 600, with `SHA256SUMS` (verified with `shasum -c`).
+The gate's helpers (`gateA.sh`, `test3.sh`, `test9.sh` and its fix, `tally_proof.sh`, `test8_hashes.sh` and its
+comparer) are in `65abbb7/scripts/` and `65abbb7/test8_hashes/` with their sha256, so the run can be repeated.
+
+**§43's Gate A is clean** (17 Dec 2026), at `65abbb7`, with Brad's three things done: Test 8 identical with its
+non-200s named, Test 9 7/0 with the helper fixed, the regression 70/0 with `verify_story` the one not run.
