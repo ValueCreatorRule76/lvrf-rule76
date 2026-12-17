@@ -142,9 +142,12 @@ step "1. Typecheck"
 npx tsc --noEmit -p tsconfig.json > "$W/tsc_s.log" 2>&1 && ok "server tsc" || bad "server tsc: $(head -5 "$W/tsc_s.log")"
 
 step "2. The 14 Nov copy at 0056, as prod is before Gate B, by main's restore (a worktree); cloned; main's server"
-git worktree add -q "$W/main" main 2> /dev/null && ln -s "$PWD/node_modules" "$W/main/node_modules" && ln -s "$PWD/.env" "$W/main/.env" \
+# The deployed state before 0057 is 9354d36, the commit deployed before §43, pinned since §43 merged (main then carried
+# 0057, and a worktree of main restored the copy at 0057: §44's Gate A regression).
+PRE_0057=9354d36
+git worktree add -q --detach "$W/main" "$PRE_0057" 2> /dev/null && ln -s "$PWD/node_modules" "$W/main/node_modules" && ln -s "$PWD/.env" "$W/main/.env" \
   && ln -s "$PWD/.env.migrate" "$W/main/.env.migrate" \
-  && ok "main ($(git rev-parse --short main)) in a worktree" || { bad "main worktree"; exit 1; }
+  && ok "the deployed state before 0057 ($PRE_0057, called main below) in a worktree" || { bad "main worktree"; exit 1; }
 PRODCOPY_AT_MAIN=1
 (cd "$W/main" && ./scripts/restore_prod_copy.sh "$DUMP") > "$W/restore_main.log" 2>&1 \
   && ok "$(basename "$DUMP") restored by main's restore_prod_copy.sh" || { bad "main's restore: $(tail -3 "$W/restore_main.log")"; exit 1; }

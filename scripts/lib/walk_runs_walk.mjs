@@ -230,6 +230,8 @@ if (MODE === 'main' && PHASE === 'before-lever') {
   await setField(`${li}.querySelector('[data-testid=open-citation]')`, 'Does the source say', 'true');
   await sleep(200);
   await click(`${li}.querySelector('[data-testid=open-citation]')`, 'Record the opened citation');
+  // §44 item 10: "Record the opened citation" shows its confirmation (every field in full); Confirm records it.
+  if (await waitFor(`!!${li}?.querySelector('[data-testid=form-confirm-yes]')`, 3000)) await ev(`${li}.querySelector('[data-testid=form-confirm-yes]').click()`);
   check(await waitFor(`!!${li}?.querySelector('[data-testid=citation-opened]')`), 'W6: the citation opened');
   check(await ev(`[...(${w7}).querySelectorAll('[data-testid=w7-sealed]')].some(l=>l.textContent.includes('citation not opened'))`), '  ...and run 1 still shows what IT sealed (not opened): a locked run never changes');
   await click(w7, 'Produce a new run…');

@@ -205,11 +205,11 @@ if (SECTIONS.includes('keys')) {
   const seen = new Set(); const ring = [];
   for (let i = 0; i < 80; i++) {
     await key('Tab', 'Tab', 9);
-    const r = await ev(`(()=>{const el=document.activeElement;if(!el||!el.matches('[data-testid=book-row-name]'))return null;const s=getComputedStyle(el);return {id:el.closest('[data-testid=book-row]').dataset.account,ok:el.matches(':focus-visible')&&s.outlineStyle!=='none'&&/rgb\\(201, 162, 74\\)/.test(s.outlineColor)}})()`);
+    const r = await ev(`(()=>{const el=document.activeElement;if(!el||!el.matches('[data-testid=book-row-name]'))return null;const s=getComputedStyle(el);return {id:el.closest('[data-testid=book-row]').dataset.account,ok:el.matches(':focus-visible')&&s.outlineStyle!=='none'&&/rgb\\(138, 106, 34\\)/.test(s.outlineColor)}})()`);
     if (r && !seen.has(r.id)) { seen.add(r.id); ring.push(r.ok); }
   }
   check(EXP.members.every((m) => seen.has(m.id)), `keys: Tab reaches every row's account (${seen.size} of ${EXP.members.length})`);
-  check(ring.length > 0 && ring.every(Boolean), '  ...each with the gold focus ring');
+  check(ring.length > 0 && ring.every(Boolean), '  ...each with the gold-ink focus ring (§44 item 5)');
   await go('/'); await waitFor(`!!document.querySelector('[data-testid=band-open]')`);
   await ev(`document.querySelector('[data-testid=band-open]').focus()`); await key('Enter', 'Enter', 13);
   check(await waitFor(`location.pathname==='/book'`, 10000), 'keys: the band\'s link opens by Enter');
