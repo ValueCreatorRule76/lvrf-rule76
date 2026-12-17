@@ -224,6 +224,7 @@ cut line applied first.
   - **Copy:** an ask on a percentage measure says "one point", not "one unit" (the Skillsoft CFO print, 15 Nov 2026). **Approved.**
   - **Classify as… on an unclassified customer account** (the shared component S1 built), with the account frame.
     Raised at S1's Gate A (Brad, 15 Nov 2026); not in S1. Until then a customer account is classified when it is created.
+    **DONE:** shipped in S5 (D6, the account frame's "Classify as…", `client/src/lib/accountFrame.ts:32`).
 - **3.1 build order (Brad, 15 Nov 2026).** Before the pilot starts on 4 Jan 2027: the case links and the copy fix; the
   hypothesis rule with the tenant's hypothesis path; in-app AI research; the printed case and POV brought into the CVAF
   family. *(Its "during the pilot" and "after" grouping is replaced by the revised order below, Brad, 19 Nov 2026.)*
@@ -356,12 +357,12 @@ cut line applied first.
          still pass. Then one shared helper, used by every script, under which **a section that prints no lines
          fails**. Found at S5's Gate A: the walk's deep account checks and the post-classification check never ran in
          the main pass, and the script still reported 180/0 (`BUILD_STATUS.md`, "S5 … Gate A");
-       - **one confidence format everywhere (Brad, 20 Nov 2026).** The tenant's own account page shows its headline as a
+       - DONE (8 Dec 2026, §40 item 3, deployed at `cca7409`, Gate C clean): **one confidence format everywhere (Brad, 20 Nov 2026).** The tenant's own account page shows its headline as a
          red badge, "25.0 · LOW" (`InstitutionPage`'s plain record view: `view.runs.latest_confidence_score`, unrounded,
          `CONFIDENCE_TONE` low = critical), while the frame above it shows "25 / 100 · LOW" (`ConfidenceBadge`, UX-1
          standard 5: "n / 100 · Band", Low never critical red). Found at S5's Gate B walk. One format, `ConfidenceBadge`'s,
          on every page; the runs table's score and band columns read against it too;
-       - **the War Room's "Late outcomes" tile (Brad, 23 Nov 2026):** its empty dash is longer than the other tiles'
+       - DONE (8 Dec 2026, §40 item 3, deployed at `cca7409`, Gate C clean): **the War Room's "Late outcomes" tile (Brad, 23 Nov 2026):** its empty dash is longer than the other tiles'
          dashes. One dash for every empty tile. Found at S6's Gate B look;
        - the pack-basis note correction, retiring a fact, the "Moves first" label, tenant card 05, and the confidence
          legend's markers as SVG (Brad, 19 Nov 2026).
@@ -781,6 +782,96 @@ cut line applied first.
   view below it never render: the outside-in walk (line 600, from `6d02c40`, 12 Oct 2026, when the walk was a card on
   the classic page) and `PovAuthoring` (line 633), among others. Remove them, with a check that the own-company view is
   unchanged. Not changed in W6.
+
+## 3.1 close-out (Brad, 16 Dec 2026)
+
+Recording a ruling (Brad, 16 Dec 2026): the 3.1 close-out sequence.
+
+1. **The split.** 3.1 is ratified on 31 Dec 2026 against what has shipped, as 3.0 was on 15 Nov. Every 3.1 item not
+   shipped by then moves to a new "3.2" section, each with its trigger or reason. No gate is shortened to meet 31 Dec; a
+   block that slips moves to early January.
+
+2. **The order** (each block gets its own plan for Brad's approval, with Tests in full; a block's dates are targets):
+   - **17–18 Dec:** §43 Gate B and Gate C.
+   - **18–22 Dec, D1, pages and wording (deploy):** §42's three cosmetic items; LRF-EVD-90 (b); one confidence format
+     and the War Room tile dash; gold-ink contrast with an app-wide AA check; the legend markers as SVG; older readers
+     following a capability link forward; the unreachable account-page code; "words a person should not have to read";
+     full-text confirmation on the remaining free-text forms. Gate B about 22 Dec.
+   - **21–24 Dec, H1, harness (test-only, no deploy):** the tree check; `ports.sh` `pwd -P`; the served-module helper
+     for every script that edits then waits; the zero-check section helper; the pipe-pattern findings from `65abbb7`
+     (all of `FINDINGS.md`); the s4 stall; `verify_deploy_steps` made deterministic.
+   - **26–29 Dec, D2, record and steward acts (deploy):** retire a fact; the pack-basis note correction; L54; the
+     measurement date sealed in new runs; evidence dates not in the future; REC (b), retirement with its status change
+     on the 15 tables; the story print record; the verified case's status line. Gate B about 29 Dec. The sealed
+     measurement date is the riskiest item; if it can't pass Gate A in time, it alone moves to January.
+   - **27–30 Dec, H2, access and register tests (test-only, moved up from 4–15 Jan):** G-ACC-1, G-ACC-2, G-OUT-1 to 3;
+     `verify_evidence_final`'s unrun branches; the LRF-DOC-48 test; `screenMessages`' prefix; U-20; the testid and
+     whole-text inventory; L39 state-dependent scripts with `verify_s1`'s 27 failures; the plain-words window; the
+     pack-page timeout; the 32 scripts cloning dev `lvrf`; the refusal register version 2 (page layer).
+   - **30–31 Dec:** Matt's brief and the demo refresh; 3.1 ratified; 3.2 recorded.
+
+   Brad's rulings in parallel: the customer-confidential text ruling (roadmap item 2); the ~40 writes open to any staff
+   member; §34's mock-ups; c6ba3453's supersession.
+
+3. **§34 keeps its dates (D8):** Gate B and Gate D by 22 Jan 2027, the 4–15 Jan window untouched. Its build may start
+   once both rulings and the mock-ups are approved.
+
+4. **The RFP Analyzer moves to 3.2.** In 3.1, before 31 Dec: the confidential-text ruling, and a design for LVRF's
+   analyzer taken from CVAF's as patterns only (no CVAF data). Then: built in 2027 on synthetic documents only; used on
+   a real RFP only after Skillsoft agrees in writing to LVRF holding a customer's documents. That agreement is an ask
+   for Matt in January.
+
+5. **3.2, with triggers:**
+   - **Waiting on data:** pack ratify and demote, and the Pack Contract's certification (N = 2 institutions' systems of
+     record, the 2027 engagements).
+   - **Waiting on an agreement with Skillsoft on customer data:** §34's (a) figures; revisiting S2's residual risks; the
+     RFP Analyzer's real use.
+   - **Before any Skillsoft commitment:** who commits on the tenant's own account.
+   - **Who states a claim** (Brad, 17 Dec 2026, from §43's Gate B: claim `89c07855`'s text is LVRF's research reasoning,
+     "the confounders the research names", not Skillsoft's statement, so it is not approved as "Skillsoft's claim" and
+     stays a draft): a claim drawn from LVRF's research needs its own label and source class, or a Skillsoft catalog
+     owner who adopts it in Skillsoft's name, before it is approved. Ask Skillsoft to name a catalog owner (the second
+     steward).
+   - **Size:** the CHRO and Board lenses; the drafting assistant; solutioning verdicts and their design ruling; P3, P5,
+     P8; sources as their own records; a source file per evidence row; the planned-acts queue; code-splitting; the UI
+     conformance audit.
+
+### Placement rulings (Brad, 17 Dec 2026)
+
+Every open 3.1 item was checked against the blocks above; these place the ones not yet placed.
+
+- **D1:** "one confidence format and the War Room tile dash" is dropped (shipped in §40, item 3, deployed at `cca7409`;
+  marked DONE above). Added: §32's two small items (the same-name warning's title run into its sentence; account
+  inputs' assessment path removed); and §43 Gate B's "Source recorded before source types (1 Aug 2026)". Focus and
+  labels join D1's app-wide check: the small fixes in D1, the rest listed for 3.2.
+- **"Classify as…" on an unclassified customer account:** shipped in S5 (D6, the account frame's "Classify as…",
+  `client/src/lib/accountFrame.ts:32`), not in S1, which built it for the tenant's own account only. Marked DONE above.
+- **D2:** adds the rest of the future-dates ruling: `baseline_measured_at` (W4), then a role's `granted_at`.
+- **H2:** adds the other company's non-steward on every steward-only write route in `verify_tenant_scope`; REC (c), the
+  record-invariants check, on every governed table (§43 built it for its four tables); LRF-EVD-90 (a), the register's
+  note, with register version 2. H2 may run into early January; it is test-only.
+- **L46–L53,** checked against `BUILD_STATUS.md`, `LVRF_PLAN.md`'s loose-ends table and the code: L46, L47, L50, L52
+  and L53 are DONE (the table). L48 (Curia's LAR lever and hypothesis, Brad's acts once a source for the mechanism is
+  found and opened; §17), L49 (a lever's citation as a reference to an evidence row: a schema change on `value_levers`)
+  and L51 (whether the POV lists evidence with no hypothesis, decided with UX-1 slice 5) go to 3.2. None is small.
+- **§34:** Brad's UX review (i), runs grouped by account, and (j), the packs index's status, are named under it.
+- **3.2 adds:**
+  - **The 3.0 ratification's remainder:** Q1, the Rule76 doctrine source; roster items 7, 11, 14 and 15's generated
+    reference sections; the rest of items 3 (Q7) and 4 (Q8); item 12 and the draft's test; D9.
+  - **S2's Gate B step 8 and its act session.** Trigger: the API is funded.
+  - **The rest of the Pack Contract,** with its certification (import, deltas, validation, activation, inheritance, the
+    projection drift check, the pack driving every stage).
+  - **CVAF-style standalone briefs** (cost of delay, roadmap appendix).
+  - **UX-1 slice 5** (copy pass, index pages, L44, L45) **and L43.**
+  - **Link corrections in the supersession batch.**
+  - **Run source labels as a governed display label.** Trigger: more code-like labels appear.
+  - **Focus and labels** beyond D1's small fixes.
+  - **L48, L49, L51.**
+- **Shipped, never marked DONE:** S1's hypothesis rule with the tenant's path, the case links and "one point"; §43's
+  catalog page and G-REC-1 (deployed 17 Dec 2026); B4's steward safety; S4's and §37's full-text confirmations and the
+  repeated-value refusal; §32's Measure by's earliest day; deps-dec's dependency change; S3's printed case and POV in
+  the CVAF family; §40's UX review items (a)–(h) and the record line's date; §42's five findings from §40's Gates A and
+  B. Each is marked DONE at the 31 Dec ratification.
 
 ## Roadmap additions (Brad, 7 Dec 2026)
 
