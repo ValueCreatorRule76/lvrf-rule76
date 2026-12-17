@@ -7,6 +7,7 @@ import { refuseUnknownFields } from '../lib/strictBody.js';
 import { isOtherTenant } from '../lib/tenantScope.js';
 import { requireSteward } from '../lib/stewardActs.js';
 import { respondServerError } from '../lib/serverError.js';
+import { CURRENT_OFFERING } from '../lib/currentOffering.js';
 
 /**
  * O1 (Outputs band, LVRF_PLAN §5) — value levers and the solutions that pull
@@ -267,7 +268,7 @@ export function leverOfferingRetireRouter(pool: Pool): Router {
       const { rows: [link] } = await client.query<{ id: string; tenant_id: string; offering: string; lever: string;
         retired_at: string | null; retired_by: string | null; retirement_reason: string | null }>(
         `SELECT lo.id, lo.tenant_id, o.name AS offering, l.name AS lever, lo.retired_at, rb.full_name AS retired_by, lo.retirement_reason
-           FROM lever_offerings lo JOIN offerings o ON o.id = lo.offering_id JOIN value_levers l ON l.id = lo.value_lever_id
+           FROM lever_offerings lo JOIN offerings o ON o.id = ${CURRENT_OFFERING('lo.offering_id')} JOIN value_levers l ON l.id = lo.value_lever_id
            LEFT JOIN persons rb ON rb.id = lo.retired_by_person_id
           WHERE lo.id = $1 FOR UPDATE OF lo`, [linkId],
       );

@@ -20,6 +20,7 @@ import { FindingsCard } from './FindingsCard';
 import { CompareCard, type EarlierRuns } from './CompareCard';
 import { ConfidenceInstrument } from './ConfidenceInstrument';
 import { shortId } from '../../lib/shortId';
+import { ConfirmFields } from '../confirm/ConfirmFields';
 import { CaseSealed } from '../snapshots/CaseSealed';
 import { CaseLinks } from '../valueCase/CaseLinks';
 
@@ -560,6 +561,10 @@ function RecordErratum({ run, account, onChanged }: { run: Run; account: Account
         </div>}
         canSubmit={unmet.length === 0}
         unmet={unmet}
+        confirm={<ConfirmFields lead={<>Record an erratum beside run {shortId(run.id)}, on evidence {shortId(evidenceId)}. The sealed run is not changed.</>}
+          fields={[{ label: 'The corrected link', value: chosen ? `${shortId(chosen.evidence_id)} · ${chosen.summary} — now supports ${supportsShort(chosen.supports)}, not ${supportsShort(chosen.corrects_supports ?? '')}` : '' },
+            { label: 'What was wrong', value: wrong.trim() }, { label: 'What is right', value: right.trim() }, { label: 'Why it is recorded', value: why.trim() },
+            ...(current ? [{ label: 'Why the earlier erratum is superseded', value: supersessionReason.trim() }] : [])]} />}
         buildBody={() => ({ evidence_id: evidenceId, what_was_wrong: wrong.trim(), what_is_right: right.trim(), reason: why.trim(),
           ...(current ? { supersedes_erratum_id: current.id, supersession_reason: supersessionReason.trim() } : {}) })}
         submitLabel="Record the erratum"

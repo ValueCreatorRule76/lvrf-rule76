@@ -14,6 +14,12 @@ const I = 'w-full border border-rule bg-white px-2.5 py-1.5 text-[13px] text-ink
 const BTN = 'border border-ink px-2.5 py-1 text-[11.5px] font-semibold text-ink hover:bg-ink hover:text-offwhite ' + FOCUS_RING;
 const nameKey = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
 const who = (p: KnownPerson) => `${p.full_name}${p.title ? `, ${p.title}` : ''}`;
+/** §32's item (Brad, 25 Nov 2026), D1 item 11: in the warning, the title in brackets without its trailing full stop, so
+ *  it does not run into "is already recorded". */
+const warnWho = (p: KnownPerson) => {
+  const inner = [p.title?.trim().replace(/[.]+$/, ''), p.roles].filter((x) => x).join('; ');
+  return `${p.full_name}${inner ? ` (${inner})` : ''}`;
+};
 
 export function AddPerson({ institutionId, known, onDone, onChoose, inline = false, provenance }: {
   institutionId: string;
@@ -52,7 +58,7 @@ export function AddPerson({ institutionId, known, onDone, onChoose, inline = fal
           <label className="block sm:col-span-2"><span className={L}>Title at the account</span><input className={I} value={p.title} onChange={(e) => setP({ ...p, title: e.target.value })} data-testid="person-add-title" /></label>
           {warn && (
             <div className="border-l-[3px] border-warning pl-3 sm:col-span-2" data-testid="person-same-name">
-              <p className="m-0 text-[12.5px] text-ink">{same.map((k) => `${who(k)}${k.roles ? ` (${k.roles})` : ''}`).join('; ')} {same.length === 1 ? 'is' : 'are'} already recorded at this account.</p>
+              <p className="m-0 text-[12.5px] text-ink">{same.map(warnWho).join('; ')} {same.length === 1 ? 'is' : 'are'} already recorded at this account.</p>
               <span className="mt-1.5 flex flex-wrap gap-2">
                 <button type="button" className={BTN} data-testid="person-same-choose"
                   onClick={() => { setChose(same[0].full_name); setOpen(inline); reset(); onChoose?.(same[0].id); }}>Choose them</button>

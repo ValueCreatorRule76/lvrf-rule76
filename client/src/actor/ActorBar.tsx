@@ -10,7 +10,7 @@ import { ChangePasswordDialog } from './ChangePassword';
 // listed person be chosen is gone; acting as someone else now means signing
 // in as them.
 const FOCUS_RING =
-  'outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold';
+  'outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-ink'; // §44 item 5: gold-ink, as FOCUS_RING
 
 export function ActorBar() {
   const { actor, status, signOut } = useActor();

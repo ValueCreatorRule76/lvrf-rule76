@@ -8,7 +8,10 @@ export const ERRATUM_MEANING: Record<string, string> = {
   link_correction: 'Evidence links were corrected after the run was sealed; the sealed score stays as it was.',
 };
 
-/** The sentences for a run's current errata kinds, in a fixed order (the order above), each once. */
+/**
+ * The sentences for a run's current errata kinds, each once, in the order given: the order of the run's erratum line
+ * (§44 item 2, from §42's Gate B: the server sends the kinds as lvrf_run_erratum_line orders the errata).
+ */
 export function erratumMeanings(kinds: readonly string[]): string[] {
-  return Object.keys(ERRATUM_MEANING).filter((k) => kinds.includes(k)).map((k) => ERRATUM_MEANING[k]);
+  return [...new Set(kinds)].filter((k) => k in ERRATUM_MEANING).map((k) => ERRATUM_MEANING[k]);
 }

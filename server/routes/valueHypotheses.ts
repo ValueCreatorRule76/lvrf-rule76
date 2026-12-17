@@ -7,6 +7,7 @@ import { refuseUnknownFields } from '../lib/strictBody.js';
 import { isOtherTenant } from '../lib/tenantScope.js';
 import { requireSteward } from '../lib/stewardActs.js';
 import { respondServerError } from '../lib/serverError.js';
+import { CURRENT_OFFERING } from '../lib/currentOffering.js';
 
 /**
  * O2 (Outputs band, LVRF_PLAN §5; decisions O2-D1–D4) — value hypotheses,
@@ -667,7 +668,7 @@ async function assemblePov(pool: Pool, req: Request, institutionId: string) {
              -- C2c: how many locked runs sealed this outcome (a correction or withdrawal changes none of them).
              (SELECT count(*)::int FROM value_runs r WHERE r.locked_at IS NOT NULL AND r.deleted_at IS NULL AND r.payload->>'valueOutcomeId' = vo.id::text) AS sealed_run_count,
              (SELECT coalesce(json_agg(json_build_object('offering_key', o.offering_key, 'name', o.name) ORDER BY o.name), '[]')
-                FROM offering_capabilities oc JOIN offerings o ON o.id = oc.offering_id WHERE oc.capability_id = c.id) AS offerings,
+                FROM offerings o WHERE o.id IN (SELECT ${CURRENT_OFFERING('oc.offering_id')} FROM offering_capabilities oc WHERE oc.capability_id = c.id)) AS offerings,
              vo.baseline_value::text, to_char(vo.baseline_measured_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS baseline_measured_on,
              vo.target_value::text, cp.full_name AS committed_by, to_char(vo.committed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS committed_on,
              -- C3: the committer's and verifier's customer-side roles with their sources, or why not.

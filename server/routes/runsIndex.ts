@@ -40,9 +40,11 @@ export function runsIndexRouter(pool: Pool): Router {
           lvrf_system_exercise_mark('value_runs', vr.id) AS system_exercise,
           lvrf_run_erratum_line(vr.id) AS erratum_line,
           -- §40 item 8: the kinds of the run's current errata, so each line is shown with its plain meaning.
-          ARRAY(SELECT DISTINCT x.kind::text FROM run_errata x
+          -- §44 item 2: in the line's own order (lvrf_run_erratum_line: recorded_at, then kind, then id), each kind at
+          -- its first erratum, so the sentences follow the errata listed above them.
+          ARRAY(SELECT x.kind::text FROM run_errata x
                  WHERE x.value_run_id = vr.id AND NOT EXISTS (SELECT 1 FROM run_errata s WHERE s.supersedes_id = x.id)
-                 ORDER BY 1) AS errata_kinds,
+                 GROUP BY x.kind ORDER BY min(x.recorded_at), x.kind) AS errata_kinds,
           -- C3b: the run's unsourced-figure erratum line, shown beneath its sealed provenance label ("as recorded at sealing").
           (SELECT string_agg(lvrf_erratum_line(x.id), '; ' ORDER BY x.recorded_at, x.id) FROM run_errata x
             WHERE x.value_run_id = vr.id AND x.kind = 'unsourced_figure' AND NOT EXISTS (SELECT 1 FROM run_errata s WHERE s.supersedes_id = x.id)) AS unsourced_line,

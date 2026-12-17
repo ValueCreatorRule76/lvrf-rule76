@@ -108,6 +108,8 @@ if (MODE === 'steward-to-lock' || MODE === 'break-evidence') {
   await shot('q4c2_1_claim_confounders', '[data-testid=w3]');
   await setField(step('w3'), 'Claim', 'Verification: hazard-recognition training reduces recordable incidents.');
   await sleep(200); await click(step('w3'), 'Record the claim');
+  // D1 item 10 (§44): the claim shows every field before it records.
+  await sleep(350); await ev(`(()=>{const y=[...document.querySelectorAll('[data-testid=form-confirm-yes]')].find(b=>b.offsetParent!==null);if(!y)return false;y.click();return true})()`);
   check(await done('w3'), 'W3 done: the claim');
   check(!(await ev(`[...(${step('w4')}).querySelectorAll('label span')].some(s=>/target/i.test(s.textContent))`)), 'W4: no target field is offered');
   await setField(step('w4'), 'Engagement name', 'Walk Fictional — reference example, not an engagement');
@@ -176,7 +178,8 @@ if (MODE === 'steward-to-lock' || MODE === 'break-evidence') {
   const w8done = await done('w8');
   check(w8done, 'W8 done: the run locked');
   if (!w8done) { await shot('w8_not_done', '[data-testid=w8]'); console.log('  info  W8 text: ' + String(await ev(`(${step('w8')}).textContent`)).slice(0, 400)); }
-  check(await waitFor(`(${step('w6')}).textContent.includes('evidence added now would not be in it') && !(${step('w6')}).querySelector('textarea')`), '  ...and W6 no longer offers evidence: it would not be in the locked run');
+  // D1 item 4 (§44, LRF-EVD-90 (b)): W6 keeps its form after the lock, labelled; the page and the route agree.
+  check(await waitFor(`(${step('w6')}).querySelector('[data-testid=w6-after-lock]')?.textContent === "Counts from the next run; the locked run's seal is unchanged." && !!(${step('w6')}).querySelector('textarea')`), "  ...and W6 still offers evidence, labelled \"Counts from the next run; the locked run's seal is unchanged.\"");
   check(psql(`SELECT count(*) FROM value_runs r JOIN engagements e ON e.id = r.engagement_id WHERE e.institution_id = '${INST}' AND r.locked_at IS NOT NULL`) === '1', '  ...one locked run, with its evidence');
 } else if (MODE === 'nonsteward-retire' || MODE === 'break-retire-gate') {
   check(await signIn(X_EMAIL), 'X (not the steward) signs in by session');
@@ -201,9 +204,10 @@ if (MODE === 'steward-to-lock' || MODE === 'break-evidence') {
   check(await waitFor(`${step('w6')}?.getAttribute('data-state') === 'closed'`), "W6 closed: the run was locked without the baseline's evidence", await stateOf('w6'));
   const head = await ev(`(${step('w6')})?.querySelector('h4')?.parentElement?.textContent ?? ''`);
   check(head.endsWith('Closed') && !head.includes('Next'), '  ...badged "Closed", not "Next"', head);
-  const said = await ev(`(${step('w6')})?.querySelector('[data-testid=w6-closed]')?.textContent ?? ''`);
-  check(said === "The run is locked without the baseline's evidence: evidence added now would not be in it. A new run is a later, separate act.", '  ...its sentence', said);
-  check(!(await ev(`!!(${step('w6')})?.querySelector('textarea')`)), '  ...and no form');
+  // D1 item 4 (§44): w6-closed's sentence is gone; the form stays, labelled, and counts from the next run.
+  const said = await ev(`(${step('w6')})?.querySelector('[data-testid=w6-after-lock]')?.textContent ?? ''`);
+  check(said === "Counts from the next run; the locked run's seal is unchanged." && !(await ev(`!!(${step('w6')})?.querySelector('[data-testid=w6-closed]')`)), '  ...its label, and no closed sentence', said);
+  check(await ev(`!!(${step('w6')})?.querySelector('textarea')`), '  ...and the form, still offered');
   const s2 = await ev(`document.querySelector('[data-testid=ws-step-2]')?.textContent ?? ''`);
   check(s2.includes("Closed: run 1 was locked without the baseline's evidence.") && !s2.includes('Next:'), `  ...the workspace's step 2: "Closed: run 1 was locked without the baseline's evidence.", not "Next"`, s2.slice(0, 300));
   // §39, Brad's condition (7 Dec 2026): a closed W6 counts as finished only when choosing the open step. Step 2 is never

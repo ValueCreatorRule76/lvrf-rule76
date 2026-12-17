@@ -33,7 +33,8 @@ const MEANING = {
   misstated_finding: "One of this run's findings says something its sealed record doesn't support.",
   link_correction: 'Evidence links were corrected after the run was sealed; the sealed score stays as it was.',
 };
-const meaningOf = (kinds) => Object.keys(MEANING).filter((k) => kinds.includes(k)).map((k) => MEANING[k]).join(' ');
+// §44 item 2: the sentences follow the kinds in the order the expectations give them, the erratum line's own order.
+const meaningOf = (kinds) => kinds.filter((k) => k in MEANING).map((k) => MEANING[k]).join(' ');
 const LINES = new Map(EXP.lines.map((x) => [x.line, x.kinds]));  // lvrf_run_erratum_line -> the run's current kinds
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const check = (c, m, d = '') => console.log(`${c ? 'PASS' : 'FAIL'}  ${TAG}: ${m}${!c && d ? ` — ${String(d).slice(0, 500)}` : ''}`);

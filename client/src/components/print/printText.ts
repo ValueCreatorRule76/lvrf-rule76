@@ -8,34 +8,46 @@ export function cssString(s: string): string {
 /** The kicker on paper: Barlow Condensed (CLAUDE.md's condensed face), in --gold-ink (AMENDMENT-004: small gold text on light). */
 export const KICKER_PRINT = 'print:font-condensed print:text-[8pt] print:font-semibold print:tracking-[.2em] print:text-gold-ink';
 
-/**
- * The bottom margins that hold a record line of these lines, in points: the body pages' and the cover's. The record line
- * is set at 7pt Barlow Condensed, about 2.8pt a character and 3.2pt a hex digit, 9.75pt a line (measured, 19 Nov 2026);
- * it wraps at about 430pt on a body page and 390pt on the cover, where "Page 1 of N" shares the band. Never smaller
- * than the page's own margin (0.75in body, 0.6in cover), so a one-line record line prints as before.
- */
-export function recordLineFeet(lines: string[]): { body: number; cover: number } {
-  const width = (l: string) => { const hex = (l.match(/[0-9a-f]{64}/g) ?? []).length * 64; return (l.length - hex) * 2.8 + hex * 3.2; };
-  const rows = (w: number) => lines.reduce((n, l) => n + Math.max(1, Math.ceil(width(l) / w)), 0);
-  return { body: Math.max(54, rows(430) * 9.75 + 26), cover: Math.max(43.2, rows(390) * 9.75 + 26) };
+/** The record line's estimated width in points: 7pt Barlow Condensed, about 2.8pt a character and 3.2pt a hex digit. */
+function linePt(l: string): number {
+  const hex = (l.match(/[0-9a-f]{64}/g) ?? []).length * 64;
+  return (l.length - hex) * 2.8 + hex * 3.2;
 }
 
 /**
- * §40 item 13 (D7, Brad 8 Dec 2026): a date in the record line never breaks across lines ("2026-" then "12-08"). A word
- * joiner (U+2060) after each of its hyphens forbids the break; the text a reader copies is otherwise the same, and the
- * PDF checks compare with U+2060 removed.
+ * §44 item 3 (D1, Brad 17 Dec 2026; from §42's Gate B): the record line is broken into rows by the code, only at its
+ * " · " joints, and its margin box is `white-space: pre`, so the browser never wraps inside a part. No joiner character
+ * is left in the text (§40's U+2060 and §42's no-break spaces are gone), so a date searches and copies as typed. Each
+ * row is kept under the narrower of US Letter's and A4's boxes (Brad's change: the check covers both): about 433pt on a
+ * body page and 397pt on the cover at A4, so the rows are set to 410pt and 370pt. A row that ends at a joint keeps its
+ * "·", with the part it follows.
  */
-export const DATE_JOINER = '\u2060';
+export const ROW_PT = { body: 410, cover: 370 };
+export function recordRows(lines: string[], maxPt: number): string[] {
+  const rows: string[] = [];
+  for (const line of lines) {
+    const parts = line.split(' · ');
+    let row = '';
+    parts.forEach((part, i) => {
+      const piece = i === parts.length - 1 ? part : part + ' ·';
+      const next = row ? row + ' ' + piece : piece;
+      if (row && linePt(next) > maxPt) { rows.push(row); row = piece; } else row = next;
+    });
+    rows.push(row);
+  }
+  return rows;
+}
+
 /**
- * §42 item 4 (Brad, 8 Dec 2026): "printed" stays on the line of the date it introduces. The space between them is a
- * no-break space (U+00A0); so are the spaces inside a date written as a day ("8 Dec 2026", the point of view's). The
- * PDF checks read it as a space.
+ * The bottom margins that hold a record line of these rows, in points: the body pages' and the cover's. 9.75pt a row
+ * (measured, 19 Nov 2026). Never smaller than the page's own margin (0.75in body, 0.6in cover), so a one-row record
+ * line prints as before.
  */
-export const PRINTED_JOINER = '\u00A0';
-export function joinDates(s: string): string {
-  return s.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, `$1-${DATE_JOINER}$2-${DATE_JOINER}$3`)
-    .replace(/\b([Pp]rinted) (?=\d)/g, `$1${PRINTED_JOINER}`)
-    .replace(/\b(\d{1,2}) ([A-Z][a-z]{2}) (\d{4})\b/g, `$1${PRINTED_JOINER}$2${PRINTED_JOINER}$3`);
+export function recordLineFeet(lines: string[]): { body: number; cover: number } {
+  return {
+    body: Math.max(54, recordRows(lines, ROW_PT.body).length * 9.75 + 26),
+    cover: Math.max(43.2, recordRows(lines, ROW_PT.cover).length * 9.75 + 26),
+  };
 }
 
 export const TAGLINE = 'Rule 76 — No Excuses. Play Like A Champion.';

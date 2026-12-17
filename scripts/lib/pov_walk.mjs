@@ -139,6 +139,8 @@ if (MODE === 'author') {
   check(await ev(`(${form}).textContent.includes('Direction: lower is better — from the pack entry')`), '  ...and says the direction comes from the pack entry');
   await markShot(form); await shot('o2_1_state_hypothesis', '[data-shot="1"]');
   await click(form, 'State the hypothesis');
+  // D1 item 10 (§44): the hypothesis shows every field before it records.
+  await sleep(350); await ev(`(()=>{const y=[...document.querySelectorAll('[data-testid=form-confirm-yes]')].find(b=>b.offsetParent!==null);if(!y)return false;y.click();return true})()`);
   check(await waitFor(`(${hyp}).querySelectorAll('[data-testid=hypothesis]').length === ${before + 1}`), 'stated: the hypothesis appears on the card');
   check(await ev(`[...(${hyp}).querySelectorAll('[data-testid=falsifier-text]')].some(e=>e.textContent===${JSON.stringify(preview)})`),
     '  ...its recorded falsifier sentence is EXACTLY the preview (client and server templates agree)');

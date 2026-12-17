@@ -124,6 +124,8 @@ if (MODE === 'form') {
   await sleep(200);
   await markShot(li); await shot('q4k_2_open_citation_form', '[data-shot="1"]');
   await click(`${li}.querySelector('[data-testid=open-citation]')`, 'Record the opened citation');
+  // D1 item 10 (§44): the opened citation shows every field before it records.
+  await sleep(350); await ev(`(()=>{const y=[...document.querySelectorAll('[data-testid=form-confirm-yes]')].find(b=>b.offsetParent!==null);if(!y)return false;y.click();return true})()`);
   check(await waitFor(`!!${li}?.querySelector('[data-testid=citation-opened]') && ${li}.querySelector('[data-testid=citation-opened]').textContent.includes(${JSON.stringify(`citation opened by ${S_NAME}`)}) && ${li}.textContent.includes('source verified')`),
     `opened: "citation opened by ${S_NAME}", source verified`);
   check(psql(`SELECT ai_sourced || '|' || citation_resolved || '|' || source_verified || '|' || (citation_resolved_at IS NOT NULL) FROM evidence WHERE summary = 'Walk AI evidence (fixture)'`) === 'true|true|true|true',

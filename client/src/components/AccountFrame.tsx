@@ -53,16 +53,21 @@ function pagesOf(d: FrameData): PageItem[] {
 function Meta({ d, onClassify, classifyOpen }: { d: FrameData; onClassify: () => void; classifyOpen: boolean }) {
   return (
     <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12.5px] text-ink-45" data-testid="frame-meta">
+      {/* §44 item 1: each "·" is held to the item it follows (a no-break space, in one flex item), so a wrapped line
+          never starts with one. The items' own spans are unchanged; the separator sits beside them, not inside. */}
+      <span data-testid="frame-meta-item">
       {d.pack
         ? <span data-testid="frame-pack">{d.pack.name} pack</span>
         : <span data-testid="frame-pack">{d.self ? 'Not classified: your own account' : 'Unclassified: no industry pack'}</span>}
       {d.classifiable && (
         <button type="button" onClick={onClassify} aria-expanded={classifyOpen} aria-controls="frame-classify" data-testid="frame-classify-open"
-          className={'border border-ink-70 bg-white px-2 py-px text-[11px] font-semibold uppercase tracking-[.1em] text-ink-70 hover:text-ink ' + FOCUS_RING}>
+          className={'ml-2.5 border border-ink-70 bg-white px-2 py-px text-[11px] font-semibold uppercase tracking-[.1em] text-ink-70 hover:text-ink ' + FOCUS_RING}>
           Classify as…
         </button>
       )}
-      <span aria-hidden="true">·</span>
+      <Sep />
+      </span>
+      <span data-testid="frame-meta-item">
       {d.confidence
         ? <span data-testid="frame-confidence">
             <span data-testid="frame-confidence-run">{d.confidence.line ? <>Latest locked run on <span data-testid="frame-line">{d.confidence.line}</span>, run {d.confidence.run_number}:</> : <>Latest locked run, run {d.confidence.run_number}:</>}</span>{' '}
@@ -70,10 +75,16 @@ function Meta({ d, onClassify, classifyOpen }: { d: FrameData; onClassify: () =>
             {d.confidence.erratum_line && <><span className="ml-1.5 text-[11px] text-warning" data-testid="frame-erratum">{d.confidence.erratum_line}</span><ErratumMeaning kinds={d.confidence.errata_kinds} className="ml-1.5 text-[11px] text-ink" /></>}
           </span>
         : <span data-testid="frame-confidence">{d.no_confidence}</span>}
-      <span aria-hidden="true">·</span>
+      <Sep />
+      </span>
       <span className="text-ink-70" data-testid="frame-standing">{d.standing}</span>
     </div>
   );
+}
+
+/** §44 item 1: a separator held to the item before it by a no-break space. */
+function Sep() {
+  return <span aria-hidden="true" data-testid="frame-sep">{'\u00A0·'}</span>;
 }
 
 export function AccountFrame() {

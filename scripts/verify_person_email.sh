@@ -193,7 +193,7 @@ make_customer_side "$INST" "$OWNER"
 (cd client && LVRF_API_PROXY="$BASE" npx vite --port "$VITE_PORT" --strictPort > "$W/vite.log" 2>&1) &
 "$CHROME" --headless=new --remote-debugging-port="$CDP_PORT" --user-data-dir="$W/chrome" --no-first-run --window-size=1280,900 about:blank > /dev/null 2>&1 & CHROME_PID=$!
 for _ in $(seq 1 60); do curl -s -o /dev/null "http://localhost:$VITE_PORT/" && curl -s -o /dev/null "http://127.0.0.1:$CDP_PORT/json/version" && break; sleep 0.5; done
-WENV=(INST="$INST" INST_W="$(q "SELECT institution_id FROM persons WHERE id = '$ROBIN'")" OC="$OC" DUP_TYPED='  k32  ROBIN example (invented) ' DUP_ID="$ROBIN" DUP_WHO='K32 Robin Example (invented), Controller' EARLIER="$(q "SELECT to_char((now() AT TIME ZONE 'UTC')::date - 10, 'YYYY-MM-DD')")")
+WENV=(INST="$INST" INST_W="$(q "SELECT institution_id FROM persons WHERE id = '$ROBIN'")" OC="$OC" DUP_TYPED='  k32  ROBIN example (invented) ' DUP_ID="$ROBIN" DUP_WHO='K32 Robin Example (invented), Controller' DUP_WARN='K32 Robin Example (invented) (Controller' EARLIER="$(q "SELECT to_char((now() AT TIME ZONE 'UTC')::date - 10, 'YYYY-MM-DD')")")
 # W1 is next on an account with no person and no analyst of record yet.
 req POST /api/account-inputs "{\"institution\":{\"name\":\"Rowan Mill four (§32 fixture, invented) $TS\",\"industry_slug\":\"manufacturing\",\"classification_note\":\"Verification: classified for §32.\"}}"
 [ "$CODE" = "201" ] && ok "an account with no one on it yet, for W1" || bad "empty account: $CODE $(said)"

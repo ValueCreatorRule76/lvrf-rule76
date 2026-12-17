@@ -215,7 +215,7 @@ edit "$FORM" "    if (inFlight.current || blockedLocally || !actor || !canSubmit
     if (confirm && !confirming)"
 edit "$FORM" "    if (inFlight.current || blockedLocally || !actor || !canSubmit) return;" "    if (blockedLocally || !actor || !canSubmit) return;"
 sleep 3; cw erratum1 "$R2" b12
-grep -q "^  FAIL  a double click on \"Record the erratum\" sends one request — 2 sent" "$W/walk.b12.log" && ok "B12: without the guard, a double click → caught: 2 requests sent" || bad "B12: not caught: $(grep -m2 -E 'FAIL|PASS  a double' "$W/walk.b12.log")"
+grep -q "^  FAIL  a double click on \"Record the erratum\"'s Confirm sends one request — 2 sent" "$W/walk.b12.log" && ok "B12: without the guard, a double click → caught: 2 requests sent" || bad "B12: not caught: $(grep -m2 -E 'FAIL|PASS  a double' "$W/walk.b12.log")"
 [ "$(q "SELECT count(*) FROM run_errata WHERE value_run_id = '$R2'")" = "1" ] && ok "  ...(the second refused by one-erratum-per-correction: one recorded on run 2)" || bad "  ...run 2 errata: $(q "SELECT count(*) FROM run_errata WHERE value_run_id = '$R2'")"
 restore "$FORM"
 

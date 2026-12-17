@@ -48,7 +48,7 @@ body {
     letter-spacing: 0.04em;
     line-height: 1.35;
     color: theme('colors.ink-45');
-    white-space: pre-wrap;
+    white-space: pre; /* §44 item 3: rows are broken by the code, never by the browser */
     vertical-align: middle;
     width: 85%;
   }
@@ -74,7 +74,7 @@ body {
     letter-spacing: 0.04em;
     line-height: 1.35;
     color: theme('colors.silver');
-    white-space: pre-wrap;
+    white-space: pre; /* §44 item 3: rows are broken by the code, never by the browser */
     vertical-align: middle;
     width: 72%;
     margin-left: 0.6in;

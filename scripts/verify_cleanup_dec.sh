@@ -199,7 +199,8 @@ else
 fi
 
 step "4. The expectations, from SQL"
-KINDS="SELECT coalesce(json_agg(DISTINCT x.kind ORDER BY x.kind), '[]'::json) FROM run_errata x WHERE x.value_run_id = r.id AND NOT EXISTS (SELECT 1 FROM run_errata s WHERE s.supersedes_id = x.id)"
+# §44 item 2: a run's kinds in its erratum line's order (recorded_at, then kind), each at its first erratum.
+KINDS="SELECT coalesce(json_agg(k ORDER BY f, k), '[]'::json) FROM (SELECT x.kind AS k, min(x.recorded_at) AS f FROM run_errata x WHERE x.value_run_id = r.id AND NOT EXISTS (SELECT 1 FROM run_errata s WHERE s.supersedes_id = x.id) GROUP BY x.kind) g"
 CUR="SELECT x.* FROM run_errata x WHERE x.value_run_id = r.id AND NOT EXISTS (SELECT 1 FROM run_errata s WHERE s.supersedes_id = x.id)"
 q "WITH runs AS (SELECT r.*, (SELECT count(*) FROM ($CUR) c) AS ne FROM value_runs r WHERE r.deleted_at IS NULL AND r.tenant_id = '$TENANT'),
      -- Curia holds two run 1s; each run number is taken from its newest engagement (as §41's check does).
@@ -277,12 +278,13 @@ PY
   edit "$WAR" "{compact ? 'No live customer accounts yet'" "{compact ? 'No live customer engagements yet'"
   broke home aw 'home: the band reads|engagements yet' 'AW: "engagements" back in the band'
   restore "$WAR"; control home aw_ctl AW
-  # RP — the "printed"/date joiner removed: the record line may break after "printed" again.
-  edit "$PTEXT" "export const PRINTED_JOINER = '\\u00A0';" "export const PRINTED_JOINER = ' ';"
+  # RP — "printed" parted from its date. §44 item 3 replaced §42's no-break space: the code breaks the record line into
+  # rows at its " · " joints only. The break makes it break after "printed", so "printed" ends a row.
+  edit "$PTEXT" "export function recordRows(lines: string[], maxPt: number): string[] {" "export function recordRows(lines: string[], maxPt: number): string[] { if (maxPt > 0) return lines.flatMap((l) => l.replace(/([Pp]rinted) /g, '\$1\\n').split('\\n'));"
   sleep 4; walk case,pov rp "$W/rp.log"; cp "$W/rp.log" "$OUT/rp.log"
   D="$(for f in case_button case_browser pov; do recordcheck "$OUT/rp_$f.pdf"; done | grep '^FAIL' | grep 'printed' || true)"
-  [ -n "$D" ] && ok "RP: the joiner removed → caught on the PDF: $(echo "$D" | head -1 | cut -c1-160)" \
-    || bad "RP: not caught: with the joiner removed, no record line in these PDFs breaks after \"printed\" (the wrap does not reproduce here)"
+  [ -n "$D" ] && ok "RP: \"printed\" parted from its date → caught on the PDF: $(echo "$D" | head -1 | cut -c1-160)" \
+    || bad "RP: not caught: no record line in these PDFs breaks after \"printed\""
   restore "$PTEXT"; sleep 4; walk case,pov rp_ctl "$W/rp_ctl.log"; cp "$W/rp_ctl.log" "$OUT/rp_ctl.log"
   C="$(for f in case_button case_browser pov; do recordcheck "$OUT/rp_ctl_$f.pdf"; done)"
   echo "$C" | grep -q '^FAIL' && bad "RP: control: $(echo "$C" | grep '^FAIL' | head -2 | tr '\n' ' ')" || ok "RP: control passes after the restore ($(echo "$C" | grep -c '^PASS') PDF checks)"

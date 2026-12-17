@@ -8,6 +8,8 @@ import {
 } from '../api/pov';
 import { Badge, Card } from './workbench/Card';
 import { FOCUS_RING, GovernedForm } from './GovernedForm';
+import { ConfirmFields } from './confirm/ConfirmFields';
+import { shortId } from '../lib/shortId';
 import { day, povStatus, type PovStatus } from '../lib/workspaceStatus';
 import { label, SUMMARY_LENS } from '../lib/labels';
 
@@ -168,6 +170,11 @@ function StateHypothesis({ pov, onChanged, primary = false }: { pov: Pov; onChan
           ...(!f.due ? ['choose a due date'] : []),
           ...(/[0-9]/.test(f.conditions) ? ['take the digits out of the conditions (numbers belong in recorded values)'] : []),
         ]}
+        confirm={<ConfirmFields lead={<>State a hypothesis on outcome {shortId(outcomeId)}. It is not amended: a change is a new version, with the old one on the record.</>}
+          fields={[{ label: 'Outcome (capability and metric)', value: outcome ? `${outcome.metric_name} — ${outcome.capability_name}` : '' },
+            { label: 'Lever', value: levers.find((l) => l.id === leverId)?.name ?? '' }, { label: 'Statement', value: statement },
+            { label: 'Measured against', value: f.reference === 'committed_target' ? 'its committed target' : 'its recorded baseline' },
+            { label: 'Due', value: f.due }, { label: 'Conditions (words only)', value: f.conditions }]} />}
         buildBody={() => ({ value_outcome_id: outcomeId, value_lever_id: leverId, statement, falsifier_reference: f.reference, falsifier_due: f.due, falsifier_conditions: f.conditions })}
         primary={primary}
         submitLabel="State the hypothesis"
@@ -287,6 +294,9 @@ function SummaryForm({ pov, onChanged, primary = false }: { pov: Pov; onChanged:
           ...(body.trim().length < 40 ? [`the summary needs at least 40 characters (${40 - body.trim().length} more)`] : []),
           ...(ai && tool.trim().length < 2 ? ['name the AI tool that drafted it'] : []),
         ]}
+        confirm={<ConfirmFields lead={<>Record a summary for account {shortId(pov.institution.id)}{current ? <>, as a new version of summary {shortId(current.id)}</> : null}.</>}
+          fields={[{ label: 'Written for', value: label(SUMMARY_LENS, lens) }, { label: 'Summary', value: body },
+            { label: 'Drafted with AI', value: ai ? 'Yes' : 'No' }, ...(ai ? [{ label: 'Which tool', value: tool }] : [])]} />}
         buildBody={() => ({ lens, body, drafted_with_ai: ai, ...(ai ? { drafting_tool: tool } : {}), ...(current ? { supersedes_id: current.id } : {}) })}
         primary={primary}
         submitLabel="Record the summary"

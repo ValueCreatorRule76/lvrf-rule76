@@ -125,7 +125,8 @@ start_server && ok "the server" || { bad "server: $(tail -5 "$W/server.log")"; e
 for _ in $(seq 1 60); do curl -s -o /dev/null "http://localhost:$VITE_PORT/" && curl -s -o /dev/null "http://127.0.0.1:$CDP_PORT/json/version" && break; sleep 0.5; done
 CURIA="$(q "SELECT id FROM institutions WHERE name = 'Curia' AND deleted_at IS NULL AND superseded_by_id IS NULL")"
 q "WITH cur AS (SELECT x.* FROM run_errata x WHERE NOT EXISTS (SELECT 1 FROM run_errata s WHERE s.supersedes_id = x.id)),
-     runs AS (SELECT vr.*, ARRAY(SELECT DISTINCT kind::text FROM cur WHERE cur.value_run_id = vr.id ORDER BY 1) AS kinds
+     -- §44 item 2: a run's kinds in its erratum line's order (recorded_at, then kind), each at its first erratum.
+     runs AS (SELECT vr.*, ARRAY(SELECT kind::text FROM cur WHERE cur.value_run_id = vr.id GROUP BY kind ORDER BY min(recorded_at), kind) AS kinds
                 FROM value_runs vr WHERE vr.deleted_at IS NULL AND vr.tenant_id = '$TENANT'),
      eng AS (SELECT e.* FROM engagements e WHERE e.institution_id = '$CURIA' AND e.deleted_at IS NULL AND e.superseded_by_id IS NULL
                AND EXISTS (SELECT 1 FROM value_outcomes o WHERE o.engagement_id = e.id AND o.deleted_at IS NULL) ORDER BY e.created_at DESC LIMIT 1),
@@ -216,11 +217,13 @@ broke workspace ak 'workspace: under the score' "AK: the asks' order reversed"; 
 # AL — the asks run on one line again (Brad, 8 Dec 2026: each ask on its own line).
 edit "$ASKS" '<span key={i} className="block" data-testid="top-ask">' '<span key={i} className="inline" data-testid="top-ask">'
 broke workspace al 'workspace: under the score' "AL: the asks back on one line"; restore "$ASKS"
-# DT — the joiner removed: the button-printed value case's date breaks at its hyphen.
-edit "$PTEXT" "export const DATE_JOINER = '\\u2060';" "export const DATE_JOINER = '';"
+# DT — a date broken at its hyphen. §44 item 3 replaced §40's joiner: the code now breaks the record line into rows at
+# its " · " joints only. The break makes it break each date after its year, so the button-printed value case's date
+# ends a row at "2026-".
+edit "$PTEXT" "export function recordRows(lines: string[], maxPt: number): string[] {" "export function recordRows(lines: string[], maxPt: number): string[] { if (maxPt > 0) return lines.flatMap((l) => l.replace(/(\\d{4}-)/g, '\$1\\n').split('\\n'));"
 sleep 4; walk case dt "$W/dt.log"; cp "$W/dt.log" "$OUT/dt.log"
 D="$(datecheck "$OUT/dt_case.pdf")"
-case "$D" in FAIL*) ok "DT: the joiner removed → caught on the button-printed value case: ${D#FAIL  }" ;; *) bad "DT: not caught: $D" ;; esac
+case "$D" in FAIL*) ok "DT: each date broken after its year → caught on the button-printed value case: ${D#FAIL  }" ;; *) bad "DT: not caught: $D" ;; esac
 grep -q "^FAIL  dt: case: the record line" "$W/dt.log" && ok "  ...and the walk's own check of the margin box fails too" || bad "  ...the walk's margin-box check did not fail"
 restore "$PTEXT"
 for f in "${EDITED[@]}"; do cmp -s "$W/$(basename "$f").orig" "$f" && ok "$f byte-identical to before the run" || bad "$f differs"; done

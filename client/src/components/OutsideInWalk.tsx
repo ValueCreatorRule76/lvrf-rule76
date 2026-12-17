@@ -79,6 +79,8 @@ export function ClaimForm({ capabilities, pack, primary = false, onDone }: {
         {field('Claim (the mechanism)', <textarea rows={3} className={INPUT_CLASS} value={p3.claim} onChange={(e) => setP3({ ...p3, claim: e.target.value })} />, undefined, true)}
       </div>}
       canSubmit={!!p3.capability_id && !!p3.industry_measure_id && p3.claim.trim() !== ''}
+      confirm={<ConfirmFields lead={<>Record the claim of capability {shortId(p3.capability_id)} on a pack entry. Final: a claim is not amended.</>}
+        fields={[{ label: 'Capability', value: w.capabilities.find((c) => c.id === p3.capability_id)?.name ?? '' }, { label: 'Pack entry', value: chosen?.name ?? '' }, { label: 'Claim (the mechanism)', value: p3.claim }]} />}
       buildBody={() => ({ industry_measure_id: p3.industry_measure_id, claim: p3.claim })}
       primary={primary} submitLabel="Record the claim" onSuccess={() => { setP3({ capability_id: '', industry_measure_id: '', claim: '' }); onDone(); }} renderSuccess={() => <>Claimed.</>} />
   );
@@ -187,6 +189,9 @@ function OpenCitation({ e, onOpened }: { e: WalkEvidence; onOpened: () => void }
         </label>}</div>}
         canSubmit={supports === 'true' || (supports === 'false' && why.trim().length >= 12)}
         unmet={supports === 'false' && why.trim().length < 12 ? ['say why the source does not support it, in at least 12 characters'] : []}
+        confirm={<ConfirmFields lead={<>Record that you opened the citation of evidence {shortId(e.id)}. Final, and the evidence stays marked AI-sourced.</>}
+          fields={[{ label: 'Does the source say what this evidence states?', value: supports === 'true' ? 'Yes — the source is verified' : 'No — opened, and it stays unverified' },
+            ...(supports === 'false' ? [{ label: 'Why it does not support this evidence', value: why.trim() }] : [])]} />}
         buildBody={() => ({ source_verified: supports === 'true', ...(supports === 'false' ? { reason: why.trim() } : {}) })}
         submitLabel="Record the opened citation" onSuccess={onOpened} renderSuccess={() => <>Recorded.</>} />
     </div>
@@ -431,13 +436,12 @@ export function OutsideInWalk({ institutionId, onChanged, onStatus, targets, pri
           {outcome && outcome.withdrawn_links.length > 0 && (
             <ul className="m-0 mb-2 list-none p-0">{outcome.withdrawn_links.map((l) => <li key={`${l.evidence_id}-${l.supports}`} className="py-0.5 text-[12px] text-ink-45" data-testid="w6-withdrawn"><s>supports {supportsShort(l.supports)} — {l.summary}</s> <ShortId id={l.evidence_id} /> · withdrawn by {l.withdrawn_by}, {l.withdrawn_on}: {l.reason}</li>)}</ul>
           )}
-          {s6 === 'closed' && outcome && (
-            <p className="m-0 text-[11.5px] text-ink-45" data-testid="w6-closed">The run is locked without the baseline's evidence: evidence added now would not be in it. A new run is a later, separate act.</p>
+          {/* §44 item 4 (LRF-EVD-90 (b), Brad 9 Dec 2026): after a lock the form stays, labelled. A baseline link lands on
+              the outcome, not the locked run; the next run on the outcome seals it, and the locked run's seal is unchanged. */}
+          {s6 !== 'waiting' && outcome && lockedRun && (
+            <p className="m-0 mb-2 border-l-[3px] border-warning pl-3 text-[12.5px] text-ink" data-testid="w6-after-lock">Counts from the next run; the locked run's seal is unchanged.</p>
           )}
-          {s6 === 'done' && outcome && lockedRun && (
-            <p className="m-0 text-[11.5px] text-ink-45">The run is locked: evidence added now would not be in it. A new run is a later, separate act.</p>
-          )}
-          {s6 !== 'waiting' && outcome && !lockedRun && (
+          {s6 !== 'waiting' && outcome && (
             <>
               <p className="m-0 mb-2 text-[11.5px] text-ink-45">
                 The baseline: <code>public_filing</code>, supports <code>baseline</code>, quoting the series and the company's own reasons.

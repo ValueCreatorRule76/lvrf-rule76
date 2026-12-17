@@ -77,11 +77,24 @@ export function ConfidenceCurve({ points }: { points: CurvePoint[] }) {
           </div>)}
       </div>
       <figcaption className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[11px] text-ink-45" data-testid="curve-legend">
-        <span>● sealed score, a line while the model and outcome hold</span>
-        <span>○ system exercise</span>
-        <span><span className="text-warning">◆</span> erratum on record</span>
-        <span>┆ a break: {breaks.length ? [...new Set(breaks.map((b) => b.why))].join(', ') : 'none here'}</span>
+        {/* D1 item 6 (§44): the markers are drawn, not typed, so a print embeds no fallback face for a glyph. */}
+        <span><Mark kind="sealed" />sealed score, a line while the model and outcome hold</span>
+        <span><Mark kind="exercise" />system exercise</span>
+        <span><Mark kind="erratum" />erratum on record</span>
+        <span><Mark kind="break" />a break: {breaks.length ? [...new Set(breaks.map((b) => b.why))].join(', ') : 'none here'}</span>
       </figcaption>
     </figure>
+  );
+}
+
+/** A legend marker, drawn as the curve draws it, in the tokens. */
+function Mark({ kind }: { kind: 'sealed' | 'exercise' | 'erratum' | 'break' }) {
+  return (
+    <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" className="mr-1 inline-block align-[-1px]" data-testid="legend-mark" data-kind={kind}>
+      {kind === 'sealed' && <circle cx="5" cy="5" r="4" className="fill-ink" />}
+      {kind === 'exercise' && <circle cx="5" cy="5" r="3.5" strokeWidth={1.5} className="fill-white stroke-ink" />}
+      {kind === 'erratum' && <rect x="2" y="2" width="6" height="6" transform="rotate(45 5 5)" className="fill-warning" />}
+      {kind === 'break' && <line x1="5" x2="5" y1="0" y2="10" strokeWidth={1} strokeDasharray="2 2" className="stroke-ink-45" />}
+    </svg>
   );
 }

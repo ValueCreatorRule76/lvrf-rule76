@@ -50,7 +50,8 @@ export function WorkspaceStep({ n, title, status, summary, children, testId, ope
     el.current?.scrollIntoView({ block: 'start' });
   }, [openKey]);
   const isOpen = open ?? status === 'now';
-  const tone = status === 'done' ? 'text-healthy' : status === 'now' ? 'text-gold' : status === 'closed' ? 'text-ink-45' : 'text-ink-25';
+  // §44 item 5: the step number carries information, so it meets AA: gold-ink for the current step, ink-45 otherwise.
+  const tone = status === 'done' ? 'text-healthy' : status === 'now' ? 'text-gold-ink' : 'text-ink-45';
   return (
     <section ref={el}
       className={'mb-2.5 scroll-mt-4 border bg-white ' + (status === 'now' ? 'border-ink shadow-[inset_4px_0_0_theme(colors.gold)]' : 'border-rule')}
@@ -80,7 +81,7 @@ export function StepRail({ steps }: { steps: { n: number; title: string; status:
     <ol className="sticky top-4 m-0 hidden list-none self-start p-0 sm:block" aria-label="The path" data-testid="step-rail">
       {steps.map((s) => (
         <li key={s.n} className={'flex items-baseline gap-2.5 border-b border-rule-soft py-2 text-[13.5px] ' + (s.status === 'now' ? 'font-semibold text-ink' : s.status === 'done' ? 'text-ink-70' : 'text-ink-45')}>
-          <span className={'w-4 font-display text-[18px] ' + (s.status === 'done' ? 'text-healthy' : s.status === 'now' ? 'text-gold' : 'text-ink-25')}>{s.n}</span>
+          <span className={'w-4 font-display text-[18px] ' + (s.status === 'done' ? 'text-healthy' : s.status === 'now' ? 'text-gold-ink' : 'text-ink-45')}>{s.n}</span>
           <span>{s.title}</span>
           <span className={'ml-auto text-[10.5px] font-semibold uppercase tracking-[.08em] ' + (s.status === 'done' ? 'text-healthy' : 'text-ink')}>
             {s.status === 'done' ? 'Done' : s.status === 'now' ? 'Now' : s.status === 'closed' ? 'Closed' : ''}

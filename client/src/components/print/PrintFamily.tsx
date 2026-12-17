@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { cssString, joinDates, recordLineFeet, TAGLINE } from './printText';
+import { cssString, recordLineFeet, recordRows, ROW_PT, TAGLINE } from './printText';
 
 /**
  * S3 (3.1; LVRF_PLAN §22, approved by Brad 19 Nov 2026) — the printed value case and POV in the CVAF family: CVAF's
@@ -23,13 +23,15 @@ import { cssString, joinDates, recordLineFeet, TAGLINE } from './printText';
  * cover's height follows (--lvrf-cover-foot), so the cover stays one page.
  */
 export function PrintRecordLine({ lines }: { lines: string[] }) {
-  // §40 item 13: each date held on one line (the attribute below keeps the line as built, without the joiners).
-  const content = cssString(joinDates(lines.join('\n')));
+  // §44 item 3: the rows are broken by the code at " · " joints (the box is white-space: pre), so no date or part ever
+  // wraps and no joiner character is needed; the attribute keeps the line as built.
+  const body = cssString(recordRows(lines, ROW_PT.body).join('\n'));
+  const cover = cssString(recordRows(lines, ROW_PT.cover).join('\n'));
   const foot = recordLineFeet(lines);
   return (
     <style data-testid="print-record-line" data-record-line={lines.join('\n')}>
-      {`@page letter { margin-bottom: ${foot.body}pt; @bottom-left { content: ${content}; } } `
-        + `@page lvrf-cover { margin-bottom: ${foot.cover}pt; @bottom-left { content: ${content}; } } `
+      {`@page letter { margin-bottom: ${foot.body}pt; @bottom-left { content: ${body}; } } `
+        + `@page lvrf-cover { margin-bottom: ${foot.cover}pt; @bottom-left { content: ${cover}; } } `
         + `:root { --lvrf-cover-foot: ${foot.cover}pt; }`}
     </style>
   );
