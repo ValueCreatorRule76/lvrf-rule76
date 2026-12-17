@@ -6,6 +6,7 @@ import { Badge } from './Card';
 import { label, EVIDENCE_KIND, SUPPORTS } from '../../lib/labels';
 import { EvidenceRestsOn, FigureCheckLine } from '../EvidenceRestsOn';
 import { ShortId } from '../ShortId';
+import { KeepDates } from '../print/KeepDates';
 
 // payload.evidence is a snapshot taken at walk time, not a live join —
 // walkSpine.ts's comment explains why: evidence mutates after a walk
@@ -39,6 +40,7 @@ export function EvidenceCard({ run }: { run: Run }) {
 
   const verified = evidence.filter((e) => e.source_verified).length;
   return (
+    <KeepDates>
     <div className="border border-rule bg-white" data-testid="sealed-evidence">
       <p className="m-0 border-b border-rule px-4 py-2 text-[11.5px] text-ink-45">{verified} of {evidence.length} source-verified when this run was sealed · <span data-testid="sealed-mark">summaries and sources as recorded at sealing</span></p>
       <ul className="m-0 list-none p-0">
@@ -89,5 +91,6 @@ export function EvidenceCard({ run }: { run: Run }) {
         ))}
       </ul>
     </div>
+    </KeepDates>
   );
 }

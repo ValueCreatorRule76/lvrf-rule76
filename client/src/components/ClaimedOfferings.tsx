@@ -1,5 +1,6 @@
 import type { ClaimedPanel } from '../api/catalog';
 import { sourceWords } from '../api/catalog';
+import { KeepDates } from './print/KeepDates';
 
 /**
  * §43 (LVRF_PLAN §43.4; adjustment 1 and Brad's ruling of 9 Dec 2026) — the offerings a company claims move an outcome
@@ -22,6 +23,7 @@ export function ClaimedOfferings({ panel, company, subject, headingLevel = 3 }: 
   const H = `h${headingLevel}` as 'h2' | 'h3' | 'h4';
   const label = `${company}'s claim, not a result`;
   return (
+    <KeepDates>
     <section className="mt-4 border-l-2 border-gold bg-white px-3 py-2.5 [overflow-wrap:anywhere] print:hidden" data-testid="claimed-offerings" data-subject={subject}>
       <H className="m-0 font-display text-[15px] tracking-[.05em] text-ink" data-testid="claimed-heading">{company} offerings claimed to move this {subject}</H>
       {panel.claims.length > 0 && (
@@ -52,5 +54,6 @@ export function ClaimedOfferings({ panel, company, subject, headingLevel = 3 }: 
             </li>))}
         </ul>)}
     </section>
+    </KeepDates>
   );
 }

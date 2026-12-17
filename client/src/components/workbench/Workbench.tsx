@@ -23,6 +23,7 @@ import { shortId } from '../../lib/shortId';
 import { ConfirmFields } from '../confirm/ConfirmFields';
 import { CaseSealed } from '../snapshots/CaseSealed';
 import { CaseLinks } from '../valueCase/CaseLinks';
+import { KeepDates } from '../print/KeepDates';
 
 /**
  * UX-1 slice 4: the run page (DESIGN_SPEC §9, LVRF_PLAN §7g; mock-up
@@ -61,6 +62,7 @@ function RunBanners({ run, account, compact = false }: { run: Run; account: Acco
   // C3b (ruling 5): a sealed "validated" label is never shown without the erratum saying its figure has no source on record.
   const unsourced = unsourcedLines(run);
   return (
+    <KeepDates>
     <div data-testid="banners">
       {marker && (
         <div className={'bg-ink px-4 py-2 font-mono text-[12px] tracking-[.04em] text-gold [overflow-wrap:anywhere] sm:px-6' + line} data-testid="banner-reference">
@@ -104,6 +106,7 @@ function RunBanners({ run, account, compact = false }: { run: Run; account: Acco
           )
         : errata.map((x) => <ErratumBanner key={x.id} x={x} />)}
     </div>
+    </KeepDates>
   );
 }
 
@@ -119,6 +122,7 @@ const sentence = (s: string) => s.trim().replace(/[.\s]+$/, '');
 /** C1 (LVRF_PLAN §9): what the sealed run got wrong — beside it, never in it. */
 function ErratumBanner({ x }: { x: RunErratum }) {
   return (
+    <KeepDates>
     <div className="border-b-2 border-ink bg-white px-4 py-2 font-mono text-[12px] tracking-[.02em] text-ink [overflow-wrap:anywhere] sm:px-6" data-testid="banner-erratum">
       <span className="font-semibold">ERRATUM</span> — recorded after sealing, {day(x.recorded_at)}, by {x.recorded_by}.
       {' '}What was wrong: {sentence(x.what_was_wrong)}. What is right: {sentence(x.what_is_right)}. Why: {sentence(x.reason)}.
@@ -140,6 +144,7 @@ function ErratumBanner({ x }: { x: RunErratum }) {
       {/* §40 item 8 (D2): its plain meaning, beside it; on screen and in the printed value case. */}
       {ERRATUM_MEANING[x.kind] && <span className="mt-1 block font-sans text-[12.5px] tracking-normal" data-testid="erratum-meaning">{ERRATUM_MEANING[x.kind]}</span>}
     </div>
+    </KeepDates>
   );
 }
 
@@ -149,6 +154,7 @@ function PrintPageOne({ run, account }: { run: Run; account: AccountRead }) {
   const errata = (run.errata ?? []).filter((x) => x.superseded_by_id === null);
   if (!marker && errata.length === 0 && !run.payload.bannerTitle && !run.system_exercise) return null;
   return (
+    <KeepDates>
     <div className="hidden print:block" data-testid="print-page-one">
       {marker && <p className="m-0 mb-1 font-mono text-[10.5px] text-ink [overflow-wrap:anywhere]" data-testid="print-marker-full">{MARKER_KIND[marker.kind].banner} · Source: {marker.source_citation}</p>}
       {run.payload.bannerTitle && <p className="m-0 mb-1 font-mono text-[10.5px] text-ink [overflow-wrap:anywhere]">{run.payload.bannerTitle} — as recorded at sealing{unsourcedLines(run) ? ` · ${unsourcedLines(run)}` : ''}</p>}
@@ -164,6 +170,7 @@ function PrintPageOne({ run, account }: { run: Run; account: AccountRead }) {
           </div>
         : errata.map((x) => <ErratumBanner key={x.id} x={x} />)}
     </div>
+    </KeepDates>
   );
 }
 
@@ -628,12 +635,14 @@ function earlierRunsFor(run: Run, account: AccountRead): EarlierRuns | undefined
 /** Every printed page: this run's record hash (or that nothing is sealed), the print date and the rendering. */
 function PrintFooter({ run }: { run: Run }) {
   return (
+    <KeepDates>
     <div className="mt-3 border-t border-ink pt-1.5 text-[9px] leading-snug text-ink-70">
       {run.locked_at
         ? <p className="m-0 [overflow-wrap:anywhere]" data-testid="print-sealed">{run.payload.engagement}{run.engagement_retired ? ' (retired)' : ''}: run {run.payload.runNumber}, locked {day(run.locked_at)} · record hash <span className="font-mono">{run.payload_hash}</span></p>
         : <p className="m-0" data-testid="print-unsealed">Not locked: nothing on this page is sealed.</p>}
       <p className="m-0">Printed {day(new Date().toISOString())} (UTC) · rendered from the record as it stands</p>
     </div>
+    </KeepDates>
   );
 }
 
@@ -645,6 +654,7 @@ export function Workbench({ run, account, onChanged }: { run: Run; account: Acco
     // PRINT: as on the POV, a real <table> in print only: the banners are its
     // <thead> and the record line its <tfoot>, which Chrome repeats on every
     // printed page. On screen they are plain blocks.
+    <KeepDates>
     <div className="min-h-screen bg-offwhite print:min-h-0 print:bg-white" data-testid="run-page">
       <div className="print:hidden"><RunBanners run={run} account={account} /></div>
       <table className="block w-full border-collapse print:table print:table-fixed">
@@ -722,5 +732,6 @@ export function Workbench({ run, account, onChanged }: { run: Run; account: Acco
         </td></tr></tbody>
       </table>
     </div>
+    </KeepDates>
   );
 }

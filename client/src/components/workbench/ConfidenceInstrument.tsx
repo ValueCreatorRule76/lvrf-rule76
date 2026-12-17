@@ -1,5 +1,6 @@
 import type { ConfidenceFactorKey, Run } from '../../types/run';
 import { ConfidenceBadge } from './Workspace';
+import { KeepDates } from '../print/KeepDates';
 
 // Fixed visual sequence, matching design/workbench.html's instrument and
 // factor list — narrative order (what's known, then what's harder), not
@@ -38,6 +39,7 @@ export function ConfidenceInstrument({ run }: { run: Run }) {
   );
 
   return (
+    <KeepDates>
     <section aria-label="How the score was made" className="mb-5 border border-rule bg-white px-4 py-4" data-testid="confidence-ledger">
       <h3 className="m-0 font-display text-[15px] tracking-[.07em]">How the score was made</h3>
       <p className="m-0 text-[11px] italic text-ink-45" data-testid="sealed-mark">Method and notes as recorded at sealing.</p>
@@ -79,5 +81,6 @@ export function ConfidenceInstrument({ run }: { run: Run }) {
         ))}
       </ul>
     </section>
+    </KeepDates>
   );
 }

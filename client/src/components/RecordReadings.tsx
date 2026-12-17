@@ -1,4 +1,5 @@
 import { day } from '../lib/workspaceStatus';
+import { KeepDates } from './print/KeepDates';
 
 /**
  * C3b (Brad, 27 Oct 2026) — two readings of the record, shown wherever the item appears. Neither changes anything.
@@ -10,9 +11,11 @@ export interface FigureFinding { field: string; value: string; finding_text: str
 
 export function NoSourceLine({ finding, className = '' }: { finding: FigureFinding; className?: string }) {
   return (
+    <KeepDates>
     <span className={'block text-[11.5px] text-warning [overflow-wrap:anywhere] ' + className} data-testid="no-source-line">
       <span className="font-semibold">No source on record</span> — found by {finding.recorded_by}, {day(finding.recorded_on)}. {finding.finding_text}
     </span>
+    </KeepDates>
   );
 }
 

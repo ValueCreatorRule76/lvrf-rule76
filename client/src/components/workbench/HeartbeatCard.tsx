@@ -1,6 +1,7 @@
 import type { Run } from '../../types/run';
 import { Card, Badge } from './Card';
 import { label, STAGE_LABEL } from '../../lib/labels';
+import { KeepDates } from '../print/KeepDates';
 
 const HEALTH_TONE: Record<string, 'healthy' | 'watch' | 'warning' | 'critical' | 'failure'> = {
   healthy: 'healthy',
@@ -34,6 +35,7 @@ export function HeartbeatCard({ run }: { run: Run }) {
   // UX-1 slice 4: stacked rows, not a table (standard 9); the heartbeat id and
   // the event's hash are an auditor's identifiers, so they sit in a mono line.
   return (
+    <KeepDates>
     <Card title="Heartbeat ledger" badge={<Badge tone="neutral">{events.length} events · {allHealthy ? 'all healthy' : 'see states'}</Badge>}>
       <p className="m-0 text-[11px] italic text-ink-45" data-testid="sealed-mark">Events as recorded at sealing.</p>
       <ul className="m-0 list-none p-0" data-testid="heartbeat-ledger">
@@ -56,5 +58,6 @@ export function HeartbeatCard({ run }: { run: Run }) {
         ))}
       </ul>
     </Card>
+    </KeepDates>
   );
 }

@@ -9,6 +9,7 @@ import { PrintClose, PrintCover, PrintRecordLine } from '../components/print/Pri
 import { printFontsReady } from '../components/print/printFonts';
 import { KICKER_PRINT, MARGINS_NOTE, NOT_RECORDED } from '../components/print/printText';
 import type { CurrentStory, IssuedStory, StoryAudience, StoryEngagement, StoryListItem, StoryPayload, StoryRun, StoryStage } from '../api/story';
+import { KeepDates } from '../components/print/KeepDates';
 
 /**
  * S7b (3.1; LVRF_PLAN §27; Brad's rulings 24-25 Nov 2026) — the story of record.
@@ -108,6 +109,7 @@ function StoryBody({ p, form, hash, issuedOn, withdrawn, sameAs = null }: { p: S
   });
 
   return (
+    <KeepDates>
     <div data-testid="story-body" data-form={form} data-stage={p.stage}>
       <span className={KICK + ' ' + KICKER_PRINT}>Rule 76 · Learning Value Realization · the story of record</span>
       <h1 className="m-0 my-1.5 font-display text-[34px] leading-[1.02] tracking-[.012em]" data-testid="story-account">{p.account.name}</h1>
@@ -233,12 +235,14 @@ function StoryBody({ p, form, hash, issuedOn, withdrawn, sameAs = null }: { p: S
       </table>
       {hash && <p className="m-0 mt-3 font-mono text-[11px] text-ink-45 [overflow-wrap:anywhere]" data-testid="story-hash">Story record hash {hash}</p>}
     </div>
+    </KeepDates>
   );
 }
 
 function Banners({ p, withdrawn, draft, sameAs = null }: { p: StoryPayload; withdrawn: boolean; draft: boolean; sameAs?: SameAs }) {
   const name = p.account.name;
   return (
+    <KeepDates>
     <div data-testid="banners" className="text-[10.5px] tracking-[.03em]">
       {draft && sameAs && <div className="border-b border-rule px-4 py-1 font-mono sm:px-6 print:px-1 text-ink-70" data-testid="banner-draft-issued">ISSUED AS {sameAs.id.slice(0, 8)} ON {sameAs.issued_on} (UTC) — this draft is that story, unchanged; print it from the issued story</div>}
       {draft && !sameAs && <div className="border-b border-warning px-4 py-1 font-mono sm:px-6 print:px-1 text-warning" data-testid="banner-draft">DRAFT — on screen only; a story prints once the steward issues it</div>}
@@ -247,6 +251,7 @@ function Banners({ p, withdrawn, draft, sameAs = null }: { p: StoryPayload; with
       {p.banners.outside_in && <div className="border-b border-rule px-4 py-1 font-mono sm:px-6 print:px-1 text-ink-70" data-testid="banner-outside-in">OUTSIDE-IN HYPOTHESIS — {p.marker ? 'built from published sources only; ' : ''}no figure rests on {name}’s own records or on a named person at {name}</div>}
       {p.banners.unverified && <div className="border-b border-warning px-4 py-1 font-mono sm:px-6 print:px-1 text-warning" data-testid="banner-unverified">UNVERIFIED — this story has no verified actual</div>}
     </div>
+    </KeepDates>
   );
 }
 
@@ -382,6 +387,7 @@ export function IssuedStoryPage() {
   const stewardOnly = actor?.is_steward ? undefined : `Withdrawing a story of record is the steward's act — ${actor?.steward_name ?? 'the steward'}'s alone.`;
   const btn = 'border border-ink px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[.1em] text-ink hover:bg-ink hover:text-offwhite ' + FOCUS_RING;
   return (
+    <KeepDates>
     <div className="min-h-screen bg-offwhite print:min-h-0 print:bg-transparent" data-testid="issued-story-page" data-form={form}>
       <div className="print:hidden">{banners}</div>
       <PrintRecordLine lines={[recordLine]} />
@@ -427,5 +433,6 @@ export function IssuedStoryPage() {
         </td></tr></tbody>
       </table>
     </div>
+    </KeepDates>
   );
 }

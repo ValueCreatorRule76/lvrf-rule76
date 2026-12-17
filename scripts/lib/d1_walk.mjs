@@ -297,11 +297,18 @@ if (MODE === 'dom') {
   await ev(`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Sign in').click()`);
   check(await waitFor(`document.body.textContent.includes('Signed in as')`), `signed in on ${base}`);
   await go(`${base}${E.DOM_PATH}`); await settle();
-  const dom = await ev(`(()=>{const out=[];const walk=(el,d)=>{if(el.nodeType===3){const t=el.textContent.replace(/\\s+/g,' ').trim();if(t)out.push(' '.repeat(d)+'"'+t+'"');return}
+  const DUMP = `(()=>{const out=[];const walk=(el,d)=>{if(el.nodeType===3){const t=el.textContent.replace(/\\s+/g,' ').trim();if(t)out.push(' '.repeat(d)+'"'+t+'"');return}
     if(el.nodeType!==1||el.tagName==='SCRIPT'||el.tagName==='STYLE')return;const id=el.getAttribute('data-testid');out.push(' '.repeat(d)+el.tagName.toLowerCase()+(id?'['+id+']':''));for(const c of el.childNodes)walk(c,d+1)};
-    walk(document.querySelector('main')||document.body,0);return out.join('\\n')})()`);
+    walk(document.querySelector('main')||document.body,0);return out.join('\\n')})()`;
+  const dom = await ev(DUMP);
   writeFileSync(E.DOM_OUT, dom ?? '');
   check(!!dom && dom.length > 200, `the DOM of ${E.DOM_PATH} written (${dom?.split('\n').length ?? 0} lines)`);
+  // §44's KeepDates (Gate A ruling, 17 Dec 2026): a date shown by a shared component sits in a span[data-date]. A second
+  // dump takes each out in the page (its text back in place) and merges adjacent text nodes, on main's page as on the
+  // branch's, so the comparison can set the spans aside.
+  const dates = await ev(`(()=>{const s=[...document.querySelectorAll('span[data-date]')];for(const e of s){const p=e.parentNode;p.replaceChild(document.createTextNode(e.textContent),e)}document.body.normalize();return s.length})()`);
+  writeFileSync(`${E.DOM_OUT}.nodates`, (await ev(DUMP)) ?? '');
+  check(true, `dates: ${dates} date span(s) taken out for the second dump`);
 }
 
 console.log('DONE');

@@ -12,6 +12,7 @@ import { ConfirmFields } from './confirm/ConfirmFields';
 import { shortId } from '../lib/shortId';
 import { day, povStatus, type PovStatus } from '../lib/workspaceStatus';
 import { label, SUMMARY_LENS } from '../lib/labels';
+import { KeepDates } from './print/KeepDates';
 
 const trimEnd = (s: string) => s.trim().replace(/[\s.;,:]+$/, '');
 
@@ -239,6 +240,7 @@ function Withdraw({ h, onChanged }: { h: PovHypothesis; onChanged: (notice?: str
 export function HypothesisItem({ h, outcome, onChanged }: { h: PovHypothesis; outcome?: PovOutcome; onChanged?: (notice?: string) => void }) {
   const current = h.verdict !== 'withdrawn' && h.verdict !== 'superseded';
   return (
+    <KeepDates>
     <li className="border-b border-rule-soft py-2.5 last:border-b-0" data-testid="hypothesis" data-verdict={h.verdict}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <span className={'text-[13.5px] ' + (current ? 'text-ink' : 'text-ink-45 line-through')}>{h.statement}</span>
@@ -260,6 +262,7 @@ export function HypothesisItem({ h, outcome, onChanged }: { h: PovHypothesis; ou
         </div>
       )}
     </li>
+    </KeepDates>
   );
 }
 
@@ -307,6 +310,7 @@ function SummaryForm({ pov, onChanged, primary = false }: { pov: Pov; onChanged:
 
 export function SummaryItem({ s }: { s: ExecutiveSummary }) {
   return (
+    <KeepDates>
     <li className="border-b border-rule-soft py-2 last:border-b-0" data-testid="summary" data-current={s.current ? 'true' : 'false'}>
       <div className="flex flex-wrap items-baseline gap-2">
         <Badge tone={s.current ? 'solid' : 'neutral'}>{label(SUMMARY_LENS, s.lens)}</Badge>
@@ -318,6 +322,7 @@ export function SummaryItem({ s }: { s: ExecutiveSummary }) {
         {s.drafted_with_ai ? ` · drafted with AI (${s.drafting_tool})` : ' · not AI-drafted'}
       </p>
     </li>
+    </KeepDates>
   );
 }
 

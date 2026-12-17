@@ -1,5 +1,6 @@
 import type { Run } from '../../types/run';
 import { Card, Badge } from './Card';
+import { KeepDates } from '../print/KeepDates';
 
 const SEVERITY_TONE: Record<string, 'healthy' | 'watch' | 'warning' | 'critical' | 'failure'> = {
   watch: 'watch',
@@ -16,6 +17,7 @@ export function FindingsCard({ run }: { run: Run }) {
   const misstated = (run.errata ?? []).filter((x) => x.superseded_by_id === null && x.kind === 'misstated_finding');
 
   return (
+    <KeepDates>
     <Card title="Findings" badge={<Badge tone="neutral">{findings.length}</Badge>}>
       {findings.length === 0 ? (
         <p className="m-0 text-[12.5px] text-ink-45">None raised for this run.</p>
@@ -40,5 +42,6 @@ export function FindingsCard({ run }: { run: Run }) {
         </>
       )}
     </Card>
+    </KeepDates>
   );
 }

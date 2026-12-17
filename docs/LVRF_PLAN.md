@@ -9043,6 +9043,54 @@ Test 10's faces line, amended below.
   page's prints, on both sizes, by faces and by text, with its control. It joins Test 1's breaks.
 - **Register:** no row. The arrow, like item 6's legend markers, is a print check, not a refusal.
 
+**Gate A ruling on printed dates (Brad, 17 Dec 2026): a date in printed body text is kept whole, fixed in D1.** Found at
+Gate A and fixed.
+
+- **What was found.** At `7ddb67b`, Test 7's `verify_cleanup_dec` failed its "no date broken at a hyphen" check on the
+  story's last page, in both forms. The closing paragraph printed "…hash 11dab73f…826f2, issued 2026-12-" on one line and
+  "17 (UTC)…" on the next.
+- **The cause, proved.** Main's client (`3789ed1`) was given the same paragraph (the same record hash and date) and
+  printed on the page's own size, on US Letter and on A4, in both forms. It broke there in all 12 prints, as the branch
+  does. D1 did not cause it. Main's joiners only ever covered the record line, and this paragraph never had any. Where
+  the date falls depends on the record hash before it, which is new on every run, so earlier runs passed by chance.
+- **The fix.** `KeepDates` (`client/src/components/print/KeepDates.tsx`) puts each date in a component's printed text in
+  a `white-space: nowrap` span marked `data-date`, with no joiner characters added. That covers ISO dates ("2026-12-17")
+  and days ("26 Oct 2026", "9 June 2026"). It reads the strings in the component's own JSX, including the children it
+  passes to other components (a `Card`, a `Link`). Each print family's components that print a date wrap their output
+  in it:
+  - the print parts: `PrintCover`, `PrintStats`, `PrintClose`;
+  - the story: `StoryBody`, `IssuedStoryPage`, `Banners`;
+  - the value case: `ValueCasePage`;
+  - the POV: `PovPage`, `Confidence`, `Chain`, `OutcomeDetail`, `LockedRuns`, `HypothesisItem`, `SummaryItem`,
+    `EvidenceRestsOn`, `ClaimedOfferings`, `NoSourceLine`, `SystemExerciseLine`;
+  - the run page: `Workbench`, `RunBanners`, `ErratumBanner`, `PrintPageOne`, `PrintFooter`, `EvidenceCard`,
+    `FindingsCard`, `HeartbeatCard`, `GapListCard`, `GapListBody`, `GapList`, `HealthCard`, `CompareBody`,
+    `ModelQualification`, `ConfidenceInstrument`;
+  - the snapshots page: `SnapshotsPage`, `Changed`, `CaseSealed`.
+  The record line keeps its own rows (item 3).
+- **The search.** The places were found in two ways. The source: every date expression in the five pages' import
+  closure (46 files), each mapped to its component. The prints: every date in each print family's text. The check
+  below proves coverage on the records themselves.
+- **The checks** (`scripts/lib/d1_dates.mjs`, `d1_footer.py --forced`), in `verify_d1.sh` step 8b, with the story's in
+  copy mode:
+  - *Coverage:* with print media emulated, every date in each print's visible text is in a `data-date` span. That covers
+    the value case, run 13's run page, the POV, the snapshots page, and the story in full and on one page.
+  - *Forced, deterministic:* one date per family is set at a fixed width (300px, inside both paper sizes' text box). A
+    marker and a run of "i"s are placed just before it. The run is chosen so the space left on the line is wider than
+    the date's first part ("2026-" or "26") and narrower than the whole date, nearest the middle of that window. The
+    targets are the story's closing paragraph (both forms), the value case's cover line, a POV locked run, run 13's
+    errata in full, and a snapshots run line. Each prints on US Letter and on A4. The marker's line must end at the
+    marker, with the date moved whole past it. A whole date left on the marker's line fails, as a force that did not
+    hold.
+  - *Break DT:* the span is taken out of `keepDates`. Every forced date must then break, on both sizes, and the
+    coverage check must name every page. Then it is restored, with its control.
+- **Item 8's DOM comparison.** The own-company view shares components with the prints, so it gains date spans too. Its
+  comparison with main sets them aside, as it does item 1's frame wrappers. A second dump of each page, main's and the
+  branch's, takes each span out (its text kept in place) and merges adjacent text nodes, since a span's removal merges
+  the branch's text where main's stays split. It counts the spans; main's count must be 0. The text compared is
+  unchanged, and the raw diff is kept.
+- **Register:** no row. Like the arrow, this is a print check, not a refusal.
+
 ### 7. Gate B
 
 - **Deploy:** through the usual steps: backup, pull, step 4b (no migration; ownership and hardening re-run), deploy. 58 migrations, 237 triggers. The changed functions' `md5(prosrc)` from Test 5. The bundle names from Test 13.

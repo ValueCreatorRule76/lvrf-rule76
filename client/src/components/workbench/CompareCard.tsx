@@ -3,6 +3,7 @@ import type { Run } from '../../types/run';
 import { Card, Badge } from './Card';
 import { Arrow } from '../Arrow';
 import { fetchEngagementRuns, type FetchEngagementRunsResult } from '../../api/engagementRuns';
+import { KeepDates } from '../print/KeepDates';
 
 // Shape of GET /api/value-runs/:baselineRunId/compare/:comparisonRunId — only
 // the fields this card renders. server/routes/compareRuns.ts also returns
@@ -197,12 +198,14 @@ function ModelQualification({ model }: { model: CompareResponse['model'] }) {
   }
 
   return (
+    <KeepDates>
     <div className="mb-4 border-l-[3px] border-ink bg-ink px-3.5 py-3 text-offwhite">
       <span className="block text-[10px] font-semibold uppercase tracking-[.16em] text-offwhite/70">
         Different models
       </span>
       <p className="m-0 mt-1 text-[12.5px]">{model.note}</p>
     </div>
+    </KeepDates>
   );
 }
 
@@ -239,6 +242,7 @@ function CompareBody({ run, predecessor }: { run: Run; predecessor: { id: string
   const c = result.data;
 
   return (
+    <KeepDates>
     <Card
       title={TITLE}
       badge={
@@ -320,5 +324,6 @@ function CompareBody({ run, predecessor }: { run: Run; predecessor: { id: string
         </div>
       </div>
     </Card>
+    </KeepDates>
   );
 }

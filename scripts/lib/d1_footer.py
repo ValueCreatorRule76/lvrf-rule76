@@ -149,6 +149,34 @@ if len(sys.argv) >= 4 and sys.argv[1] == '--faces':
     print('DONE')
     sys.exit(0)
 
+# --forced DIR: for each <name>.json ({date}) and its US Letter and A4 PDFs from d1_dates.mjs force: the line holding the
+# marker "zq" and its run of i's must end there. The whole date on it means the force did not hold (a failure of the
+# check, not a pass); anything after the run (a date's first part, "2026-" or "26") means the date broke there.
+if len(sys.argv) == 3 and sys.argv[1] == '--forced':
+    import glob, json
+    fails, n = 0, 0
+    for j in sorted(glob.glob(sys.argv[2] + '/*.json')):
+        name, date = j.rsplit('/', 1)[-1][:-5], json.load(open(j))['date']
+        for size in ('letter', 'a4'):
+            n += 1
+            lines = subprocess.run(['pdftotext', '-layout', f'{sys.argv[2]}/{name}.{size}.pdf', '-'], capture_output=True, text=True).stdout.split('\n')
+            line = next((l for l in lines if 'zq' in l), None)
+            if line is None:
+                fails += 1; print(f'FAIL  forced: {name}.{size}: the marker is not in the text'); continue
+            after = re.sub(r'^zqi*', '', line[line.index('zq'):]).strip()
+            if date in after:
+                fails += 1; print(f'FAIL  forced: {name}.{size}: {date} is whole on the marker\'s line: the force did not hold'); continue
+            if after:
+                fails += 1; print(f'FAIL  forced: {name}.{size}: {date} broken: the marker\'s line ends "{after}"'); continue
+            later = '\n'.join(lines[lines.index(line) + 1:])
+            ok = date in later
+            fails += not ok
+            print(f'PASS  forced: {name}.{size}: {date} moved whole past the line end, the marker\'s line ending at the marker' if ok
+                  else f'FAIL  forced: {name}.{size}: {date} is not whole anywhere after the marker')
+    print(f'forced: {n - fails} passed, {fails} failed')
+    print('DONE')
+    sys.exit(0)
+
 for pdf in sys.argv[1:]:
     n, bad = check(pdf)
     if bad:

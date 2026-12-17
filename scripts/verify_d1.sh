@@ -28,6 +28,8 @@
 #   SN   the same-name title run in again                         AP   `assessments` accepted again
 #   SRC  the old source phrase back                               ARW  one → typed back in Arrow (Gate A ruling, 17 Dec 2026):
 #                                                                      fails the snapshots and run page prints, both sizes
+#   DT   the nowrap span taken out of keepDates (Gate A ruling, 17 Dec 2026): each date forced onto its line's end
+#        breaks there, on US Letter and A4, and the coverage check names every page (both modes: the story's in copy mode)
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -49,10 +51,10 @@ W="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/lvrf_d1.XXXXXX")" && pwd -P)"
 OUT="${1:-$W/out}"; mkdir -p "$OUT"
 FRAME=client/src/components/AccountFrame.tsx; MEAN=client/src/lib/erratumMeaning.ts; PTEXT=client/src/components/print/printText.ts
 WALK6=client/src/components/OutsideInWalk.tsx; CARD=client/src/components/workbench/Card.tsx; SNAP=client/src/pages/SnapshotsPage.tsx
-CURVE=client/src/components/snapshots/ConfidenceCurve.tsx; ARROW=client/src/components/Arrow.tsx; VHYP=server/routes/valueHypotheses.ts; HARD=db/hardening.sql
+CURVE=client/src/components/snapshots/ConfidenceCurve.tsx; ARROW=client/src/components/Arrow.tsx; KEEP=client/src/components/print/KeepDates.tsx; VHYP=server/routes/valueHypotheses.ts; HARD=db/hardening.sql
 CASEIN=client/src/components/valueCase/CaseInputs.tsx; POVA=client/src/components/PovAuthoring.tsx; BENCH=client/src/components/workbench/Workbench.tsx
 FACTS=client/src/components/AccountFactsCard.tsx; ADDP=client/src/components/AddPerson.tsx; ACIN=server/routes/accountInputs.ts; CATA=client/src/api/catalog.ts
-EDITED=("$FRAME" "$MEAN" "$PTEXT" "$WALK6" "$CARD" "$SNAP" "$CURVE" "$ARROW" "$VHYP" "$HARD" "$CASEIN" "$POVA" "$BENCH" "$FACTS" "$ADDP" "$ACIN" "$CATA")
+EDITED=("$FRAME" "$MEAN" "$PTEXT" "$WALK6" "$CARD" "$SNAP" "$CURVE" "$ARROW" "$KEEP" "$VHYP" "$HARD" "$CASEIN" "$POVA" "$BENCH" "$FACTS" "$ADDP" "$ACIN" "$CATA")
 for f in "${EDITED[@]}"; do cp "$f" "$W/$(basename "$f").orig"; done
 PASS=0; FAIL=0; CHROME_PID=""
 step() { echo; echo "==> $*"; }
@@ -111,6 +113,27 @@ footer() {  # TAG — the footer check over $OUT/<tag>/*.pdf, into $W/<tag>.foot
   python3 -I scripts/lib/d1_footer.py "$OUT/$1"/*.pdf > "$W/$1.footer.log" 2>&1 || true
   cp "$W/$1.footer.log" "$OUT/$1.footer.log"
 }
+dates() {  # MODE TAG FILE — scripts/lib/d1_dates.mjs coverage|force into $OUT/<tag>/ and $W/<tag>.log
+  mkdir -p "$OUT/$2"; env VITE_PORT="$VITE_PORT" CDP_PORT="$CDP_PORT" S_EMAIL="$S_EMAIL" PW="$PW" OUT="$OUT/$2" PAGES="$3" TARGETS="$3" WIDTH=300 node scripts/lib/d1_dates.mjs "$1" > "$W/$2.log" 2>&1 || true
+  cp "$W/$2.log" "$OUT/$2.log"
+}
+forced() {  # TAG — the forced dates read from the PDFs, into $W/<tag>.forced.log
+  python3 -I scripts/lib/d1_footer.py --forced "$OUT/$1" > "$W/$1.forced.log" 2>&1 || true; cp "$W/$1.forced.log" "$OUT/$1.forced.log"
+}
+dtbreak() {  # TAG TARGETS_FILE PAGES_FILE NAMES… — DT: the span taken out of keepDates; each forced date must break on both
+  # sizes, and the coverage check must name every page; then restored, with its control.
+  local tag="$1" tf="$2" pf="$3"; shift 3
+  edit "$KEEP" '    out.push(<span key={out.length} className="whitespace-nowrap" data-date="">{m[0]}</span>);' '    out.push(m[0]);'
+  sleep 4; dates force "$tag" "$tf"; forced "$tag"; dates coverage "${tag}_cov" "$pf"
+  for n in "$@"; do for size in letter a4; do
+    grep -q "^FAIL  forced: $n.$size: .* broken" "$W/$tag.forced.log" && ok "DT: the span taken out → caught on $n.$size: $(grep "^FAIL  forced: $n.$size" "$W/$tag.forced.log" | cut -c14-140)" || bad "DT: not caught on $n.$size: $(grep "$n.$size" "$W/$tag.forced.log" | cut -c1-200)"
+  done; done
+  local np nf; np="$(wc -l < "$pf" | tr -d ' ')"; nf="$(grep -c '^FAIL  dates: .*kept whole' "$W/${tag}_cov.log" || true)"
+  [ "$nf" = "$np" ] && ok "DT: the coverage check names every page ($nf of $np): $(grep -m1 '^FAIL  dates:' "$W/${tag}_cov.log" | cut -c14-150)…" || bad "DT: coverage caught $nf of $np pages"
+  restore "$KEEP"
+  dates force "${tag}_c" "$tf"; forced "${tag}_c"
+  grep -q '^FAIL' "$W/${tag}_c.forced.log" "$W/${tag}_c.log" && bad "DT control: $(grep -h -m2 '^FAIL' "$W/${tag}_c.forced.log" "$W/${tag}_c.log" | tr '\n' ' ')" || ok "DT control: restored, every forced date moves whole again ($(grep -c '^PASS  forced' "$W/${tag}_c.forced.log") prints)"
+}
 aa() {  # TAG PATHS_FILE [WIDTHS] — the AA sweep into $W/<tag>.log
   env VITE_PORT="$VITE_PORT" CDP_PORT="$CDP_PORT" S_EMAIL="$S_EMAIL" PW="$PW" PATHS="$2" WIDTHS="${3:-1280,390}" node scripts/lib/aa_sweep.mjs > "$W/$1.log" 2>&1 || true
   cp "$W/$1.log" "$OUT/$1.log"
@@ -155,6 +178,12 @@ if [ -n "${COPY_DB:-}" ]; then
   prints story "${STORIES[@]}"; tally "$W/story.print.log"
   footer story; tally "$W/story.footer.log"
   python3 -I scripts/lib/d1_footer.py --faces client/public/fonts/barlow/Barlow-Regular.ttf "$OUT/story"/*.pdf > "$W/story.faces.log" 2>&1 || true; cp "$W/story.faces.log" "$OUT/story.faces.log"; tally "$W/story.faces.log"
+  # Dates (Gate A ruling, Brad 17 Dec 2026): the story's printed dates kept whole; the closing paragraph's date, where the
+  # break was found, forced onto its line's end in both forms, with its break DT.
+  printf '%s\n' "${STORIES[@]}" > "$W/sdates.pages"; dates coverage sdcov "$W/sdates.pages"; tally "$W/sdcov.log"
+  : > "$W/sdates.targets"; while read -r nm pth; do printf '%s_close %s [data-testid=close-disclaimer]\n' "$nm" "$pth" >> "$W/sdates.targets"; done < "$W/sdates.pages"
+  dates force sdforce "$W/sdates.targets"; tally "$W/sdforce.log"; forced sdforce; tally "$W/sdforce.forced.log"
+  dtbreak sdt "$W/sdates.targets" "$W/sdates.pages" $(cut -d' ' -f1 "$W/sdates.targets")
   HASH1="$(q "SELECT string_agg(id || ':' || payload_hash, ',' ORDER BY id) FROM story_records")"
   [ "$HASH0" = "$HASH1" ] && ok "every story's payload hash unchanged ($(q "SELECT count(*) FROM story_records") stories)" || bad "a story's hash changed"
   for f in "${EDITED[@]}"; do cmp -s "$W/$(basename "$f").orig" "$f" && ok "$f byte-identical to before the run" || bad "$f differs"; done
@@ -354,6 +383,20 @@ sleep 4; prints svg "snapshots /engagements/$SNAP_ENG/snapshots"
 pdftotext "$OUT/svg/snapshots.letter.pdf" "$W/svg.txt"; facecheck svg; grep -qE "$LEGEND_GLYPHS" "$W/svg.txt" && grep -q "^FAIL  faces: snapshots.letter.pdf" "$W/svg.faces.log" && ok "SVG: one glyph back → caught: ○ is in the print's text again, and $(grep "^FAIL  faces: snapshots.letter.pdf" "$W/svg.faces.log" | cut -c7-200)" || bad "SVG: not caught: $(grep -h '^[PF]' "$W/svg.faces.log" | tr '\n' ' ' | cut -c1-200)"
 restore "$CURVE"
 
+step "8b. Dates kept whole in printed body text (Gate A ruling, Brad 17 Dec 2026)"
+# Coverage: every date in each print family's visible print text sits in a nowrap span. Then one date per family forced
+# onto its line's end (fixed width, padded), printed on US Letter and A4: each must move whole past the line end.
+printf '%s\n' "${DOCS[@]}" > "$W/dates.pages"
+dates coverage dcov "$W/dates.pages"; tally "$W/dcov.log"
+cat > "$W/dates.targets" <<T
+case_meta /runs/$RUN1/case [data-testid=cover-meta]
+pov_locked /accounts/$CURIA/pov [data-testid=locked-run]
+run_errata /runs/$RUN13 [data-testid=print-errata-in-full]
+snap_locked /engagements/$SNAP_ENG/snapshots [data-testid=snapshot-run]
+T
+dates force dforce "$W/dates.targets"; tally "$W/dforce.log"; forced dforce; tally "$W/dforce.forced.log"
+dtbreak dt "$W/dates.targets" "$W/dates.pages" case_meta pov_locked run_errata snap_locked
+
 step "9. Item 5: AA contrast, labels and focus on every route at 1280 and 390"
 {
   echo /; echo /book; echo /runs; echo /packs; echo /policies; echo /catalog
@@ -429,7 +472,8 @@ walk dom dom_main DOM_APP="http://localhost:$MAIN_PORT" DOM_PATH="/accounts/$SEL
 diff "$OUT/self_main.dom" "$OUT/self_branch.dom" > "$OUT/self_dom.diff" 2>&1 || true
 # Item 1 changes the frame band on every account page, this one included: each item and its separator in a
 # frame-meta-item wrapper, the separator marked frame-sep. The comparison takes those two out of the branch's tree
-# (the wrapper's children moved up a level; the separator's test id dropped) and nothing else; the raw diff is kept.
+# (the wrapper's children moved up a level; the separator's test id dropped), and the date spans (below), and nothing
+# else; the raw diff is kept.
 python3 -I -c '
 import sys
 out, skip = [], []
@@ -439,9 +483,14 @@ for line in open(sys.argv[1]).read().split("\n"):
     if line.strip() == "span[frame-meta-item]": skip.append(d); continue
     out.append(line[len(skip):].replace("span[frame-sep]", "span"))
 open(sys.argv[2], "w").write("\n".join(out))
-' "$OUT/self_branch.dom" "$OUT/self_branch.norm.dom"
-echo "  (the raw diff, item 1's frame band only: $(grep -c '^[<>]' "$OUT/self_dom.diff") lines in $OUT/self_dom.diff)"
-diff "$OUT/self_main.dom" "$OUT/self_branch.norm.dom" > "$OUT/self_dom.norm.diff" 2>&1 && ok "the own-company view's DOM (tags, test ids, text) is identical to main's, item 1's frame wrappers aside: $(wc -l < "$OUT/self_branch.dom" | tr -d ' ') lines" \
+' "$OUT/self_branch.dom.nodates" "$OUT/self_branch.norm.dom"
+# The Gate A ruling on dates (Brad, 17 Dec 2026): a date shown here by a shared component (KeepDates) sits in a nowrap
+# span. The second dump takes those spans out and merges adjacent text nodes, on both sides (d1_walk.mjs); main must
+# have none.
+ND_MAIN="$(grep -o 'dates: [0-9]* date span' "$W/dom_main.log" | grep -o '[0-9]*')"; ND_BR="$(grep -o 'dates: [0-9]* date span' "$W/dom_branch.log" | grep -o '[0-9]*')"
+[ "$ND_MAIN" = "0" ] && ok "main's own-company view has no date span; the branch's has $ND_BR, taken out for the comparison" || bad "date spans: main $ND_MAIN, branch $ND_BR"
+echo "  (the raw diff, item 1's frame band and the date spans: $(grep -c '^[<>]' "$OUT/self_dom.diff") lines in $OUT/self_dom.diff)"
+diff "$OUT/self_main.dom.nodates" "$OUT/self_branch.norm.dom" > "$OUT/self_dom.norm.diff" 2>&1 && ok "the own-company view's DOM (tags, test ids, text) is identical to main's, item 1's frame wrappers and the date spans aside: $(wc -l < "$OUT/self_branch.dom" | tr -d ' ') lines" \
   || bad "the own-company DOM differs from main's ($(grep -c '^[<>]' "$OUT/self_dom.diff") lines; $OUT/self_dom.norm.diff): $(grep -m4 '^[<>]' "$OUT/self_dom.norm.diff" | tr '\n' ' ' | cut -c1-300)"
 
 step "12. Item 11: the same-name warning; account inputs refuse assessments"

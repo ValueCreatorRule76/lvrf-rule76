@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { cssString, recordLineFeet, recordRows, ROW_PT, TAGLINE } from './printText';
+import { KeepDates } from './KeepDates';
 
 /**
  * S3 (3.1; LVRF_PLAN §22, approved by Brad 19 Nov 2026) — the printed value case and POV in the CVAF family: CVAF's
@@ -42,6 +43,7 @@ export function PrintCover({ banners, kicker, title, doc, meta, lede, source }: 
   banners: ReactNode; kicker: string; title: string; doc: string; meta: ReactNode; lede?: ReactNode; source?: ReactNode;
 }) {
   return (
+    <KeepDates>
     <section className="hidden print:flex" data-testid="print-cover">
       <div data-testid="cover-banners">{banners}</div>
       <div className="flex flex-col text-offwhite" data-testid="cover-panel">
@@ -55,6 +57,7 @@ export function PrintCover({ banners, kicker, title, doc, meta, lede, source }: 
         {source && <p className="m-0 mt-[22pt] max-w-[6.4in] font-mono text-[9pt] leading-[1.5] text-silver [overflow-wrap:anywhere]" data-testid="print-marker-full">{source}</p>}
       </div>
     </section>
+    </KeepDates>
   );
 }
 
@@ -65,6 +68,7 @@ export interface PrintStat { label: string; number?: string | null; unit?: strin
 
 export function PrintStats({ stats }: { stats: PrintStat[] }) {
   return (
+    <KeepDates>
     <div className="hidden border-b-[0.6pt] border-t-[1.2pt] border-b-rule border-t-ink print:my-[8pt] print:flex" data-testid="print-stats">
       {stats.map((s) => (
         <div key={s.label} className="flex-1 py-[7pt] pr-[8pt]" data-testid="print-stat">
@@ -79,16 +83,19 @@ export function PrintStats({ stats }: { stats: PrintStat[] }) {
         </div>
       ))}
     </div>
+    </KeepDates>
   );
 }
 
 
 export function PrintClose({ heading, text }: { heading: string; text: string }) {
   return (
+    <KeepDates>
     <section className="hidden print:mt-[18pt] print:block print:border-t-[0.6pt] print:border-rule print:pt-[8pt]" data-testid="print-close">
       <h2 className="m-0 font-display text-[15pt] font-normal tracking-[.03em] text-ink" data-testid="close-heading">{heading}</h2>
       <p className="m-0 mt-[3pt] text-[8.6pt] leading-[1.45] text-ink-70" data-testid="close-disclaimer">{text}</p>
       <p className="m-0 mt-[8pt] font-condensed text-[8pt] font-semibold uppercase tracking-[.14em] text-gold-ink" data-testid="close-tagline">{TAGLINE}</p>
     </section>
+    </KeepDates>
   );
 }

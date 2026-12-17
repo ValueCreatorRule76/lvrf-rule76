@@ -9,6 +9,7 @@ import { SystemExerciseLine, type SystemExerciseMark } from '../components/Syste
 import { CaseSealed, type SealedCase } from '../components/snapshots/CaseSealed';
 import { ConfidenceCurve } from '../components/snapshots/ConfidenceCurve';
 import { Arrow } from '../components/Arrow';
+import { KeepDates } from '../components/print/KeepDates';
 
 interface SnapRun {
   id: string; run_number: number; locked_at: string | null; locked_by: string | null; lock_reason: string | null;
@@ -56,12 +57,14 @@ function Changed({ from, to }: { from: SnapRun; to: SnapRun }) {
   for (const e of d.evidence.added) lines.push(`Evidence sealed: ${e.summary} (${e.supports.replace(/_/g, ' ')})`);
   for (const e of d.evidence.removed) lines.push(`Evidence no longer sealed: ${e.summary} (${e.supports.replace(/_/g, ' ')})`);
   return (
+    <KeepDates>
     <div className="text-[11.5px]" data-testid="changed" data-sealed={d.sealed}>
       <p className="m-0 text-ink-70">Run {from.run_number} <Arrow /> run {to.run_number}: {c.confidence.score_from} <Arrow /> {c.confidence.score_to} / 100 ({c.confidence.delta > 0 ? '+' : ''}{c.confidence.delta}). {c.model.comparable ? '' : c.model.note}</p>
       {d.note && <p className="m-0 text-ink-45" data-testid="changed-note">{d.note}</p>}
       {d.sealed === 'both' && lines.length === 0 && <p className="m-0 text-ink-45" data-testid="changed-none">Nothing in the sealed case changed.</p>}
       {lines.length > 0 && <ul className="m-0 list-disc pl-5 text-ink-70">{lines.map((l, i) => <li key={i}>{l}</li>)}</ul>}
     </div>
+    </KeepDates>
   );
 }
 
@@ -101,6 +104,7 @@ export function SnapshotsPage() {
   );
   const chosenA = locked.find((r) => r.id === pick.a), chosenB = locked.find((r) => r.id === pick.b);
   return (
+    <KeepDates>
     <div className="min-h-screen bg-offwhite print:min-h-0 print:bg-white" data-testid="snapshots">
       <div className="print:hidden">{banners}</div>
       <table className="block w-full border-collapse print:table print:table-fixed">
@@ -152,5 +156,6 @@ export function SnapshotsPage() {
         </td></tr></tbody>
       </table>
     </div>
+    </KeepDates>
   );
 }
