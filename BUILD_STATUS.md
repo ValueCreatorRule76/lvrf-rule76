@@ -19645,3 +19645,71 @@ comparer) are in `65abbb7/scripts/` and `65abbb7/test8_hashes/` with their sha25
 
 **§43's Gate A is clean** (17 Dec 2026), at `65abbb7`, with Brad's three things done: Test 8 identical with its
 non-200s named, Test 9 7/0 with the helper fixed, the regression 70/0 with `verify_story` the one not run.
+
+### §43 closed: the solution catalog, deployed at `267f73f`; Gate C clean — 17 Dec 2026 (UTC)
+
+**Gate B** (Brad, 17 Dec 2026), on version B of step 7 (Brad's choice at the source step: the offering only; claim
+`89c07855` is LVRF's research reasoning, not Skillsoft's statement, and stays a draft; ruling in
+`docs/LVRF_3.0_CRITICAL_PATH.md`, "Who states a claim"):
+- **Steps 1–3 as expected.** Backup `/home/brad/lvrf-pre-s43-20261217T123335Z.dump`, TOC **990**; Gate C's window
+  starts 12:33:35 UTC.
+- **Out of order: step 4b before step 4.** Brad ran the migration step before the pull. `drizzle-kit migrate` on the
+  old code applied nothing; the **old** `ownership.sql` and `hardening.sql` re-ran after the backup (exit 0, 0
+  errors). `lvrf-deploy.sh` then pulled `9354d36..267f73f` itself, built, and **refused at D2** (0057 unmigrated); the
+  API was not restarted, so no build ran against an unmigrated database. Brad then ran step 4's checks (`267f73f`, 58
+  migrations, newest `0057_s43_catalog.sql`), step 4b again on the new code (exit 0, 0 errors), and step 5: drift none
+  (58 migrations, 1,413 objects match `0057_snapshot.json`), deploy OK, **`index-DFLka3Hu.js` / `index-_fHoIdxK.css`**.
+  The deploy script's D2 refusal is the guard working as designed: it stopped a deploy whose migration had not run.
+- **Step 6:** 237 triggers; health ok; the three story rows as expected; the bundle 838,230 bytes, sha256
+  `6298bea14b1b28f8…`; phrase counts 4 / 1 / 2.
+- **Brad's look (step 7, version B):**
+  - signed in (session `b40d4969`);
+  - recorded `fa6534f9`'s source: Skillsoft's published catalog, `https://www.skillsoft.com/compliance-leaders`, read
+    2026-12-17 (act `12c4b198`, `record_source`, 12:43:17);
+  - **Curia run 1's value case printed by the button before the ratification:** print request **`e6adaae0`** on
+    `535387da` (12:45:09);
+  - ratified `fa6534f9` (act `a70c4c0b`, `ratify`, 12:51:09); "Make active" not pressed, so it reads `ratified`;
+  - claim `89c07855` untouched;
+  - then a Cmd+P print (writes nothing): no panel, heading or label on any page, "not a recorded
+    print" on every page;
+  - on screen, the panel shows the Compliance Suite entry, labelled "Skillsoft's claim, not a result", with Brad's
+    source and approval.
+
+**Gate C** (read-only, as `lvrf_app`, LVRF key only, every read inside `BEGIN READ ONLY … ROLLBACK`; 17 Dec 2026, from
+12:54 UTC), **every table against the backup:** the backup copied off the box (sha256 `3fc14dfc…`, identical on both
+sides), restored to a throwaway local database, and each of the 58 tables hashed on both sides over the backup's own
+columns (row count and md5 of the rows' text, ordered byte-wise; UTC, ISO dates):
+- **51 tables identical.** Among them `capability_industry_measures` (claim `89c07855` unchanged in every column it had;
+  0057's columns hold `status` `draft` and nothing else on all 3 claims) and `research_results` (`offering_id` null on
+  all 52).
+- **7 changed, each only as expected, row by row:**
+  - `sessions` **+1** (`b40d4969`, not revoked); no older session row changed;
+  - `offerings` **`fa6534f9` only:** `source_refs` gains Brad's entry (class `published_catalog`, read 2026-12-17),
+    `status` `draft` → `ratified`, `updated_at`; of 0057's five new columns only its `ratified_by_person_id` (Brad
+    Piver) and `ratified_at` are set, on no other offering;
+  - `governance_acts` **+2** (`12c4b198` `record_source`, `a70c4c0b` `ratify`, both on `fa6534f9`, by Brad Piver);
+  - `audit_log` **+5** (918–922: the offering's update and the act's insert for each act, and `e6adaae0`'s insert); no
+    older row changed;
+  - `record_documents` **+1** (`e6adaae0`, `print_request`, general lens, on `535387da`, by Brad Piver);
+  - `drizzle.__drizzle_migrations` **+1** (58, hash `b22184b1…`, the sha256 of `0057_s43_catalog.sql`);
+  - `hardening_manifest` **233 → 237,** all 237 rows written at 12:39:04 by the second (new) hardening run.
+- **The old hardening's re-run left no trace.** The catalog was compared object by object with a clone built from the
+  same backup the way prod should be (0057 by `drizzle-kit migrate` as `lvrf_migrate`, then the new `ownership.sql`
+  and `hardening.sql`): every function's source, security and settings, every trigger's definition and state, every
+  constraint, index, view, policy and default, `lvrf_app`'s privileges on every relation, function and schema, and the
+  manifest's 237 entries are the same. Three differences, none from Gate B: pgvector's 37 functions (on the box, not
+  on the Mac); the owners' names (the box's functions belong to `postgres`, the clone's to the Mac's superuser; the 62
+  relations are `lvrf_owner` on both); and `run_errata_scores_in_range`'s brackets (same logic; `pg_restore`
+  re-parses the CHECK and flattens its ANDs; created in 0040/0042, untouched by §43). The old run's own manifest rows
+  were replaced by the new run's; it wrote no audit, heartbeat or other row (every other table identical).
+- **The deployed box:** HEAD `267f73f`; 58 migrations; **237 triggers**, none disabled; `lvrf_story_record_guard`
+  `md5(prosrc)` **`beb740bb189f4e503b6a23458abca548`**; the three story rows `cf99dbf3` withdrawn, `fb473904` current,
+  `78c1a025` withdrawn; the 12 offerings live, `fa6534f9` `ratified`, the other 11 `draft`; claim `89c07855` `draft`.
+- Evidence, mode 600 in `SHA256SUMS`: `~/lvrf-backups/regression-logs/65abbb7/gateC/` (the backup's copy, the
+  queries, both sides' hashes and rows, the catalog comparison and the reference clone's logs).
+
+**§43 is closed** (17 Dec 2026 UTC): on prod, the solution catalog page lists Skillsoft's offerings as governed entries,
+a source and a ratification are steward acts with their rows, and a value case shows a ratified offering on its
+outcome's capability as "Skillsoft's claim, not a result", on screen only. **One wording item from Gate B goes to 3.1,
+D1:** the catalog's "A source with no class recorded" (`client/src/api/catalog.ts:60`) reads better as "Source
+recorded before source types (1 Aug 2026)".

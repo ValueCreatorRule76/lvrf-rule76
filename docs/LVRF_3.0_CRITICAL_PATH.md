@@ -774,6 +774,8 @@ cut line applied first.
   ones, with the repo's own `has() { grep "$@" > /dev/null; }` (`verify_pov_print.sh:43`); add `|| true` to the bare
   counts; and have `run_regression.sh`'s 3.1 tree check also refuse `| grep -q` in a script that sets `pipefail`. A
   break for each kind: a producer of 100 KB with the match on line 1, read right.
+- **A source recorded before source types says so** (Brad, 17 Dec 2026, from §43's Gate B; D1). The catalog's "A source
+  with no class recorded" (`client/src/api/catalog.ts:60`) reads "Source recorded before source types (1 Aug 2026)".
 - **Unreachable code on the account page** (found at W6's Gate A, 7 Dec 2026). `InstitutionPage.tsx` returns every
   customer account to the workspace (line 533), so the `!view.institution.is_tenant_self` blocks in the own-company
   view below it never render: the outside-in walk (line 600, from `6d02c40`, 12 Oct 2026, when the walk was a card on

@@ -8594,7 +8594,7 @@ Gate A"). Each is Brad's ruling, or a departure recorded for him, during the gat
 8. **W7 sits inside workspace step 5, folded once done.** `cleanup_dec_walk` opens the step by its toggle before
    reading W7 (`section[data-step]`).
 
-## 43. The solution catalog (planned 8 Dec 2026; **approved by Brad, 8 Dec 2026, with D1–D7 as recommended and three adjustments** (the panel's heading; D1's source class binding at ratification; a 3.1 item for a second steward), **and its Tests amended and approved by Brad, 9 Dec 2026, with three additions**; branch `catalog`; target: deployed by 23 Dec, and no gate is shortened to meet it; **Gate A 17 Dec 2026 (UTC)** at `65abbb7`, after Brad's rulings on the Gate A at `154eda5` and his three things (`BUILD_STATUS.md`, "The solution catalog (LVRF_PLAN §43) — Gate A"))
+## 43. The solution catalog (planned 8 Dec 2026; **approved by Brad, 8 Dec 2026, with D1–D7 as recommended and three adjustments** (the panel's heading; D1's source class binding at ratification; a 3.1 item for a second steward), **and its Tests amended and approved by Brad, 9 Dec 2026, with three additions**; branch `catalog`; target: deployed by 23 Dec, and no gate is shortened to meet it; **Gate A 17 Dec 2026 (UTC)** at `65abbb7`, after Brad's rulings on the Gate A at `154eda5` and his three things (`BUILD_STATUS.md`, "The solution catalog (LVRF_PLAN §43) — Gate A"); **closed 17 Dec 2026 (UTC)**, deployed at `267f73f`, Gate C clean (`BUILD_STATUS.md`, "§43 closed"))
 
 **Spine stage:** `attach` (an offering attaches to the outcome's capability) and `model` (the lever by which it moves the measure).
 
