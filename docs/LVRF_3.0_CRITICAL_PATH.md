@@ -847,6 +847,9 @@ Every open 3.1 item was checked against the blocks above; these place the ones n
 - **"Classify as…" on an unclassified customer account:** shipped in S5 (D6, the account frame's "Classify as…",
   `client/src/lib/accountFrame.ts:32`), not in S1, which built it for the tenant's own account only. Marked DONE above.
 - **D2:** adds the rest of the future-dates ruling: `baseline_measured_at` (W4), then a role's `granted_at`.
+- **D2 also takes the run seal's forward walk** (Brad, 17 Dec 2026, at §44's approval): `lvrf_case_chain` follows an
+  offering link to the offering's current version, beside the sealed measurement date, since both change what new runs
+  seal. **Until D2 ships, no offering gets a second version** (a procedural rule; `BUILD_STATUS.md`).
 - **H2:** adds the other company's non-steward on every steward-only write route in `verify_tenant_scope`; REC (c), the
   record-invariants check, on every governed table (§43 built it for its four tables); LRF-EVD-90 (a), the register's
   note, with register version 2. H2 may run into early January; it is test-only.
