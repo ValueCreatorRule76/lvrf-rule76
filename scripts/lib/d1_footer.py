@@ -110,6 +110,45 @@ if len(sys.argv) == 3 and sys.argv[1] == '--outside':
     print(', '.join(f'U+{ord(c):04X} {c} ×{n}' for c, n in sorted(seen.items())) or 'none')
     sys.exit(0)
 
+# --faces FONT PDF...: every print lists only the app's faces (Barlow, Barlow Condensed, Bebas Neue) and Menlo, where code
+# is printed; any other face, or any Type 3 font, fails, named with its pages and the characters FONT (Barlow) does not
+# draw (LVRF_PLAN §44, Test 10 as amended by Brad's Gate A ruling, 17 Dec 2026).
+APP_FACE = re.compile(r'^(Barlow|BarlowCondensed|BebasNeue|Menlo)-[A-Za-z]+$')
+
+
+def fonts(pdf, page=None):
+    args = ['pdffonts'] + (['-f', str(page), '-l', str(page)] if page else []) + [pdf]
+    rows = subprocess.run(args, capture_output=True, text=True, check=True).stdout.splitlines()
+    spans = [m.span() for m in re.finditer(r'-+', rows[1])]
+    out = []
+    for r in rows[2:]:
+        name, ftype = r[spans[0][0]:spans[0][1]].strip(), r[spans[1][0]:spans[1][1]].strip()
+        out.append((re.sub(r'^[A-Z]{6}\+', '', name), ftype))
+    return out
+
+
+if len(sys.argv) >= 4 and sys.argv[1] == '--faces':
+    have, fails = cmap(sys.argv[2]), 0
+    for pdf in sys.argv[3:]:
+        name = pdf.rsplit('/', 1)[-1]
+        found = fonts(pdf)
+        wrong = sorted({f'{n} ({t})' for n, t in found if t == 'Type 3' or not APP_FACE.match(n)})
+        if not wrong:
+            print(f'PASS  faces: {name}: only the app\'s faces: {", ".join(sorted({n for n, _ in found}))}; no Type 3')
+            continue
+        fails += 1
+        npages = int(re.search(r'^Pages:\s+(\d+)', subprocess.run(['pdfinfo', pdf], capture_output=True, text=True).stdout, re.M).group(1))
+        where = [str(p) for p in range(1, npages + 1) if any(t == 'Type 3' or not APP_FACE.match(n) for n, t in fonts(pdf, p))]
+        text = subprocess.run(['pdftotext', pdf, '-'], capture_output=True, text=True).stdout
+        seen = {}
+        for ch in text:
+            if ord(ch) > 0x20 and ord(ch) not in have: seen[ch] = seen.get(ch, 0) + 1
+        chars = ', '.join(f'U+{ord(c):04X} {c} ×{k}' for c, k in sorted(seen.items())) or 'none'
+        print(f'FAIL  faces: {name}: another face or a Type 3 font: {"; ".join(wrong)} on page(s) {", ".join(where)}; characters Barlow does not draw: {chars}')
+    print(f'faces: {len(sys.argv) - 3 - fails} passed, {fails} failed')
+    print('DONE')
+    sys.exit(0)
+
 for pdf in sys.argv[1:]:
     n, bad = check(pdf)
     if bad:

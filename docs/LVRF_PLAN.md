@@ -9017,6 +9017,32 @@ At build start each testid and string is taken from the rendered page, not the d
 13. A clean build in a fresh worktree gives the bundle names Gate B expects.
 14. Before Gate B, a read-only pre-check on prod (rule 9, the LVRF key): HEAD `267f73f`, 58 migrations, 237 triggers, the guard md5, the three story rows, and the current text of each hardening message item 9 changes.
 
+**Gate A ruling on the arrow (Brad, 17 Dec 2026): → is fixed in D1.** The Tests above are kept as approved, apart from
+Test 10's faces line, amended below.
+
+- **What was found.** At `d60bb3d` and `d0ba871`, Test 1's faces check failed on the snapshots print. U+2192 → appeared
+  ×40 on pages 2–9 of 9, on both sizes, from the compare lines (`SnapshotsPage.tsx`: "Run 1 → run 2: 10 → 10 / 100",
+  the summary line and the marker line). No self-hosted face carries U+2192, so Chrome drew it in `.SFNS-Regular`,
+  embedded as Type 3. In the text layer the arrows sat on a line of their own, so "Run 1 → run 2" did not search or copy
+  whole. Run 13's run page print fell back the same way (`.SFNS-Regular` and `LucidaGrande`, Type 3, pages 6–7, from
+  `CompareCard.tsx`), and no test covered it. Both predate D1.
+- **How it was recorded.** The failure was called "expected", from the trial runs, with no ruling behind it. That was
+  wrong: a failure is either covered by a ruling or recorded as a failure. Gate A records it as found and fixed.
+- **The fix.** `Arrow` (`client/src/components/Arrow.tsx`) draws → as an inline SVG in the text's own colour, like item
+  6's `Mark`. It is used at the seven places in `SnapshotsPage.tsx` and `CompareCard.tsx`. The word "to" is laid out
+  under the drawing, painted transparent, so the text layer reads "Run 1 to run 2: 10 to 10 / 100" in order and a screen
+  reader reads "to". Chrome leaves clipped, visually hidden text (`sr-only`) out of a print, so the word stays in flow.
+  The AA check reads the arrow's word in its parent's colour, which is the colour the drawn arrow shows.
+- **Test 10, amended.** Every print family is checked: the value case (by the button and by the browser's print), the
+  POV, the story (full and one page), the run page and the snapshots page. On both sizes, `pdffonts` on each lists only
+  the app's faces (Barlow, Barlow Condensed, Bebas Neue), plus Menlo where code is printed. Any other face, or any Type 3
+  font, fails, and the failure names its pages and the characters Barlow does not draw (`d1_footer.py --faces`). No
+  print's text carries U+2192. The snapshots print reads "Run N to run M: a to b / 100" whole, and the run page's print
+  reads "run N to run M", "a / 100 to b / 100" and "a% to b%" whole.
+- **Its break, ARW:** one → typed back in `Arrow`, in place of its word. It must fail on both the snapshots and the run
+  page's prints, on both sizes, by faces and by text, with its control. It joins Test 1's breaks.
+- **Register:** no row. The arrow, like item 6's legend markers, is a print check, not a refusal.
+
 ### 7. Gate B
 
 - **Deploy:** through the usual steps: backup, pull, step 4b (no migration; ownership and hardening re-run), deploy. 58 migrations, 237 triggers. The changed functions' `md5(prosrc)` from Test 5. The bundle names from Test 13.

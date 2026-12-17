@@ -11,7 +11,8 @@
 #
 # The clone is migrated, made owned (ownership.sql) and hardened, and dropped on exit. The steward signs in THROUGH THE
 # PAGE (a fixture credential on the clone only); the walk is scripts/lib/d1_walk.mjs, the prints scripts/lib/d1_print.mjs
-# (US Letter and A4, by Page.printToPDF: nothing is recorded) and scripts/lib/d1_footer.py, the AA check
+# (US Letter and A4, by Page.printToPDF: nothing is recorded) and scripts/lib/d1_footer.py (footers; --faces: every print
+# lists only the app's faces and Menlo, no Type 3), the AA check
 # scripts/lib/aa_sweep.mjs. Fixture acts by route, on the clone only, each named "not proven through the page": the
 # fixture account with its capability (for W3's claim form) and a person whose title ends in a full stop; a lever on
 # Curia's outcome metric's pack entry (its pack has none) and a hypothesis on that outcome, then the next run after W6's link; the offering's second version (source, ratification, a version drafted by another of the company's
@@ -25,7 +26,8 @@
 #   FWD  the outcome's offerings back on the original row         WD   a bracketed column name back in a hardening message
 #   ST   "(checklist stage 10)" back                              CF   one form recording without its confirmation (×6)
 #   SN   the same-name title run in again                         AP   `assessments` accepted again
-#   SRC  the old source phrase back
+#   SRC  the old source phrase back                               ARW  one → typed back in Arrow (Gate A ruling, 17 Dec 2026):
+#                                                                      fails the snapshots and run page prints, both sizes
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -47,10 +49,10 @@ W="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/lvrf_d1.XXXXXX")" && pwd -P)"
 OUT="${1:-$W/out}"; mkdir -p "$OUT"
 FRAME=client/src/components/AccountFrame.tsx; MEAN=client/src/lib/erratumMeaning.ts; PTEXT=client/src/components/print/printText.ts
 WALK6=client/src/components/OutsideInWalk.tsx; CARD=client/src/components/workbench/Card.tsx; SNAP=client/src/pages/SnapshotsPage.tsx
-CURVE=client/src/components/snapshots/ConfidenceCurve.tsx; VHYP=server/routes/valueHypotheses.ts; HARD=db/hardening.sql
+CURVE=client/src/components/snapshots/ConfidenceCurve.tsx; ARROW=client/src/components/Arrow.tsx; VHYP=server/routes/valueHypotheses.ts; HARD=db/hardening.sql
 CASEIN=client/src/components/valueCase/CaseInputs.tsx; POVA=client/src/components/PovAuthoring.tsx; BENCH=client/src/components/workbench/Workbench.tsx
 FACTS=client/src/components/AccountFactsCard.tsx; ADDP=client/src/components/AddPerson.tsx; ACIN=server/routes/accountInputs.ts; CATA=client/src/api/catalog.ts
-EDITED=("$FRAME" "$MEAN" "$PTEXT" "$WALK6" "$CARD" "$SNAP" "$CURVE" "$VHYP" "$HARD" "$CASEIN" "$POVA" "$BENCH" "$FACTS" "$ADDP" "$ACIN" "$CATA")
+EDITED=("$FRAME" "$MEAN" "$PTEXT" "$WALK6" "$CARD" "$SNAP" "$CURVE" "$ARROW" "$VHYP" "$HARD" "$CASEIN" "$POVA" "$BENCH" "$FACTS" "$ADDP" "$ACIN" "$CATA")
 for f in "${EDITED[@]}"; do cp "$f" "$W/$(basename "$f").orig"; done
 PASS=0; FAIL=0; CHROME_PID=""
 step() { echo; echo "==> $*"; }
@@ -152,6 +154,7 @@ if [ -n "${COPY_DB:-}" ]; then
   [ "${#STORIES[@]}" -gt 0 ] && ok "$(( ${#STORIES[@]} / 2 )) current stor$([ "${#STORIES[@]}" = 2 ] && echo y || echo ies): each printed full and on one page" || bad "no current story on $COPY_DB"
   prints story "${STORIES[@]}"; tally "$W/story.print.log"
   footer story; tally "$W/story.footer.log"
+  python3 -I scripts/lib/d1_footer.py --faces client/public/fonts/barlow/Barlow-Regular.ttf "$OUT/story"/*.pdf > "$W/story.faces.log" 2>&1 || true; cp "$W/story.faces.log" "$OUT/story.faces.log"; tally "$W/story.faces.log"
   HASH1="$(q "SELECT string_agg(id || ':' || payload_hash, ',' ORDER BY id) FROM story_records")"
   [ "$HASH0" = "$HASH1" ] && ok "every story's payload hash unchanged ($(q "SELECT count(*) FROM story_records") stories)" || bad "a story's hash changed"
   for f in "${EDITED[@]}"; do cmp -s "$W/$(basename "$f").orig" "$f" && ok "$f byte-identical to before the run" || bad "$f differs"; done
@@ -298,15 +301,37 @@ DOCS=("case1 /runs/$RUN1/case" "run13 /runs/$RUN13" "pov /accounts/$CURIA/pov" "
 prints prints "${DOCS[@]}"; tally "$W/prints.print.log"
 [ "$(ls "$OUT/prints"/*.pdf 2>/dev/null | wc -l | tr -d ' ')" = "8" ] && ok "8 PDFs: 4 documents, each on US Letter and A4" || bad "PDFs: $(ls "$OUT/prints" | tr '\n' ' ')"
 footer prints; tally "$W/prints.footer.log"
-FACES='^(BebasNeue|Barlow|BarlowCondensed|SFMono|Menlo|Monaco|SFNSMono)'
+# Faces (Test 10 as amended by Brad's Gate A ruling, 17 Dec 2026): every print, on both sizes, lists only the app's faces
+# (and Menlo, where code is printed); any other face, or any Type 3 font, fails, named with its pages and characters.
+BARLOW=client/public/fonts/barlow/Barlow-Regular.ttf
+facecheck() { python3 -I scripts/lib/d1_footer.py --faces "$BARLOW" "$OUT/$1"/*.pdf > "$W/$1.faces.log" 2>&1 || true; cp "$W/$1.faces.log" "$OUT/$1.faces.log"; }
 faces() { pdffonts "$1" | tail -n +3 | awk '{print $1}' | sed 's/^[A-Z]\{6\}+//' | sort -u | tr '\n' ' '; }
+facecheck prints; tally "$W/prints.faces.log"
+# The arrow (the same ruling): → is drawn, and the text layer reads "to" in its place, in order, so the line searches whole.
+arrowtext() {  # TAG — no U+2192 in any print's text; the snapshots and run page lines read whole with "to"
+  local f t n; for f in "$OUT/$1"/*.pdf; do n="$(basename "$f")"; pdftotext "$f" "$W/$1.$n.txt"
+    grep -q '→' "$W/$1.$n.txt" && echo "FAIL  arrow: $n: → is typed in the text ($(grep -o '→' "$W/$1.$n.txt" | wc -l | tr -d ' ')×)" || echo "PASS  arrow: $n: no → in the text"
+    case "$n" in
+      snapshots.*) t="$(grep -oE 'Run [0-9]+ to run [0-9]+: [0-9]+ to [0-9]+ / 100' "$W/$1.$n.txt" | head -1 || true)"
+        [ -n "$t" ] && echo "PASS  arrow: $n: reads \"$t\" whole ($(grep -cE 'Run [0-9]+ to run [0-9]+: [0-9]+ to [0-9]+ / 100' "$W/$1.$n.txt") line(s))" || echo "FAIL  arrow: $n: no \"Run N to run M: a to b / 100\" in the text: $(grep -m2 -E 'Run [0-9]+' "$W/$1.$n.txt" | tr '\n' ' ')" ;;
+      # The compare badge is set in capitals (Badge's uppercase), so the run page's lines match without case.
+      run13.*) for re in 'run [0-9]+ to run [0-9]+' '[0-9]+ / 100 to [0-9]+ / 100' '[0-9]+% to [0-9]+%'; do t="$(grep -oiE "$re" "$W/$1.$n.txt" | head -1 || true)"
+          [ -n "$t" ] && echo "PASS  arrow: $n: reads \"$t\" whole" || echo "FAIL  arrow: $n: nothing matching \"$re\" in the text"; done ;;
+    esac; done > "$W/$1.arrow.log"; echo DONE >> "$W/$1.arrow.log"; cp "$W/$1.arrow.log" "$OUT/$1.arrow.log"
+}
+arrowtext prints; tally "$W/prints.arrow.log"
 LEGEND_GLYPHS='●|○|◆|┆|◇'
-FONTS="$(faces "$OUT/prints/snapshots.letter.pdf")"; printf '%s\n' "$FONTS" > "$OUT/snapshots_fonts.txt"
-BADF="$(printf '%s' "$FONTS" | tr ' ' '\n' | grep -v '^$' | grep -vE "$FACES" || true)"
-# What no self-hosted face draws: the snapshots print's characters outside Barlow's cmap (what falls back to another face).
-OUTSIDE="$(pdftotext "$OUT/prints/snapshots.letter.pdf" - | python3 -I scripts/lib/d1_footer.py --outside client/public/fonts/barlow/Barlow-Regular.ttf)"
-[ -z "$BADF" ] && ok "the snapshots print embeds only the four faces: $FONTS" || bad "the snapshots print embeds another face: $BADF (all: $FONTS); the characters no self-hosted face draws: $OUTSIDE"
 pdftotext "$OUT/prints/snapshots.letter.pdf" "$W/snap.txt"; grep -qE "$LEGEND_GLYPHS" "$W/snap.txt" && bad "the legend's glyphs are in the snapshots print's text" || ok "the legend's markers are drawn, not typed: none of ● ○ ◆ ┆ in the print's text"
+# ARW: one → typed back in, in place of the arrow's word: both the snapshots and the run page's prints fail, on both sizes.
+edit "$ARROW" '<span className="text-transparent" data-arrow-word="">to</span>' '<span data-arrow-word="">→</span>'
+sleep 4; prints arw "run13 /runs/$RUN13" "snapshots /engagements/$SNAP_ENG/snapshots"; facecheck arw; arrowtext arw
+for n in run13.letter run13.a4 snapshots.letter snapshots.a4; do
+  grep -q "^FAIL  faces: $n.pdf: .*Type 3" "$W/arw.faces.log" && grep -q "^FAIL  arrow: $n.pdf: → is typed" "$W/arw.arrow.log" \
+    && ok "ARW: → typed back → caught on $n.pdf: $(grep "^FAIL  faces: $n.pdf" "$W/arw.faces.log" | cut -c7-230)" || bad "ARW: not caught on $n.pdf: $(grep "$n.pdf" "$W/arw.faces.log" "$W/arw.arrow.log" | tr '\n' ' ' | cut -c1-300)"
+done
+restore "$ARROW"
+prints arw_c "run13 /runs/$RUN13" "snapshots /engagements/$SNAP_ENG/snapshots"; facecheck arw_c; arrowtext arw_c
+grep -q '^FAIL' "$W/arw_c.faces.log" "$W/arw_c.arrow.log" && bad "ARW control: $(grep -h -m3 '^FAIL' "$W/arw_c.faces.log" "$W/arw_c.arrow.log" | tr '\n' ' ')" || ok "ARW control: restored, the run page and snapshots prints pass faces and arrow on both sizes again"
 # FJ: the joiners back in the record line's dates.
 edit "$PTEXT" "    rows.push(row);
   }
@@ -326,7 +351,7 @@ prints fc_c "case1 /runs/$RUN1/case"; footer fc_c; grep -q '^FAIL' "$W/fc_c.foot
 # SVG: one legend glyph back: the print embeds a fallback face.
 edit "$CURVE" "<span><Mark kind=\"exercise\" />system exercise</span>" "<span>○ system exercise</span>"
 sleep 4; prints svg "snapshots /engagements/$SNAP_ENG/snapshots"
-pdftotext "$OUT/svg/snapshots.letter.pdf" "$W/svg.txt"; grep -qE "$LEGEND_GLYPHS" "$W/svg.txt" && ok "SVG: one glyph back → caught: ○ is in the print's text again, drawn by $(faces "$OUT/svg/snapshots.letter.pdf" | tr ' ' '\n' | grep -vE "$FACES" | tr '\n' ' ')" || bad "SVG: not caught"
+pdftotext "$OUT/svg/snapshots.letter.pdf" "$W/svg.txt"; facecheck svg; grep -qE "$LEGEND_GLYPHS" "$W/svg.txt" && grep -q "^FAIL  faces: snapshots.letter.pdf" "$W/svg.faces.log" && ok "SVG: one glyph back → caught: ○ is in the print's text again, and $(grep "^FAIL  faces: snapshots.letter.pdf" "$W/svg.faces.log" | cut -c7-200)" || bad "SVG: not caught: $(grep -h '^[PF]' "$W/svg.faces.log" | tr '\n' ' ' | cut -c1-200)"
 restore "$CURVE"
 
 step "9. Item 5: AA contrast, labels and focus on every route at 1280 and 390"

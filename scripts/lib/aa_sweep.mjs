@@ -62,7 +62,9 @@ async function readContrast(tab) {
     for(let x=w.nextNode();x;x=w.nextNode()){const t=x.textContent.trim();if(!t)continue;const el=x.parentElement;if(!el||seen.has(el))continue;seen.add(el);if(!visible(el))continue;
       // WCAG 1.4.3 exempts an inactive control: a disabled button or field, or one in a disabled fieldset.
       if(el.closest('button:disabled,input:disabled,select:disabled,textarea:disabled,fieldset:disabled,[aria-disabled=true]'))continue;
-      const s=getComputedStyle(el);const fg=parse(s.color);const bg=backOf(el);out.n++;
+      const s=getComputedStyle(el);
+      // §44's Arrow: its word is painted transparent under the drawn arrow, which takes its parent's colour: that colour is what shows.
+      const fg=parse(el.hasAttribute('data-arrow-word')?getComputedStyle(el.parentElement).color:s.color);const bg=backOf(el);out.n++;
       if(!fg||!bg){out.unknown.push({text:t.slice(0,80),where:where(el)});continue}
       const eff=over({...fg,a:fg.a*opacityOf(el)},bg);const r=ratio(eff,bg);const px=parseFloat(s.fontSize);const large=px>=24||(px>=18.66&&Number(s.fontWeight)>=700);const need=large?3:4.5;
       if(r<need-0.005)out.fails.push({text:t.slice(0,80),ratio:Math.round(r*100)/100,need,fg:hex(eff),bg:hex(bg),px,where:where(el)})}
