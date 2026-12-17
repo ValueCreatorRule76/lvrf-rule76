@@ -249,7 +249,7 @@ printf "\n@media print { [data-testid='cover-banners'] [data-testid='banners'] {
 walk "inspect /runs/$R2/case b1" > "$OUT/b1.json"; domcheck b1 | grep -q "FAIL  b1: the cover carries" && ok "B1 break: a cover banner at 8px against the body's 10.5px is caught" || bad "B1 not caught"
 restore "$CSS"; walk "inspect /runs/$R2/case b1c" > "$OUT/b1c.json"; domcheck b1c | grep -q "PASS  b1c: the cover carries" && ok "B1 control: restored, the cover's banners match" || bad "B1 control"
 # B2: the hash dropped from the body pages' record line.
-edit "$FAM" '{`@page letter { margin-bottom: ${foot.body}pt; @bottom-left { content: ${content}; } } `' '{`@page letter { margin-bottom: ${foot.body}pt; @bottom-left { content: "no record line"; } } `'; sleep 3
+edit "$FAM" '{`@page letter { margin-bottom: ${foot.body}pt; @bottom-left { content: ${body}; } } `' '{`@page letter { margin-bottom: ${foot.body}pt; @bottom-left { content: "no record line"; } } `'; sleep 3
 walk "inspect /runs/$R2/case b2" > "$OUT/b2.json"; pdfcheck b2 "$H2" | grep -q "FAIL  b2.pdf: the full record hash" && ok "B2 break: the hash dropped from the body pages is caught, page by page" || bad "B2 not caught"
 restore "$FAM"; walk "inspect /runs/$R2/case b2c" > "$OUT/b2c.json"; pdfcheck b2c "$H2" | grep -q "PASS  b2c.pdf: the full record hash" && ok "B2 control: restored, the full hash on every page" || bad "B2 control"
 # B3: a small gold label on paper.
