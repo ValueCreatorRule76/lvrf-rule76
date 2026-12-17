@@ -46,35 +46,6 @@ function optionalNullableString(
   return v;
 }
 
-function requireBoolean(obj: Record<string, unknown>, field: string, path: string): boolean {
-  const v = obj[field];
-  if (typeof v !== 'boolean') {
-    throw new ValidationError(`${path}.${field} is required`);
-  }
-  return v;
-}
-
-function requireNumber(obj: Record<string, unknown>, field: string, path: string): number {
-  const v = obj[field];
-  if (typeof v !== 'number' || !Number.isFinite(v)) {
-    throw new ValidationError(`${path}.${field} is required`);
-  }
-  return v;
-}
-
-function optionalNumber(
-  obj: Record<string, unknown>,
-  field: string,
-  path: string,
-): number | undefined {
-  const v = obj[field];
-  if (v === undefined) return undefined;
-  if (typeof v !== 'number' || !Number.isFinite(v)) {
-    throw new ValidationError(`${path}.${field} must be a number`);
-  }
-  return v;
-}
-
 function optionalArray(obj: Record<string, unknown>, field: string, path: string): unknown[] {
   const v = obj[field];
   if (v === undefined) return [];
@@ -84,11 +55,13 @@ function optionalArray(obj: Record<string, unknown>, field: string, path: string
   return v;
 }
 
-// POST /api/account-inputs — creates an institution, its persons, and any
-// capability-baseline assessments as one unit. Roster item 2: the external
-// entry point. There is no update path here and no implicit creation of
-// capabilities — a capability must already exist for the institution
-// before an assessment can baseline against it.
+// POST /api/account-inputs — creates an institution and its persons as one
+// unit. Roster item 2: the external entry point. There is no update path here.
+// §44 item 11 (Brad, 25 Nov 2026, from §32's finding): its assessment path is
+// gone. An assessment's capability had to exist for an account this request
+// was creating, so none could ever be admitted; `assessments` is refused as an
+// unknown field, in a sentence, and nothing is written. Assessments come back
+// through their own form when needed.
 //
 // Account workbench additions, both optional:
 //   institution.website — stored as entered; institutions_website_is_url
@@ -123,6 +96,11 @@ export function accountInputsRouter(pool: Pool): Router {
 
     try {
       const body = requireObject(req.body, 'body');
+      if ('assessments' in body) {
+        throw new ValidationError(
+          'Assessments are not taken when an account is created: an account starts with its people, and an assessment needs a capability the account already has.',
+        );
+      }
 
       const institutionInput = requireObject(body.institution, 'institution');
       const institutionName = requireString(institutionInput, 'name', 'institution');
@@ -147,9 +125,6 @@ export function accountInputsRouter(pool: Pool): Router {
 
       const personInputs = optionalArray(body, 'persons', 'body').map((p, i) =>
         requireObject(p, `persons[${i}]`),
-      );
-      const assessmentInputs = optionalArray(body, 'assessments', 'body').map((a, i) =>
-        requireObject(a, `assessments[${i}]`),
       );
 
       const actorPersonId = req.actor?.personId;
@@ -233,11 +208,10 @@ export function accountInputsRouter(pool: Pool): Router {
       refusalSubjectTable = 'persons';
 
       const personIds: string[] = [];
-      const personIdByEmail = new Map<string, string>();
       for (const [i, personInput] of personInputs.entries()) {
         const path = `persons[${i}]`;
         const fullName = requireString(personInput, 'full_name', path);
-        // §32 D2: optional; stored trimmed and lower-cased (an assessment finds its person by it, below).
+        // §32 D2: optional; stored trimmed and lower-cased.
         const email = normalEmail(optionalNullableString(personInput, 'email', path));
         const title = optionalNullableString(personInput, 'title', path);
 
@@ -248,67 +222,12 @@ export function accountInputsRouter(pool: Pool): Router {
           [institutionId, fullName, email, title],
         );
         personIds.push(person.id);
-        if (email) personIdByEmail.set(email, person.id);
-      }
-
-      refusalSubjectTable = 'assessments';
-      const assessmentIds: string[] = [];
-      for (const [i, assessmentInput] of assessmentInputs.entries()) {
-        const path = `assessments[${i}]`;
-        const personEmail = requireString(assessmentInput, 'person_email', path);
-        const capabilityName = requireString(assessmentInput, 'capability_name', path);
-        const score = requireNumber(assessmentInput, 'score', path);
-        const scaleMin = optionalNumber(assessmentInput, 'scale_min', path) ?? 0;
-        const scaleMax = optionalNumber(assessmentInput, 'scale_max', path) ?? 5;
-        const aiAssisted = requireBoolean(assessmentInput, 'ai_assisted', path);
-        const notes = optionalNullableString(assessmentInput, 'notes', path);
-
-        const learnerPersonId = personIdByEmail.get(normalEmail(personEmail) ?? '');
-        if (!learnerPersonId) {
-          // §32 D2 (Brad's note): a person an assessment names needs an email: the assessment finds its person by it.
-          res.status(422).json({
-            message: `${path}: person_email ${personEmail} matches no person submitted with that email. A person an assessment names needs an email: the assessment finds its person by it.`,
-          });
-          return;
-        }
-
-        // Resolving by name, not id — filter the supersession chain or this
-        // can match a superseded ancestor.
-        const { rows: [capability] } = await client.query<{ id: string }>(
-          `SELECT id FROM capabilities
-            WHERE institution_id = $1 AND name = $2
-              AND deleted_at IS NULL AND superseded_by_id IS NULL`,
-          [institutionId, capabilityName],
-        );
-        if (!capability) {
-          res.status(422).json({
-            message: `${path}: capability not found for this institution: ${capabilityName}`,
-          });
-          return;
-        }
-
-        const { rows: [assessment] } = await client.query<{ id: string }>(
-          `INSERT INTO assessments (
-             institution_id, learner_person_id, capability_id,
-             score, scale_min, scale_max,
-             assessed_by_person_id, ai_assisted, notes
-           )
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-           RETURNING id`,
-          [
-            institutionId, learnerPersonId, capability.id,
-            score, scaleMin, scaleMax,
-            actorPersonId, aiAssisted, notes,
-          ],
-        );
-        assessmentIds.push(assessment.id);
       }
 
       res.status(201).json({
         institution_id: institutionId,
         classification,
         person_ids: personIds,
-        assessment_ids: assessmentIds,
       });
     } catch (err) {
       if (err instanceof ValidationError) {

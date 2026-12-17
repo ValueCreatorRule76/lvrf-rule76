@@ -465,8 +465,8 @@ export function outcomeWalkRouter(pool: Pool): Router {
         res.status(422).json({
           message:
             "no admissible evidence supports an actual for this outcome. AI-sourced, " +
-            "AI-assisted, simulated and vendor-published evidence are refused by " +
-            "lvrf_block_ai_actual, so an outcome with no admissible evidence cannot be measured.",
+            "AI-assisted, simulated and vendor-published evidence are refused, " +
+            "so an outcome with no admissible evidence cannot be measured.",
         });
         return;
       }

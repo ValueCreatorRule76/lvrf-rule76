@@ -17,7 +17,7 @@ function linePt(l: string): number {
 /**
  * §44 item 3 (D1, Brad 17 Dec 2026; from §42's Gate B): the record line is broken into rows by the code, only at its
  * " · " joints, and its margin box is `white-space: pre`, so the browser never wraps inside a part. No joiner character
- * is left in the text (§40's U+2060 and §42's no-break spaces are gone), so a date searches and copies as typed. Each
+ * is left in the text (the earlier joiners, U+2060 and the no-break spaces, are gone), so a date searches and copies as typed. Each
  * row is kept under the narrower of US Letter's and A4's boxes (Brad's change: the check covers both): about 433pt on a
  * body page and 397pt on the cover at A4, so the rows are set to 410pt and 370pt. A row that ends at a joint keeps its
  * "·", with the part it follows.

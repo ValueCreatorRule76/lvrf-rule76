@@ -1061,7 +1061,7 @@ BEGIN
         USING ERRCODE = 'check_violation';
     END IF;
     IF NEW.granted_by_person_id IS DISTINCT FROM steward THEN
-      RAISE EXCEPTION 'LVRF: access_grants: only the tenant''s steward may grant access (granted_by % is not the steward).', NEW.granted_by_person_id
+      RAISE EXCEPTION 'LVRF: access_grants: only the tenant''s steward may grant access.'
         USING ERRCODE = 'check_violation';
     END IF;
     IF NEW.revoked_at IS NOT NULL OR NEW.revoked_by_person_id IS NOT NULL OR NEW.revocation_reason IS NOT NULL THEN
@@ -1084,7 +1084,7 @@ BEGIN
       USING ERRCODE = 'check_violation';
   END IF;
   IF NEW.revoked_at IS NOT NULL AND NEW.revoked_by_person_id IS DISTINCT FROM steward THEN
-    RAISE EXCEPTION 'LVRF: access_grants: only the tenant''s steward may revoke access (revoked_by % is not the steward).', NEW.revoked_by_person_id
+    RAISE EXCEPTION 'LVRF: access_grants: only the tenant''s steward may revoke access.'
       USING ERRCODE = 'check_violation';
   END IF;
   RETURN NEW;
@@ -1332,7 +1332,7 @@ BEGIN
         USING ERRCODE = 'check_violation', CONSTRAINT = 'value_levers_steward_only';
     END IF;
     IF steward IS NULL OR NEW.proposed_by_person_id IS DISTINCT FROM steward THEN
-      RAISE EXCEPTION 'LVRF: value_levers: only the steward may propose a lever (proposed_by % is not the steward).', NEW.proposed_by_person_id
+      RAISE EXCEPTION 'LVRF: value_levers: only the steward may propose a lever.'
         USING ERRCODE = 'check_violation', CONSTRAINT = 'value_levers_steward_only';
     END IF;
     IF NEW.deleted_at IS NOT NULL OR NEW.retired_by_person_id IS NOT NULL OR NEW.retirement_reason IS NOT NULL THEN
@@ -1343,7 +1343,7 @@ BEGIN
   END IF;
   IF OLD.retired_by_person_id IS NULL AND NEW.retired_by_person_id IS NOT NULL
      AND (steward IS NULL OR NEW.retired_by_person_id IS DISTINCT FROM steward) THEN
-    RAISE EXCEPTION 'LVRF: value_levers: only the steward may withdraw a lever (retired_by % is not the steward).', NEW.retired_by_person_id
+    RAISE EXCEPTION 'LVRF: value_levers: only the steward may withdraw a lever.'
       USING ERRCODE = 'check_violation', CONSTRAINT = 'value_levers_steward_only';
   END IF;
   RETURN NEW;
@@ -1370,7 +1370,7 @@ BEGIN
         USING ERRCODE = 'check_violation', CONSTRAINT = 'lever_offerings_steward_only';
     END IF;
     IF steward IS NULL OR NEW.linked_by_person_id IS DISTINCT FROM steward THEN
-      RAISE EXCEPTION 'LVRF: lever_offerings: only the steward may link a solution to a lever (linked_by % is not the steward).', NEW.linked_by_person_id
+      RAISE EXCEPTION 'LVRF: lever_offerings: only the steward may link a solution to a lever.'
         USING ERRCODE = 'check_violation', CONSTRAINT = 'lever_offerings_steward_only';
     END IF;
     IF NEW.retired_at IS NOT NULL OR NEW.retired_by_person_id IS NOT NULL OR NEW.retirement_reason IS NOT NULL THEN
@@ -1392,7 +1392,7 @@ BEGIN
       USING ERRCODE = 'check_violation', CONSTRAINT = 'lever_offerings_steward_only';
   END IF;
   IF steward IS NULL OR NEW.retired_by_person_id IS DISTINCT FROM steward THEN
-    RAISE EXCEPTION 'LVRF: lever_offerings: only the steward may withdraw a link (retired_by % is not the steward).', NEW.retired_by_person_id
+    RAISE EXCEPTION 'LVRF: lever_offerings: only the steward may withdraw a link.'
       USING ERRCODE = 'check_violation', CONSTRAINT = 'lever_offerings_steward_only';
   END IF;
   RETURN NEW;
@@ -1761,7 +1761,7 @@ BEGIN
         USING ERRCODE = 'check_violation', CONSTRAINT = 'reference_example_markers_steward_only';
     END IF;
     IF steward IS NULL OR NEW.marked_by_person_id IS DISTINCT FROM steward THEN
-      RAISE EXCEPTION 'LVRF: reference_example_markers: only the steward may mark a reference example (marked_by % is not the steward).', NEW.marked_by_person_id
+      RAISE EXCEPTION 'LVRF: reference_example_markers: only the steward may mark a reference example.'
         USING ERRCODE = 'check_violation', CONSTRAINT = 'reference_example_markers_steward_only';
     END IF;
     IF NEW.deleted_at IS NOT NULL OR NEW.superseded_by_id IS NOT NULL OR NEW.retired_by_person_id IS NOT NULL THEN
@@ -3669,7 +3669,7 @@ BEGIN
       USING ERRCODE = 'check_violation', CONSTRAINT = 'outcome_withdrawals_guard';
   END IF;
   IF NOT lvrf_is_steward(NEW.tenant_id) OR NEW.withdrawn_by_person_id IS DISTINCT FROM lvrf_current_actor() THEN
-    RAISE EXCEPTION 'LVRF: outcome_withdrawals: only the steward withdraws a measurement or a commitment, as themself.'
+    RAISE EXCEPTION 'LVRF: outcome_withdrawals: only the steward withdraws a measurement or a commitment, in their own name.'
       USING ERRCODE = 'check_violation', CONSTRAINT = 'outcome_withdrawals_steward_only';
   END IF;
   -- What is withdrawn is what the outcome holds now, kept exactly.
@@ -3742,7 +3742,7 @@ BEGIN
       USING ERRCODE = 'check_violation', CONSTRAINT = 'policy_values_guard';
   END IF;
   IF NOT lvrf_is_steward(NEW.tenant_id) OR NEW.set_by_person_id IS DISTINCT FROM lvrf_current_actor() THEN
-    RAISE EXCEPTION 'LVRF: policy_values: only the steward sets a policy value, as themself.'
+    RAISE EXCEPTION 'LVRF: policy_values: only the steward sets a policy value, in their own name.'
       USING ERRCODE = 'check_violation', CONSTRAINT = 'policy_values_steward_only';
   END IF;
   IF NEW.supersedes_id IS NOT NULL THEN
@@ -3770,7 +3770,7 @@ BEGIN
       USING ERRCODE = 'check_violation', CONSTRAINT = 'lens_policies_guard';
   END IF;
   IF NOT lvrf_is_steward(NEW.tenant_id) OR NEW.ratified_by_person_id IS DISTINCT FROM lvrf_current_actor() THEN
-    RAISE EXCEPTION 'LVRF: lens_policies: only the steward ratifies a lens policy, as themself.'
+    RAISE EXCEPTION 'LVRF: lens_policies: only the steward ratifies a lens policy, in their own name.'
       USING ERRCODE = 'check_violation', CONSTRAINT = 'lens_policies_steward_only';
   END IF;
   IF NEW.supersedes_id IS NOT NULL THEN
@@ -3817,7 +3817,7 @@ BEGIN
       USING ERRCODE = 'check_violation', CONSTRAINT = 'monetization_rates_evidence_about_account';
   END IF;
   IF NOT lvrf_is_current_staff(NEW.recorded_by_person_id, NEW.tenant_id) OR NEW.recorded_by_person_id IS DISTINCT FROM lvrf_current_actor() THEN
-    RAISE EXCEPTION 'LVRF: monetization_rates: a rate is recorded by a current, real member of your company''s staff, as themself.'
+    RAISE EXCEPTION 'LVRF: monetization_rates: a rate is recorded by a current, real member of your company''s staff, in their own name.'
       USING ERRCODE = 'check_violation', CONSTRAINT = 'monetization_rates_guard';
   END IF;
   IF NEW.supersedes_id IS NOT NULL THEN
@@ -3856,7 +3856,7 @@ BEGIN
       USING ERRCODE = 'check_violation', CONSTRAINT = 'roadmap_milestones_guard';
   END IF;
   IF NOT lvrf_is_current_staff(NEW.planned_by_person_id, NEW.tenant_id) OR NEW.planned_by_person_id IS DISTINCT FROM lvrf_current_actor() THEN
-    RAISE EXCEPTION 'LVRF: roadmap_milestones: a milestone is planned by a current, real member of your company''s staff, as themself.'
+    RAISE EXCEPTION 'LVRF: roadmap_milestones: a milestone is planned by a current, real member of your company''s staff, in their own name.'
       USING ERRCODE = 'check_violation', CONSTRAINT = 'roadmap_milestones_guard';
   END IF;
   IF NEW.supersedes_id IS NOT NULL THEN
@@ -3935,7 +3935,7 @@ BEGIN
       USING ERRCODE = 'check_violation', CONSTRAINT = 'record_documents_guard';
   END IF;
   IF NOT lvrf_is_current_staff(NEW.rendered_by_person_id, NEW.tenant_id) OR NEW.rendered_by_person_id IS DISTINCT FROM lvrf_current_actor() THEN
-    RAISE EXCEPTION 'LVRF: record_documents: a % is recorded by a current member of your company''s staff, as themself.', replace(NEW.kind, '_', ' ')
+    RAISE EXCEPTION 'LVRF: record_documents: a % is recorded by a current member of your company''s staff, in their own name.', replace(NEW.kind, '_', ' ')
       USING ERRCODE = 'check_violation', CONSTRAINT = 'record_documents_guard';
   END IF;
   IF NEW.kind = 'print_request' THEN
@@ -4290,7 +4290,7 @@ BEGIN
     SELECT d.name INTO subject_name FROM industries d WHERE d.id = NEW.industry_id AND d.tenant_id = NEW.tenant_id;
   END IF;
   IF subject_name IS NULL THEN
-    RAISE EXCEPTION 'LVRF: research_clearances: the account or industry is not a current one of your company.'
+    RAISE EXCEPTION 'LVRF: research_clearances: the account or industry is not a current account or industry of your company.'
       USING ERRCODE = 'check_violation', CONSTRAINT = 'research_clearances_guard';
   END IF;
   IF NEW.kind = 'clearance' THEN

@@ -109,7 +109,7 @@ export function offeringAttachmentRouter(pool: Pool): Router {
       );
       if (!offering) {
         res.status(422).json({
-          message: `offering_key not found for your company: ${offeringKey}`,
+          message: "The offering chosen is not a current offering in your company's catalog. Reload the page and choose again.",
         });
         return;
       }

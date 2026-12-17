@@ -10,8 +10,8 @@
 #      persons_email_normalized; confirmed_distinct_from; every person byte-identical but the new column (null); 229
 #      triggers; drift none at 0053; runs byte-identical.
 #   2. The routes: a person with no email (null), with a mixed-case email (stored lower), an empty one (null); an email
-#      taken in another case refused in plain words; account inputs without an email (admitted) and an assessment naming
-#      an email no submitted person has (refused, nothing written); sign-in with the steward's email in capitals.
+#      taken in another case refused in plain words; account inputs without an email (admitted) and account inputs carrying
+#      an assessment (refused, nothing written: §44 item 11); sign-in with the steward's email in capitals.
 #   3. The same name: refused (409) naming who is there, nothing written; admitted with different_from, which the row
 #      records; no other row records it; the same name on another account admitted; different_from with no one to
 #      differ from refused.
@@ -22,8 +22,8 @@
 #      form; Measure by's earliest day.
 #   Breaks: B1 the route's same-name check (two same-name persons added with no warning), B2 the credential rule (a
 #   credential for the email-less person accepted), B3 the route's normalization (the database still refuses a
-#   mixed-case email), B4 Measure by's earliest day back to the commit day, B5 account inputs' check that an assessment's
-#   email matches a submitted person's (with its positive control).
+#   mixed-case email), B4 Measure by's earliest day back to the commit day. (B5, account inputs' assessment email check,
+#   went with the assessment path, §44 item 11; its refusal is break AP in verify_d1.sh.)
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -154,7 +154,7 @@ expect POST /api/account-inputs "$(J institution "$(J name "Rowan Mill (§32 fix
 INST="$(rj b.institution_id)"; OWNER="$(rj b.person_ids[0])"; PAT="$(rj b.person_ids[1])"
 [ "$(q "SELECT coalesce(email, '-') FROM persons WHERE id = '$PAT'")" = "-" ] && ok "  ...the one without stored with no email" || bad "  ...email: $(q "SELECT email FROM persons WHERE id = '$PAT'")"
 N_INST="$(q "SELECT count(*) FROM institutions")"
-expect POST /api/account-inputs "$(J institution "$(J name "Rowan Mill two (§32 fixture, invented)" industry_slug manufacturing classification_note 'Verification: classified for §32.')" persons "[$(J full_name 'K32 learner (invented)' title Learner)]" assessments "[$(J person_email "learner.$TS@k32.example" capability_name 'K32 capability' score 3 ai_assisted false)]")" 422 "account inputs: an assessment naming an email no submitted person has" "A person an assessment names needs an email: the assessment finds its person by it."
+expect POST /api/account-inputs "$(J institution "$(J name "Rowan Mill two (§32 fixture, invented)" industry_slug manufacturing classification_note 'Verification: classified for §32.')" persons "[$(J full_name 'K32 learner (invented)' title Learner)]" assessments "[$(J person_email "learner.$TS@k32.example" capability_name 'K32 capability' score 3 ai_assisted false)]")" 422 "account inputs carrying an assessment: refused (§44 item 11: the assessment path is gone)" "Assessments are not taken when an account is created"
 [ "$(q "SELECT count(*) FROM institutions")" = "$N_INST" ] && ok "  ...nothing written" || bad "  ...an institution was written"
 expect POST "/api/institutions/$INST/offerings" "$(J offering_key skillsoft_compliance_suite capability_name 'K32 capability' owner_person_id "$OWNER" is_primary false basis 'Verification: EHS solution.')" 201 "  ...an offering, with its capability"
 ADD() { req POST "/api/institutions/$1/inputs" "{\"persons\":[$2]}"; }
@@ -218,24 +218,13 @@ restart_server
 ADD "$INST" "$(J full_name 'K32 Casey (invented)' email "Casey.$TS@K32.example" title Clerk)"
 [ "$CODE" != "201" ] && [ "$(q "SELECT count(*) FROM persons WHERE full_name = 'K32 Casey (invented)'")" = "0" ] && ok "B3: the route's normalization removed → the database still refuses a mixed-case email ($CODE), nothing written" || bad "B3: $CODE $(said)"
 restore "$PIN"; restart_server
-# B5 — account inputs' check that an assessment's email matches a submitted person's, removed. Account inputs creates the
-# account in the same request, and an assessment's capability must already exist for it, so no assessment there can be
-# admitted (a finding, before §32 and after). What B5 can show is which step refuses: the email check comes first.
-CAPNF="capability not found for this institution: K32 capability"
-AI() { J institution "$(J name "Rowan Mill $1 (§32 fixture, invented) $TS" industry_slug manufacturing classification_note 'Verification: classified for §32.')" persons "[$(J full_name "K32 learner $1 (invented)" email "learner.$1.$TS@k32.example" title Learner)]" assessments "[$(J person_email "$2" capability_name 'K32 capability' score 3 ai_assisted false)]"; }
+# §44 item 11 (Brad, 25 Nov 2026): account inputs' assessment path is gone, so B5 (its email check) went with it. An
+# assessment there is refused in its sentence and nothing is written; break AP (assessments accepted) is verify_d1's.
 N_INST="$(q "SELECT count(*) FROM institutions")"
-req POST /api/account-inputs "$(AI match "LEARNER.match.$TS@k32.example")"
-[ "$CODE" = "422" ] && said | grep -qF "$CAPNF" && ! said | grep -qF "needs an email" \
-  && ok "B5 control: an assessment naming a submitted person's email (in capitals) passes the email check, refused only at the next step (the capability)" || bad "B5 control: $CODE $(said)"
-edit "$ACIN" "        if (!learnerPersonId) {" "        if (false) {"
-restart_server
-req POST /api/account-inputs "$(AI miss "nobody.$TS@k32.example")"; B5M="$(said)"
-[ "$CODE" = "422" ] && printf '%s' "$B5M" | grep -qF "$CAPNF" \
-  && ok "B5: the check removed → caught: a mismatched email is no longer refused for its email; it reaches the next step ($B5M)" || bad "B5: $CODE $B5M"
-restore "$ACIN"; restart_server
-req POST /api/account-inputs "$(AI miss2 "nobody2.$TS@k32.example")"
-[ "$CODE" = "422" ] && said | grep -qF "A person an assessment names needs an email: the assessment finds its person by it." && ok "  ...with it back, the mismatch is refused in its words again" || bad "  ...with it back: $CODE $(said)"
-[ "$(q "SELECT count(*) FROM institutions")" = "$N_INST" ] && ok "  ...nothing written by any of the three" || bad "  ...an institution was written"
+req POST /api/account-inputs "$(J institution "$(J name "Rowan Mill three (§32 fixture, invented) $TS" industry_slug manufacturing classification_note 'Verification: classified for §32.')" persons "[$(J full_name 'K32 learner three (invented)' email "learner.three.$TS@k32.example" title Learner)]" assessments "[$(J person_email "learner.three.$TS@k32.example" capability_name 'K32 capability' score 3 ai_assisted false)]")"
+[ "$CODE" = "422" ] && said | grep -qF "Assessments are not taken when an account is created: an account starts with its people, and an assessment needs a capability the account already has." \
+  && ok "assessments: account inputs carrying one, even naming a submitted person's email, are refused in a sentence" || bad "assessments: $CODE $(said)"
+[ "$(q "SELECT count(*) FROM institutions")" = "$N_INST" ] && ok "  ...nothing written" || bad "  ...an institution was written"
 # B4 — Measure by's earliest day back to the commit day.
 edit "$SPINE" "value={v.by} min={v.on ? dayAfter(v.on) : undefined}" "value={v.by} min={v.on || undefined}"
 sleep 4
@@ -244,9 +233,9 @@ grep -q "^FAIL  b4: measureby: Measure by's earliest day is" "$W/b4.log" && ok "
 restore "$SPINE"
 for f in "${EDITED[@]}"; do cmp -s "$W/$(basename "$f").orig" "$f" && ok "$f byte-identical to before the run" || bad "$f differs"; done
 node scripts/check_plain_words.mjs > "$W/plain.log" 2>&1 && ok "plain words: $(tail -1 "$W/plain.log")" || bad "plain words: $(grep -m3 HIT "$W/plain.log")"
-cover "$LOG" 'persons.email is optional' 'sign-in with the steward' 'a person added with no email' 'stored trimmed and lower-cased' 'an email already taken, in another case' 'an assessment naming an email' \
+cover "$LOG" 'persons.email is optional' 'sign-in with the steward' 'a person added with no email' 'stored trimmed and lower-cased' 'an email already taken, in another case' 'account inputs carrying an assessment' \
   'the same name (another case' 'the row records it' 'no other row records one' 'a credential for the email-less person' 'confirmed_distinct_from changed' 'a mixed-case email' \
-  'roles: "Choose them" opens the role form' 'distinct: the confirmation says it in full' "w1: W1's form is the shared one" "measureby: Measure by's earliest day is" 'B1: ' 'B2: ' 'B3: ' 'B4: ' 'B5 control: ' 'B5: '
+  'roles: "Choose them" opens the role form' 'distinct: the confirmation says it in full' "w1: W1's form is the shared one" "measureby: Measure by's earliest day is" 'B1: ' 'B2: ' 'B3: ' 'B4: ' 'assessments: '
 
 echo
 echo "==> ${PASS} passed, ${FAIL} failed"

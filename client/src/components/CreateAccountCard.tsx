@@ -18,7 +18,6 @@ interface CreateAccountResponse {
     evidence_id: string;
   } | null;
   person_ids: string[];
-  assessment_ids: string[];
 }
 
 // POST /api/account-inputs. GovernedForm already owns the actor

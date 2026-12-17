@@ -177,7 +177,7 @@ export function leverOfferingRouter(pool: Pool): Router {
           AND NOT (supersedes_id IS NOT NULL AND status IN ('draft', 'proposed'))`,  // §43: a pending version is not current
         [lever.tenant_id, offeringKey],
       );
-      if (!offering) throw new ValidationError([`body.offering_key "${offeringKey}" is not a current offering in your company's catalog`]);
+      if (!offering) throw new ValidationError(["The solution chosen is not a current offering in your company's catalog. Reload the page and choose again."]);
       const { rows: [dup] } = await client.query(
         'SELECT 1 FROM lever_offerings WHERE value_lever_id = $1 AND offering_id = $2 AND retired_at IS NULL', [leverId, offering.id],
       );

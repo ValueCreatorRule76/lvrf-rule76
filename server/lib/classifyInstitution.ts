@@ -119,7 +119,7 @@ export async function classifyInstitution(
       ok: false,
       status: 404,
       tenantId,
-      message: `industry_slug unknown for your company: ${industrySlug}`,
+      message: "The industry chosen is not one of your company's industries. Reload the page and choose again.",
     };
   }
 
