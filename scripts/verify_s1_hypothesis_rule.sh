@@ -137,7 +137,7 @@ psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/hardening.sql > "$W/hard.log
 DRIFT="$(DATABASE_URL="$VERIFY_URL" node scripts/check_schema_drift.mjs 2>&1 | tail -1)"
 printf '%s' "$DRIFT" | grep -q "schema drift: none (journal 58 migrations, newest 0057_s43_catalog" && ok "drift: none, no migration ($DRIFT)" || bad "drift: $DRIFT"
 PLAIN="$(DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_plain_refusals.ts 2>&1 | tail -1)"
-printf '%s' "$PLAIN" | grep -qE "^165 CHECKs in the database: 165 with a plain sentence, 0 without; 0 stale" && ok "$PLAIN (S1 adds no CHECK)" || bad "plain: $PLAIN"
+printf '%s' "$PLAIN" | grep -qE "^175 CHECKs in the database: 175 with a plain sentence, 0 without; 0 stale" && ok "$PLAIN (S1 adds no CHECK)" || bad "plain: $PLAIN"
 OWN="$(DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_ownership.ts 2>&1 | tail -1)"
 printf '%s' "$OWN" | grep -q "lvrf_app owns nothing" && ok "ownership: $OWN" || bad "ownership: $OWN"
 HASHES() { DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_run_hashes.ts 2>&1 | tail -1; }
@@ -224,7 +224,7 @@ expect POST "/api/value-hypotheses/$H_D/withdraw" "$(J retirement_reason 'Verifi
 restore "$PRODUCE"; start_server
 # H2 — the trigger removed: the route refuses; SQL lands.
 q "DROP TRIGGER value_runs_hypothesis_current ON value_runs" > /dev/null
-[ "$(trig)" = "232" ] && ok "H2: the trigger dropped on the clone (232)" || bad "H2 drop"
+[ "$(trig)" = "236" ] && ok "H2: the trigger dropped on the clone (236; 237 less one, §43 section 40: +4)" || bad "H2 drop: $(trig)"
 produce "$E_CUR" "Verification: H2." 409 "H2: the trigger removed → caught by the route (409)" "has no current hypothesis"
 R="$(runsql "$E_CUR" "$P_CUR")"; [ "$R" = "LANDED" ] && ok "  ...and a SQL insert lands without it (rolled back): the trigger is the database's half" || bad "  ...H2 SQL: $R"
 reharden

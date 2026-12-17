@@ -1,6 +1,6 @@
 # LVRF Refusal Register
 
-**Version 1, 7 December 2026; rows updated at §40's Gate A, 8 December 2026** (below). The one list of what LVRF refuses, where each refusal is enforced, and the proof that it
+**Version 1, 7 December 2026; rows updated at §40's Gate A, 8 December 2026, and §43's (the solution catalog), 16 December 2026** (below). The one list of what LVRF refuses, where each refusal is enforced, and the proof that it
 holds (LVRF_PLAN §38, approved by Brad on 7 Dec 2026, D1–D5 as recommended). Version 1 covers the database and the
 routes. The page layer is version 2 (3.1). Every slice's Gate A adds or updates the rows for the rules it touches,
 with their proof (`CLAUDE.md`, Working conventions).
@@ -76,26 +76,27 @@ is still on 3.1.
 | Packs and research (PCK) | 126 | 65 | 10 | 51 | 0 | 176 | 89 |
 | Access and sign-in (ACC) | 31 | 20 | 0 | 10 | 1 | 31 | 20 |
 | Words: dates (WRD) | 3 | 3 | 0 | 0 | 0 | 3 | 3 |
-| **All** | **461** | **189** | **36** | **233** | **3** | **626** | **270** |
+| The solution catalog (CAT) | 17 | 14 | 3 | 0 | 0 | 47 | 28 |
+| **All** | **478** | **203** | **39** | **233** | **3** | **673** | **298** |
 
-- **By rule:** 461 rules. 189 are tested in full, 36 in part, 233 not at all, and 3 are stated only.
-- **By refusal:** 626 refusals, 270 of them tested.
+- **By rule:** 478 rules. 203 are tested in full, 39 in part, 233 not at all, and 3 are stated only (§43 adds 17 rules, 47 refusals).
+- **By refusal:** 673 refusals, 298 of them tested.
   - A guard counts each of its sub-ids.
   - LRF-REC-2, 3, 4 and 15 are rules over many tables, tested on some. Each counts as one refusal, split, and never as
     a tested refusal; their table lists give the coverage. LRF-REC-14 (the foreign keys) counts as one, untested.
 - **Where the rules are enforced:**
-  - 281 at the database, with the route's own refusal merged in where it says the same thing;
-  - 150 at a route only (LRF-DOC-50 added at §40, LRF-DOC-51 at §41);
+  - 294 at the database, with the route's own refusal merged in where it says the same thing (LRF-CAT-1 to 13 added at §43);
+  - 154 at a route only (LRF-DOC-50 added at §40, LRF-DOC-51 at §41, LRF-CAT-14 to 17 at §43);
   - 9 by the research contract;
   - 2 at the server's start;
   - 14 by the research process;
   - 1 at deploy;
   - 1 in part by the verify scripts' helpers, the rest stated (LRF-REC-32);
   - 3 by a ruling only.
-- **Not counted as rules:** input validation, 225 refusals in 37 route files, one row per file.
-- **Not counted here:** [the page layer (version 2)](#the-page-layer-version-2), 5 rules, 4 of them tested.
-- **The 203 guard refusals reconcile.** The 203 refusals raised inside named database guards are 40 single-refusal
-  guards (one row each), plus 161 sub-ids in multi-refusal guards, plus 2 merged into LRF-REC-4 (the act-present rule,
+- **Not counted as rules:** input validation, 246 refusals in 39 route files, one row per file (§43: `catalog.ts` and `catalogResearch.ts` added, `capabilityClaims.ts` from 3 to 8).
+- **Not counted here:** [the page layer (version 2)](#the-page-layer-version-2), 7 rules, 6 of them tested.
+- **The 233 guard refusals reconcile.** The 233 refusals raised inside named database guards are 40 single-refusal
+  guards (one row each), plus 191 sub-ids in multi-refusal guards (§43's two guards add 30: LRF-CAT-1 and 2), plus 2 merged into LRF-REC-4 (the act-present rule,
   whose refusal two guards also raise).
 
 ## The record and supersession (REC)
@@ -103,9 +104,9 @@ is still on 3.1.
 | Id | What is refused | Where it is enforced | Proof | Status |
 |---|---|---|---|---|
 | LRF-REC-1 | Let the app's database role delete, truncate, create, drop, or re-grant itself anything (`CLAUDE.md` rule 3; OWN-1, 19 Oct 2026) | **Database, privilege:** `lvrf_owner` (NOLOGIN) owns every object; `lvrf_app` owns nothing and holds no DELETE, TRUNCATE or CREATE anywhere (`db/ownership.sql`; `hardening.sql` section 24's assertion; deploy step 5d) | `31_verify_ownership.log:22` "CREATE TABLE -> refused: ERROR: permission denied for schema public" (`verify_ownership.sh:91`, as `lvrf_app`, the probe table's count must stay 0); `log:24` "TRUNCATE refusals -> refused: …permission denied for table refusals" (`script:94`); `log:25` "DELETE FROM refusals -> refused: …permission denied for table refusals" (`script:95`, the row count must not change) | Enforced and tested |
-| LRF-REC-2 | Hard-delete a governed row, even as the owner (`CLAUDE.md` rule 2) | **Database, trigger:** a `BEFORE DELETE` trigger running `lvrf_block_delete` on 54 of the 57 tables, each with its own sentence (read from the live copy). The other three: `audit_log` and `heartbeat_events` (LRF-REC-3) and `hardening_manifest` (Finding 1). **Behind it, privilege:** LRF-REC-1 | Trigger layer, as the owner, on **19 tables**. For example, `verify_story-on-…/01_verify_story.log:345` "a story deleted, as the owner → refused by story_records_no_delete" (`verify_story.sh:355-356`: a DELETE as the owner, rolled back, must answer "A story of record is on the record; it is withdrawn, never deleted."), and `05_verify_acts_lineage.log:202` "B5: a DELETE of an act → refused: \"cannot be deleted\"" (`verify_acts_lineage.sh:445`). The 19, each with its line: see *Coverage, LRF-REC-2* below | Enforced and tested on 19 tables; **enforced, untested on 35** (listed) |
+| LRF-REC-2 | Hard-delete a governed row, even as the owner (`CLAUDE.md` rule 2) | **Database, trigger:** a `BEFORE DELETE` trigger running `lvrf_block_delete` on 54 of the 57 tables, each with its own sentence (read from the live copy). The other three: `audit_log` and `heartbeat_events` (LRF-REC-3) and `hardening_manifest` (Finding 1). **Behind it, privilege:** LRF-REC-1 | Trigger layer, as the owner, on **21 tables** (§43 adds `offerings` and `capability_industry_measures`). For example, `verify_story-on-…/01_verify_story.log:345` "a story deleted, as the owner → refused by story_records_no_delete" (`verify_story.sh:355-356`: a DELETE as the owner, rolled back, must answer "A story of record is on the record; it is withdrawn, never deleted."), and `05_verify_acts_lineage.log:202` "B5: a DELETE of an act → refused: \"cannot be deleted\"" (`verify_acts_lineage.sh:445`). The 21, each with its line: see *Coverage, LRF-REC-2* below | Enforced and tested on 21 tables; **enforced, untested on 33** (listed) |
 | LRF-REC-3 | Rewrite the history: update, delete or truncate the audit log or the heartbeat events (`CLAUDE.md` rule 3) | **Database, privilege:** UPDATE, DELETE and TRUNCATE revoked from `lvrf_app` on `audit_log` and `heartbeat_events` (`hardening.sql:620-621`), and neither table owned by it (LRF-REC-1) | `31_verify_ownership.log:26` "UPDATE audit_log -> refused: ERROR: permission denied for table audit_log" (`verify_ownership.sh:96`, as `lvrf_app`, the audit row count must not change). **No check attempts** DELETE or TRUNCATE on `audit_log`, or any write on `heartbeat_events` | Enforced and tested (an UPDATE of `audit_log`); **enforced, untested** for the rest |
-| LRF-REC-4 | Commit a governed write that has no governance act in the same transaction (P2; `_act_present` on 30 tables) | **Database, constraint trigger at COMMIT:** `<table>_act_present` on 30 tables (read from the live copy) | Tested on **4 tables**: by direct SQL on 3, and by route breaks that add a fourth. For example, `verify_story-on-…/01_verify_story.log:458` "a story issued with no act recorded (none current now) → refused by the database: \"a story issued with no governance act recorded\"" (`verify_story.sh:430`), and `05_verify_acts_lineage.log:197` "B1: a review with no act, at COMMIT → refused: \"a review (rejected) with no governance act recorded in this transaction\"" (`verify_acts_lineage.sh:440`). All four: *Coverage, LRF-REC-4* | Enforced and tested on 4 of 30; **enforced, untested on 26** (listed) |
+| LRF-REC-4 | Commit a governed write that has no governance act in the same transaction (P2; `_act_present` on 32 tables, §43 adding `offerings` and `capability_industry_measures`) | **Database, constraint trigger at COMMIT:** `<table>_act_present` on 32 tables (read from the live copy) | Tested on **6 tables**: by direct SQL on 3, and by route breaks that add a fourth. For example, `verify_story-on-…/01_verify_story.log:458` "a story issued with no act recorded (none current now) → refused by the database: \"a story issued with no governance act recorded\"" (`verify_story.sh:430`), and `05_verify_acts_lineage.log:197` "B1: a review with no act, at COMMIT → refused: \"a review (rejected) with no governance act recorded in this transaction\"" (`verify_acts_lineage.sh:440`). All six: *Coverage, LRF-REC-4* | Enforced and tested on 6 of 32; **enforced, untested on 26** (listed) |
 | LRF-REC-5 | Edit a governance act once written | **Database, guard:** `lvrf_governance_act_is_final` (an unnamed raise, U-34) | `05_verify_acts_lineage.log:201` "B5: an UPDATE of an act → refused: \"is final\"" (`verify_acts_lineage.sh:444`, an UPDATE of `governance_acts`' reason, as the owner) | Enforced and tested |
 | LRF-REC-6 | Record an act whose reason is blank ("An act's reason, when it gives one, is not blank.") | **Database, CHECK:** `governance_acts_reason_stated` | No check attempts it | Enforced, untested |
 | LRF-REC-7 | Record an act that names what it created by only one of its table and its id ("…by both its table and its id, or names neither.") | **Database, CHECK:** `governance_acts_result_complete` | No check attempts it | Enforced, untested |
@@ -115,8 +116,8 @@ is still on 3.1.
 | LRF-REC-11 | Supersede a row with one that is already retired | **Database, guard:** `lvrf_supersession_is_sane` (U-14) | No check attempts it | Enforced, untested |
 | LRF-REC-12 | Supersede a row with one that is not newer | **Database, guard:** `lvrf_supersession_is_sane` (U-15) | No check attempts it | Enforced, untested |
 | LRF-REC-13 | Claim one row as the successor of two | **Database, guard:** `lvrf_supersession_is_sane` (U-16) | No check attempts it | Enforced, untested |
-| LRF-REC-14 | Delete a row another row refers to (`CLAUDE.md` rule 2: "Every FK is ON DELETE RESTRICT") | **Database, foreign keys:** 246 of 247 are `ON DELETE RESTRICT`. **One is `ON DELETE CASCADE`:** `offering_capabilities.offering_id` → `offerings` (`db/schema.ts:2083`, since migration `0005`, `1a9ab59`, 2 Aug 2026) | No check attempts a referenced delete (every governed delete is refused first, LRF-REC-2) | Enforced, untested, on 246; **stated only for the cascade** (Gap G-REC-1) |
-| LRF-REC-15 | Retire a row (set `deleted_at`) without its status change (`CLAUDE.md` rule 2: "Retirement is `deleted_at` plus a status change") | **Database, CHECK or guard, on 5 of the 20 governed tables that carry both columns:** `industry_measures_retirement_is_complete`, `reference_example_markers_retirement_is_complete`, `value_hypotheses_retirement_is_complete`, `value_levers_retirement_is_complete`, and `lvrf_evidence_final` on `evidence` | `32_verify_pack_entry_retire.log:42` "retired with no person or reason: refused by industry_measures_retirement_is_complete"; `64_verify_value_levers.log:131` "a lever 'withdrawn' with no who or why: refused (value_levers_retirement_is_complete)" | Enforced and tested on 2; enforced, untested on 3; **stated only on 15** (listed) |
+| LRF-REC-14 | Delete a row another row refers to (`CLAUDE.md` rule 2: "Every FK is ON DELETE RESTRICT") | **Database, foreign keys:** all 253 are `ON DELETE RESTRICT`. §43's 0057 set `offering_capabilities.offering_id` → `offerings` from `CASCADE` (since `0005`) to `RESTRICT`, closing G-REC-1, and added six (LVRF_PLAN §43, Gate A rulings) | `verify_record_invariants.sh` RI-F reads the catalog: "every foreign key in the catalog is RESTRICT on delete: 253 of 253", with its break (the key set back to `CASCADE`, caught) and control. No check attempts a referenced delete (every governed delete is refused first, LRF-REC-2) | Enforced, untested (all 253; the catalog's setting is checked, a referenced delete is not) |
+| LRF-REC-15 | Retire a row (set `deleted_at`) without its status change (`CLAUDE.md` rule 2: "Retirement is `deleted_at` plus a status change") | **Database, CHECK or guard, on 6 of the 20 governed tables that carry both columns:** `offerings_retirement_is_complete` (§43), `industry_measures_retirement_is_complete`, `reference_example_markers_retirement_is_complete`, `value_hypotheses_retirement_is_complete`, `value_levers_retirement_is_complete`, and `lvrf_evidence_final` on `evidence` | `32_verify_pack_entry_retire.log:42` "retired with no person or reason: refused by industry_measures_retirement_is_complete"; `64_verify_value_levers.log:131` "a lever 'withdrawn' with no who or why: refused (value_levers_retirement_is_complete)"; §43: `verify_record_invariants.sh:73` "RI-R offerings: deleted_at set without the status retired is refused by its CHECK (offerings_retirement_is_complete)", with break RI-R (the CHECK dropped, caught) and its control | Enforced and tested on 3 (§43: `offerings`, `verify_record_invariants.sh` RI-R with its break); enforced, untested on 3; **stated only on 14** (listed) |
 | LRF-REC-16 | Add a heartbeat to the register from the app (`CLAUDE.md`: "Adding a heartbeat is a governance act") | **Database, privilege:** `lvrf_app` holds no INSERT or UPDATE on `heartbeats` (read from the live copy) | No check attempts it | Enforced, untested |
 | LRF-REC-17 | Record a heartbeat event that is not in the register (`CLAUDE.md`: "an unregistered event is refused by Postgres") | **Database, foreign key:** `heartbeat_events.heartbeat_id` → `heartbeats` | No check attempts it | Enforced, untested |
 | LRF-REC-18 | Hold a heartbeat malformed: its id's format, or a severity or health weight outside its range (D1: one rule for the table's field hygiene) | **Database, CHECKs:** `heartbeats_id_format`, `heartbeats_failure_severity_range`, `heartbeats_health_weight_range` | No check attempts any of them | Enforced, untested |
@@ -137,14 +138,15 @@ is still on 3.1.
 
 ### Coverage, LRF-REC-2 (no hard delete, the trigger layer)
 
-**Tested (19):** access_grants, customer_role_grants, engagements, executive_summaries, figure_checks, figure_findings,
-governance_acts, institution_facts, lever_offerings, offering_capabilities, person_credentials (weak: the check
+**Tested (21):** access_grants, capability_industry_measures (§43), customer_role_grants, engagements, executive_summaries,
+figure_checks, figure_findings, governance_acts, institution_facts, lever_offerings, offering_capabilities, offerings (§43;
+these two by `verify_record_invariants.sh`'s RI-D, a delete as the owner refused by name, with its break), person_credentials (weak: the check
 accepts any error), person_roles, research_prompts, run_errata, sessions (weak, likewise), story_records,
 system_exercise_marks, value_levers (the check asserts only that the refusal names the table), value_outcome_evidence.
 
-**Untested (35):** account_person_links, assessments, business_metrics, capabilities, capability_industry_measures,
+**Untested (33):** account_person_links, assessments, business_metrics, capabilities,
 evidence, heartbeats, industries, industry_measure_exclusions, industry_measures, institution_entities, institutions,
-lens_policies, monetization_rates, offerings, outcome_withdrawals, persons, policy_values, record_documents,
+lens_policies, monetization_rates, outcome_withdrawals, persons, policy_values, record_documents,
 reference_example_markers, reflection_evidence, reflections, refusals, research_call_claims, research_calls,
 research_clearances, research_imports, research_process_refusals, research_results, roadmap_milestones,
 stewardship_returns, tenants, value_hypotheses, value_outcomes, value_runs. (Four of the research tables, `refusals`
@@ -152,13 +154,17 @@ and `story_records` are also tested at the privilege layer: LRF-REC-1.)
 
 ### Coverage, LRF-REC-4 (a governed write without its act)
 
-**Tested (4):**
+**Tested (6):**
 - `research_results`: `05_verify_acts_lineage.log:197` (B1, a review) and `log:203` (B6, an act from an earlier
   transaction does not cover this one);
 - `evidence`: `05_verify_acts_lineage.log:92` (opening a citation by SQL with no act) and `20_verify_evidence_final.log:84`;
 - `story_records`: `verify_story-on-…/01_verify_story.log:458`;
 - `value_outcome_evidence`: `07_verify_c2c.log:38` (B9, a link's withdrawal with no act: 500, "a withdrawal with no
   governance act recorded in this transaction").
+- `offerings` (§43): `verify_catalog.sh:224` "a ratification with no act is refused (the act check)" ("the entry made
+  ratified with no governance act recorded in this transaction"), with break CA (`verify_catalog.sh:520`);
+- `capability_industry_measures` (§43): `verify_catalog.sh:280` "a claim's approval with no act is refused" ("the claim
+  made approved with no governance act recorded in this transaction").
 
 **Untested (26):** account_person_links, business_metrics, customer_role_grants, engagements, figure_findings,
 industries, industry_measure_exclusions, industry_measures, institution_entities, institution_facts, lens_policies,
@@ -630,6 +636,34 @@ value_levers, value_outcomes, value_runs.
 | LRF-WRD-2 | The measurement date can't be later than today. | **Database, guard:** `value_outcomes_measure_not_future` (`lvrf_block_simulated_attestor`); **route:** `outcomeWalk.ts:387` | `26_verify_future_date.log:40` "a measurement dated 2026-12-09 → refused by the database: \"The measurement date can't be later than today.\"" (`verify_future_date.sh:118`); `26_verify_future_date.log:36` "a commitment dated 2026-12-09 → refused by the database: \"The commit date can't be later than today.\"" (`verify_future_date.sh:118`); `26_verify_future_date.log:29` "a measurement dated 2026-12-09 -> 422" (`verify_future_date.sh:173`) | Enforced and tested |
 | LRF-WRD-3 | The verification date can't be later than today. | **Database, guard:** `value_outcomes_verify_not_future` (`lvrf_block_simulated_attestor`) | `26_verify_future_date.log:43` "a verification dated 2026-12-09 → refused by the database: \"The verification date can't be later than today.\"" (`verify_future_date.sh:118`); `26_verify_future_date.log:36` "a commitment dated 2026-12-09 → refused by the database: \"The commit date can't be later than today.\"" (`verify_future_date.sh:118`) | Enforced and tested |
 
+## The solution catalog (CAT)
+
+§43 (LVRF_PLAN §43, approved by Brad 8 Dec 2026; Gate A rulings 9 Dec 2026). Proofs cite each check's script line and
+its label; the Gate A record at §43's build commit gives each one's log line, from the regression and `verify_catalog`
+kept in `~/lvrf-backups/regression-logs/<build commit>/`. The steward's seven catalog acts are S-38 to S-44 below; the
+act-present rule on `offerings` and `capability_industry_measures` is LRF-REC-4, the no-delete triggers LRF-REC-2, and
+the foreign keys LRF-REC-14.
+
+| Id | What is refused | Where it is enforced | Proof | Status |
+|---|---|---|---|---|
+| LRF-CAT-1 | A catalog entry changes only by its own acts: entered as a draft, proposed, ratified by the steward, made active, superseded by its new version, retired; a ratified entry is frozen (and 15 more refusals, below) | **Database, guard:** `offerings_guard` (`lvrf_offerings_guard`, `hardening.sql` section 40); **route:** `catalog.ts` (the acts router refuses the same before the write) | **LRF-CAT-1.1** A catalog entry is entered as a draft; proposing, ratifying and retiring it are later acts. — `verify_catalog.sh:227` "an entry is entered as a draft, never as ratified"<br>**LRF-CAT-1.2** A new version replaces a current ratified entry of your company, with the same key. — untested<br>**LRF-CAT-1.3** A catalog entry's identity, company, date and the version it replaces never change. — untested<br>**LRF-CAT-1.4** This catalog entry is superseded (or retired) and final; nothing on it changes. — `verify_catalog.sh:258` "a superseded entry is final"; `verify_catalog.sh:266` "a retired entry is final"<br>**LRF-CAT-1.5** Only the steward retires a catalog entry. — untested<br>**LRF-CAT-1.6** A retirement changes nothing else on the entry. — untested<br>**LRF-CAT-1.7** A draft or proposed entry can be edited, proposed, ratified or retired; nothing else. — `verify_catalog.sh:226` "an entry is not made active from proposed"<br>**LRF-CAT-1.8** A draft is retired or replaced only by its own act. — untested<br>**LRF-CAT-1.9** Only the steward ratifies a catalog entry. — `verify_catalog.sh:223` "a ratification by someone who is not the steward is refused"<br>**LRF-CAT-1.10** A ratification changes nothing but the entry's status: what is ratified is what was reviewed. — `verify_catalog.sh:225` "a ratification that changes anything else is refused"<br>**LRF-CAT-1.11** A new version is ratified once the entry it replaces is superseded by it, in the same act. — untested<br>**LRF-CAT-1.12** Only a ratification records who ratified the entry. — untested<br>**LRF-CAT-1.13** A ratified entry's source cannot be cleared or changed (CR2). — `verify_catalog.sh:237` "a ratified entry's source is not cleared (CR2)"; `verify_catalog.sh:238` "…source class is not changed (CR2)"; break CR2 `verify_catalog.sh:549`, control `:550`<br>**LRF-CAT-1.14** A ratified entry is frozen; to change it, draft a new version. — `verify_catalog.sh:236` "a ratified entry's name is not changed (the guard)"; `verify_catalog.sh:239` "a ratified entry is not put back to draft"; break CG `verify_catalog.sh:515`, control `:516`<br>**LRF-CAT-1.15** An entry is superseded only by the new version drafted to replace it. — untested<br>**LRF-CAT-1.16** A ratified or active entry can be activated, superseded by its new version or retired; nothing else. — untested | Enforced and tested on 7 of 16 refusals; enforced, untested on 9 |
+| LRF-CAT-2 | A claim changes only by its own acts: made as a draft, its source recorded while a draft, approved by the steward, retired; its words never change (and 13 more refusals, below) | **Database, guard:** `capability_industry_measures_guard` (`lvrf_capability_claim_guard`, section 40); **route:** `capabilityClaims.ts` (`claimActsRouter`) | **LRF-CAT-2.1** A claim is made as a draft; approving and retiring it are later acts. — untested<br>**LRF-CAT-2.2** A claim's words never change once it is made (CT). — `verify_catalog.sh:287` "a claim's words never change (CT)"; break CT `verify_catalog.sh:556`, control `:557`<br>**LRF-CAT-2.3** A claim's capability, measure, author and date never change. — untested<br>**LRF-CAT-2.4** This claim is retired and final; nothing on it changes. — `verify_catalog.sh:320` "a retired claim is final"<br>**LRF-CAT-2.5** A claim moves only forward, from draft to approved to retired; never back. — `verify_catalog.sh:288` "a claim moves only forward"<br>**LRF-CAT-2.6** A claim's citation, once recorded, never changes. — `verify_catalog.sh:277` "a claim's citation, once recorded, never changes"<br>**LRF-CAT-2.7** A claim's citation is recorded while it is a draft. — untested<br>**LRF-CAT-2.8** An approved claim's source cannot be cleared or changed (CR2). — `verify_catalog.sh:285` "an approved claim's source class is not changed (CR2)"; `verify_catalog.sh:286` "…source is not cleared (CR2)"; break CR2 `verify_catalog.sh:552`, control `:553`<br>**LRF-CAT-2.9** Who approved a claim, and when, never changes. — untested<br>**LRF-CAT-2.10** Only the steward approves a claim. — `verify_catalog.sh:279` "a claim's approval by someone who is not the steward is refused"<br>**LRF-CAT-2.11** An approval changes nothing but the claim's status: its source is recorded first. — untested<br>**LRF-CAT-2.12** Only an approval records who approved the claim. — untested<br>**LRF-CAT-2.13** Only the steward retires a claim. — untested<br>**LRF-CAT-2.14** A retirement changes nothing else on the claim. — untested | Enforced and tested on 6 of 14 refusals; enforced, untested on 8 |
+| LRF-CAT-3 | An entry's source of any class but the published catalog (an https page and its retrieval date) or Skillsoft's own statement of work material (a named, dated document) (D1) | **Database, CHECK:** `offerings_source_class_known`; **route:** `catalog.ts:45-62` | `verify_catalog.sh:212` "a source of another class is refused (route; CS)"; `verify_catalog.sh:213` "…(CS)" by SQL; `verify_catalog.sh:214` "a published-catalog source over http, not https, is refused (CS)"; break CS `verify_catalog.sh:526`, control `:527` | Enforced and tested |
+| LRF-CAT-4 | A claim's source of any class but the published catalog or statement of work material (D1) | **Database, CHECK:** `capability_industry_measures_source_class_known`; **route:** `capabilityClaims.ts:310` | `verify_catalog.sh:273` "a claim's source of another class is refused (route; CS)"; `verify_catalog.sh:274` by SQL | Enforced and tested |
+| LRF-CAT-5 | Ratify an entry with no source of class `published_catalog` or `sow_material` (D1 binds at ratification, adjustment 2) | **Database, CHECK:** `offerings_ratified_has_source`; **route:** `catalog.ts` (ratify) | `verify_catalog.sh:210` "a draft with no source of either class is not ratified (route; CR)"; `verify_catalog.sh:211` by SQL; NULL input `verify_catalog.sh:326`; break CR `verify_catalog.sh:530`, control `:531` | Enforced and tested |
+| LRF-CAT-6 | Approve a claim with no citation (12 characters or more) and no source of either class (adjustment 2) | **Database, CHECK:** `capability_industry_measures_approved_has_source`; **route:** `capabilityClaims.ts` (approve) | `verify_catalog.sh:271` "a claim with no source is not approved (route; CR)"; `verify_catalog.sh:272` by SQL; NULL input `verify_catalog.sh:332`, `:333`; break CR (claim) `verify_catalog.sh:534`, control `:535` | Enforced and tested |
+| LRF-CAT-7 | An entry whose status lacks its marks: ratified without who and when, a draft carrying them | **Database, CHECK:** `offerings_status_requires_marks` | NULL input `verify_catalog.sh:327` "ratified with ratified_at null", `:328` "ratified with no one recorded as ratifying" | Enforced and tested |
+| LRF-CAT-8 | Retire an entry (`deleted_at`) without its status, who and why (12 characters or more) | **Database, CHECK:** `offerings_retirement_is_complete`; **route:** `catalog.ts:94` | `verify_record_invariants.sh:73` RI-R, with its break; NULL input `verify_catalog.sh:329`, `:330`; `verify_catalog.sh:261` "a retirement with no reason is refused (route)" | Enforced and tested |
+| LRF-CAT-9 | A claim's status other than draft, approved or retired | **Database, CHECK:** `capability_industry_measures_status_known` (status `NOT NULL`) | NULL input `verify_catalog.sh:331` "a claim's status null" | Enforced and tested |
+| LRF-CAT-10 | A claim's approval marks out of step with its status: approved without who and when, a draft carrying them | **Database, CHECK:** `capability_industry_measures_approval_marks` | NULL input `verify_catalog.sh:334`, `:335` | Enforced and tested |
+| LRF-CAT-11 | Retire a claim without who, when and why (12 characters or more) | **Database, CHECK:** `capability_industry_measures_retirement_is_complete`; **route:** `capabilityClaims.ts:349` | NULL input `verify_catalog.sh:336`, `:337`; `verify_catalog.sh:316` "a claim's retirement with no reason is refused (route)" | Enforced and tested |
+| LRF-CAT-12 | Approve a claim that carries a figure (a percentage or an amount of money). D5 binds at approval (Gate A ruling, Brad, 9 Dec 2026): a draft may carry one and stays a draft; prod's `158e3bfc` is such a draft | **Database, CHECK:** `capability_industry_measures_no_figure` (`status <> 'approved' OR` no figure); **route:** `capabilityClaims.ts` (approve, before the source check); **page:** the catalog's Approve says why | `verify_catalog.sh:300` "…approving it is refused, before any source (route; CF)"; `:307` with its source; `:309` by SQL; `:312` the CHECK alone (money in words); on the 26 Nov copy `:641` "approving 158e3bfc is refused (route; CN)" and `:644` by SQL; breaks CF `verify_catalog.sh:560` and CN `:645`, controls `:561`, `:646` | Enforced and tested |
+| LRF-CAT-13 | A second new version of an entry while one is pending | **Database, unique index:** `offerings_one_pending_version`; **route:** `catalog.ts` (versions) | `verify_catalog.sh:250` "a second pending version is refused (route)"; `verify_catalog.sh:251` "…(the one-pending index)" | Enforced and tested |
+| LRF-CAT-14 | An entry's description that carries a figure (D5) | **Route:** `catalog.ts:84` (edit, versions); **research contract:** `contracts.ts:740` (a pasted entry) | `verify_catalog.sh:215` "a description carrying a figure is refused (route; D5)"; `verify_catalog.sh:357` "a pasted entry carrying a figure is refused" | Enforced (one layer) and tested |
+| LRF-CAT-15 | Show the account executive a draft, proposed, superseded or retired entry, or a claim not approved (D4) | **Route:** `catalog.ts` (`SHOWN`, and approved claims only, on the value case's, the pack's and the account's claimed-offerings routes) | `verify_catalog.sh` step 10 (the three AE routes, read for status and currency); break CD `verify_catalog.sh:568` (drafts let through, caught), control after the restore | Enforced (one layer) and tested |
+| LRF-CAT-16 | Read or act on another company's catalog entry, claim or catalog research (404, as not found) | **Route:** `isOtherTenant` in `catalog.ts`, `capabilityClaims.ts` and `catalogResearch.ts` | `verify_tenant_scope_cases.mjs:75`, `:78`, `:81`, `:84`, `:90` (every §43 route, with its control); `verify_tenant_scope.sh` step G (another company's prompt names none of this company's keys) | Enforced (one layer) and tested |
+| LRF-CAT-17 | Parse a catalog research response that names no prompt, another company's prompt, or a prompt generated against an older contract (and 2 more refusals, below) | **Route:** `catalogResearch.ts:126`, `:130`, `:131` | **LRF-CAT-17.1** no prompt named — untested<br>**LRF-CAT-17.2** another company's prompt — `verify_tenant_scope_cases.mjs:394` "catalog paste: prompt_id of another tenant" (logged as no prompt of this company)<br>**LRF-CAT-17.3** a prompt of an older contract — untested | Enforced (one layer) and tested on 1 of 3 refusals; enforced, untested on 2 |
+
 ## The page layer (version 2)
 
 Version 2 records refusals made only by a page: the weakest kind, since anything that does not use the page (a route
@@ -651,11 +685,17 @@ proofs come from §42's Gate A regression at `9d390ba`, kept with its `SHA256SUM
 the one-page story's gap rows, a run's errata printed in brief on page one) are displays, not refusals. The page
 layer's count becomes 5 rules, 4 of them tested.
 
+**§43 (16 Dec 2026) adds LRF-DOC-54 and LRF-DOC-55:** the claimed-offerings panel never prints, and never shows an
+entry without its label. Their proofs are `verify_catalog.sh`'s walk and its breaks CP and CL; the Gate A record at
+§43's build commit gives each log line. The page layer's count becomes 7 rules, 6 of them tested.
+
 | Id | What is refused | Where it is enforced | Proof | Status |
 |---|---|---|---|---|
 | LRF-DOC-48 | Print a value case whose print request was not recorded. The page says "The print request was not recorded, so the page was not printed." and does not call the browser's print. | **Page only:** `ValueCasePage.tsx:237` | No check attempts it: no script makes the print request fail and then looks for the print. (The route's own refusal of a request with no outcome is LRF-DOC-46, also untested.) | Enforced (page only, the weakest kind), untested |
 | LRF-DOC-49 | Print a story that is only a draft. A draft page offers no Print; only an issued story prints. | **Page only:** `StoryPage.tsx:232` (`StoryDraftPage` renders no Print control; `IssuedStoryPage` does, line 375) | `story_26nov/01_verify_story.log:38` "draft 1280: draft: no Print control (only an issued story prints)" (`story_walk.mjs:167`), and at 390 (`:65`); break B5, Print put on a draft, caught: `:655` "B5: caught — FAIL  B5: draft: no Print control (only an issued story prints)" (`verify_story.sh:492`) | Enforced (page only, the weakest kind) and tested |
 | LRF-DOC-52 | Render a value case's sealed score without its run's current errata. The page shows each current erratum's line in the banner stack (on screen, and in the print header on the cover and every printed page) and, on the executive page beside the score, "Errata on this run" with each line's §40 plain sentence. | **Page only:** `ValueCasePage.tsx:225` (the banner line, `banner-errata`) and `:301` (the list, `case-errata`); the errata from the route (`valueCase.ts:81`, read only; its superseded filter and order checked at the route, breaks ES and EO) | At `0a1b015`: `0a1b015/verify_case_errata/01_verify_case_errata.log:49` (the line on screen), `:50` (each line with its sentence), `:53` (the print header under print media), `:123` (the line on every page of the PDF); break EB, the line out of the print header, caught `:234` and on the PDF `:235`; break EM, a sentence missing, caught `:238`; ES `:242`, EO `:247` | Enforced (page only, the weakest kind) and tested |
+| LRF-DOC-54 | Print a vendor's claims in the CFO's document. The claimed-offerings panel is on screen only: `print:hidden` on the value case, the pack page and the account (D4); the sealed payload carries no offering, claim, heading or label (Test 1's amended line). | **Page only:** `ClaimedOfferings.tsx` (`print:hidden`), `InstitutionPage.tsx` (`account-claimed`) | `verify_catalog.sh` step 11, the walk: "case: under print media the panel is hidden", and the PDF by the button and by the browser's print with no heading, label or citation on any page; break CP (`verify_catalog.sh` CP: `print:hidden` removed, caught by the walk and the PDF), control after the restore | Enforced (one layer) and tested |
+| LRF-DOC-55 | Show a claimed offering to an account executive without "{company}'s claim, not a result" | **Page only:** `ClaimedOfferings.tsx` (the label on every entry) | `verify_catalog.sh` step 11: "case: each entry is labelled \"Skillsoft's claim, not a result\""; break CL (the label removed, caught), control after the restore | Enforced (one layer) and tested |
 | LRF-DOC-53 | Show an erratum line on Accounts home or on the workspace's W7 without its plain sentence. Beneath each line the page shows the §40 sentence for each of its errata's kinds, the kinds read from `/api/runs` (`errata_kinds`) and joined by run id. | **Page only:** `AccountsIndexPage.tsx:53` (`headline-erratum`, then `ErratumMeaning`); `OutsideInWalk.tsx:471` (`w7-erratum`, then `ErratumMeaning`); the kinds from `useErrataKinds` (`client/src/lib/errataKinds.ts`) | At `9d390ba`: `9d390ba/regression/12_verify_cleanup_dec.log:34` (Accounts home, each of its 4 lines with its sentence), `:38` (W7), `:39`–`:46` (each sentence beneath its line at 390, 1024, 1250 and 1440 px); break AS, Accounts home's sentence removed, caught `:101`, its control `:103`; break WS, W7's, caught `:104`, its control `:106` | Enforced (page only, the weakest kind) and tested |
 | LRF-EVD-90 | Record the baseline's evidence in W6 once the run is locked without it. W6 reads "Closed", says the evidence would not be in the run, and offers no form. | **Page only:** `OutsideInWalk.tsx:430` (the sentence) and `:436` (the form only while no run is locked); the state from `workspaceStatus.ts` (`s6`, `closed`) | `regression/30_verify_outside_in_walk.log:116` "W6 closed: the run was locked without the baseline's evidence", `:119` "...and no form" (`outside_in_walk.mjs:206`); break W, closed mapped back to next, caught: `:126` "W: caught — W6 closed: the run was locked without the baseline's evidence — next" (`verify_outside_in_walk.sh:221`) | Enforced (page only, the weakest kind) and tested |
 
@@ -680,7 +720,7 @@ Refusals of the request's shape only. Not rules; listed so that nothing refused 
 | LRF-IV-4 | `accountResearch.ts` | 12 | "an entity rests on a quote, with how it was read (the request's shape)"; "body.… is required"; "body.ai_sourced must be true or false: whether an AI system did the research" | 64, 370, 377, 383, 399, 414, 418, 436, 510, 645, 647, 770 |
 | LRF-IV-5 | `aiResearch.ts` | 2 | "a subject is /institution/:id or /industry/:id"; "invalid … id: …" | 267, 314 |
 | LRF-IV-6 | `auth.ts` | 2 | "Email and password are required."; "the current and the new password are both present (the request's shape)" | 116, 262 |
-| LRF-IV-7 | `capabilityClaims.ts` | 3 | "… is required"; "….… is required"; "….… must be a valid UUID" | 22, 30, 38 |
+| LRF-IV-7 | `capabilityClaims.ts` | 8 | "… is required"; "….… must be a valid UUID"; "invalid claim id: …" (§43); "body.citation must name the source, in at least 12 characters" (§43) | 27, 35, 43 (were 22, 30, 38); §43: 270, 310, 314, 320, 349 |
 | LRF-IV-8 | `compareRuns.ts` | 1 | "baselineRunId and comparisonRunId must be different runs" | 167 |
 | LRF-IV-9 | `contracts.ts` | 27 | "… must be an object"; "….…"; "….… must be a boolean" | 158, 169, 170, 176, 178, 187, 195, 206, 210, 215, 400, 401, 411, 417, 424, 434, 443, 449, 454, 466, 475, 497, 517, 525, 528, 529, 567 |
 | LRF-IV-10 | `corrections.ts` | 6 | "Say what the evidence supports, and why the link is corrected."; "Say what the evidence supports: the baseline, the actual, the impact basis, the commitment"; "a supersession reason goes with the erratum it names (the request's shape)" | 81, 107, 237, 243, 292, 319 |
@@ -711,6 +751,8 @@ Refusals of the request's shape only. Not rules; listed so that nothing refused 
 | LRF-IV-35 | `valueHypotheses.ts` | 17 | "body.falsifier_reference must be baseline or committed_target"; "body.falsifier_due must be a date (YYYY-MM-DD)"; "body.falsifier_conditions must be text" | 64, 66, 68, 144, 156, 197, 211, 213, 215, 217, 218, 271, 326, 366, 417, 476, 526 |
 | LRF-IV-36 | `valueLevers.ts` | 5 | "body is required"; "body is required"; "body is required" | 53, 91, 155, 211, 265 |
 | LRF-IV-37 | `valueOutcomes.ts` | 11 | "… is required"; "….… is required"; "….… must be a valid UUID" | 32, 40, 48, 61, 74, 89, 99, 112, 120, 124, 217 |
+| LRF-IV-38 | `catalog.ts` (§43) | 10 | "….url must be the https address of the published page"; "body names no field to change"; "invalid catalog entry id: …" | 45, 52, 59, 62, 87, 88, 94, 144, 164, 283 |
+| LRF-IV-39 | `catalogResearch.ts` (§43) | 6 | "… field(s) refused; nothing was written."; "body.review_note must say what you checked, in at least 12 characters"; "invalid research result id: …" | 76, 107, 140, 190, 214, 251 |
 
 ## Finding 1: `hardening_manifest` has no guard, by intent
 
@@ -806,7 +848,7 @@ current vendor staff, an email held only by retired people included (which befor
 
 ## Steward acts
 
-`server/lib/stewardActs.ts` (`MUTATING_ROUTE_CLASS`) names 37 routes as the steward's alone (`CLAUDE.md` rule 10). Each is listed with its proof that a person who is not the steward is refused (403).
+`server/lib/stewardActs.ts` (`MUTATING_ROUTE_CLASS`) names 44 routes as the steward's alone (§43 added S-38 to S-44) (`CLAUDE.md` rule 10). Each is listed with its proof that a person who is not the steward is refused (403).
 
 | S | Route | A non-steward refused |
 |---|---|---|
@@ -847,6 +889,13 @@ current vendor staff, an email held only by retired people included (which befor
 | S-35 | `POST /api/evidence/supersession-batch` | `60_verify_supersession.log:92` "X submits -> 403" (`verify_supersession.sh:332`) |
 | S-36 | `POST /api/evidence/supersession-batch/dry-run` | `60_verify_supersession.log:56` "X runs the dry run -> 403" (`verify_supersession.sh:272`) |
 | S-37 | `POST /api/engagements/:id/retire` | `57_verify_steward_acts.log:31` "retire -> 403: \"Retiring an engagement is the steward's act (Brad Piver).\"" (`verify_steward_acts.sh:113`); `30_verify_outside_in_walk.log:36` "W9: retire by a non-steward -> 403" (`verify_outside_in_walk.sh:135`) |
+| S-38 | `POST /api/catalog-research-results/:id/accept` | `verify_steward_acts.sh:132` "accept catalog research (§43) -> 403: \"Accepting catalog research is the steward's act (…)\"" (log line in §43's Gate A record) |
+| S-39 | `POST /api/catalog-research-results/:id/reject` | `verify_steward_acts.sh:133` "reject catalog research (§43) -> 403: \"Rejecting catalog research is the steward's act (…)\"" (log line in §43's Gate A record) |
+| S-40 | `POST /api/offerings/:id/ratify` | `verify_steward_acts.sh:134` "ratify a catalog entry (§43) -> 403: \"Ratifying a catalog entry is the steward's act (…)\"" (log line in §43's Gate A record) |
+| S-41 | `POST /api/offerings/:id/activate` | `verify_steward_acts.sh:135` "make a catalog entry active (§43) -> 403: \"Making a catalog entry active is the steward's act (…)\"" (log line in §43's Gate A record) |
+| S-42 | `POST /api/offerings/:id/retire` | `verify_steward_acts.sh:136` "retire a catalog entry (§43) -> 403: \"Retiring a catalog entry is the steward's act (…)\"" (log line in §43's Gate A record) |
+| S-43 | `POST /api/capability-claims/:id/approve` | `verify_steward_acts.sh:137` "approve a claim (§43) -> 403: \"Approving a claim is the steward's act (…)\"" (log line in §43's Gate A record) |
+| S-44 | `POST /api/capability-claims/:id/retire` | `verify_steward_acts.sh:138` "retire a claim (§43) -> 403: \"Retiring a claim is the steward's act (…)\"" (log line in §43's Gate A record) |
 
 The database refuses a non-steward in 25 places, through `lvrf_is_steward` and the steward guards. Each is listed with whether a check attempts it.
 
@@ -988,14 +1037,13 @@ steward's alone (LRF-ACC-14, 18).
 
 ### The rest
 
-1. **G-REC-1** (**[generic]**). `offering_capabilities.offering_id` is `ON DELETE CASCADE`, against rule 2's "every FK
-   is ON DELETE RESTRICT" (LRF-REC-14). It cannot fire today, since `offerings` has its no-delete trigger and
-   `lvrf_app` holds no DELETE. On 3.1: a migration to `RESTRICT`.
-2. **G-REC-4** (**[generic]**). Retirement without its status change is refused on 5 of the 20 governed tables that
-   carry both columns, and stated only on 15 (LRF-REC-15).
+1. ~~**G-REC-1**~~ **Closed at §43** (migration 0057): `offering_capabilities.offering_id` is now `ON DELETE RESTRICT`,
+   and every foreign key is (LRF-REC-14, 253 of 253).
+2. **G-REC-4** (**[generic]**). Retirement without its status change is refused on 6 of the 20 governed tables that
+   carry both columns (§43 added `offerings`), and stated only on 14 (LRF-REC-15).
 3. **G-REC-3.** These have no check that attempts what they refuse:
-   - 35 of the 54 no-delete triggers (**[generic]**);
-   - 26 of the 30 act-present triggers;
+   - 33 of the 54 no-delete triggers (**[generic]**);
+   - 26 of the 32 act-present triggers;
    - the heartbeat register's rules (LRF-REC-16 to 19);
    - the governance-act CHECKs (LRF-REC-6 to 8, 25);
    - the system-exercise marks' rules (LRF-REC-22, 23, 26). These are Brad's C3 marks on prod.

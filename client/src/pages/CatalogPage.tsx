@@ -95,7 +95,7 @@ function RecordSource({ e, company, onDone }: { e: CatalogEntry; company: string
         provenance={<p className="m-0 text-[12.5px] text-ink">A source for this draft, recorded with your name. It is needed before the steward can approve the entry, and it is frozen once the entry is approved.</p>}
         fields={<SourceFields company={company} cls={cls} setCls={setCls} a={a} setA={setA} d={d} setD={setD} />}
         canSubmit={unmet.length === 0} unmet={unmet}
-        confirm={<span data-testid="confirm-text">Record a source for {e.name}: {cls ? sourceWords(sourceBody(cls, a, d), company) : ''}{cls === 'published_catalog' ? ` (${a.trim()})` : ''}.</span>}
+        confirm={<span data-testid="confirm-text">Record a source for {e.name} ({e.id.slice(0, 8)}): {cls ? sourceWords(sourceBody(cls, a, d), company) : ''}{cls === 'published_catalog' ? ` (${a.trim()})` : ''}.</span>}
         buildBody={() => ({ source: sourceBody(cls, a, d) })} submitLabel="Record the source" onSuccess={() => { setOpen(false); onDone(); }} renderSuccess={() => <>Recorded.</>} />
       <button type="button" onClick={() => setOpen(false)} className="mt-2 text-[11px] text-ink-45 underline">Cancel</button>
     </Panel>
@@ -116,7 +116,7 @@ function SimpleAct({ path, label, testid, what, confirm, notSteward, needsReason
         fields={needsReason ? <label className="block"><span className={L}>Why</span>
           <textarea rows={2} className={I} value={reason} onChange={(ev) => setReason(ev.target.value)} data-testid={`${testid}-reason`} /></label> : <></>}
         canSubmit={unmet.length === 0} unmet={unmet}
-        confirm={<span data-testid="confirm-text">{confirm}{needsReason && reason.trim() ? ` Reason: “${reason.trim()}”.` : ''}</span>}
+        confirm={confirm ? <span data-testid="confirm-text">{confirm}{needsReason && reason.trim() ? ` Reason: “${reason.trim()}”.` : ''}</span> : null}
         buildBody={() => (needsReason ? { [reasonField]: reason.trim() } : {})} submitLabel={submit}
         onSuccess={() => { setOpen(false); onDone(); }} renderSuccess={() => <>Recorded.</>} />
       <button type="button" onClick={() => setOpen(false)} className="mt-2 text-[11px] text-ink-45 underline">Cancel</button>
@@ -143,7 +143,7 @@ function EditEntry({ e, path, label, testid, what, onDone }: { e: CatalogEntry; 
             <textarea rows={3} className={I} value={description} onChange={(ev) => setDescription(ev.target.value)} data-testid={`${testid}-description`} /></label>
         </>}
         canSubmit={unmet.length === 0} unmet={unmet}
-        confirm={<span data-testid="confirm-text">{isVersion ? `Draft a new version of ${e.name}` : `Change the draft ${e.name}`}{Object.keys(changes).length ? `: ${Object.keys(changes).join(' and ')}` : ', as it stands'}.</span>}
+        confirm={<span data-testid="confirm-text">{isVersion ? `Draft a new version of ${e.name} (${e.id.slice(0, 8)})` : `Change the draft ${e.name} (${e.id.slice(0, 8)})`}{Object.keys(changes).length ? `: ${Object.keys(changes).join(' and ')}` : ', as it stands'}.</span>}
         buildBody={() => changes} submitLabel={isVersion ? 'Draft the version' : 'Save the draft'}
         onSuccess={() => { setOpen(false); onDone(); }} renderSuccess={() => <>Saved.</>} />
       <button type="button" onClick={() => setOpen(false)} className="mt-2 text-[11px] text-ink-45 underline">Cancel</button>
@@ -178,15 +178,15 @@ function EntryRow({ e, history, company, notSteward, onDone }: { e: CatalogEntry
         {pending && <RecordSource e={e} company={company} onDone={onDone} />}
         {pending && <EditEntry e={e} path={`/api/offerings/${e.id}/edit`} label="Edit the draft…" testid="entry-edit" what="A change to this draft. A draft is not yet approved; nothing an account executive sees changes." onDone={onDone} />}
         {e.status === 'draft' && <SimpleAct path={`/api/offerings/${e.id}/propose`} label="Propose…" testid="entry-propose" onDone={onDone} submit="Propose"
-          what="Proposes this draft for the steward's approval, with your name." confirm={`Propose ${e.name} for approval.`} />}
+          what="Proposes this draft for the steward's approval, with your name." confirm={`Propose ${e.name} (${e.id.slice(0, 8)}) for approval.`} />}
         {pending && <SimpleAct path={`/api/offerings/${e.id}/ratify`} label="Approve…" testid="entry-ratify" notSteward={notSteward ?? (classed ? undefined : 'Record its source first: an entry is approved only with a source from the published catalog or statement of work material.')} onDone={onDone} submit="Approve"
           what={`Approves this entry for ${company}'s catalog, with your name and the date. Approved, it is frozen: a change is a new version. Account executives see it, labelled "${company}'s claim, not a result".`}
-          confirm={`Approve ${e.name} (${e.offering_key}).${e.supersedes_id ? ' It replaces the approved version, which stays on the record.' : ''}`} />}
+          confirm={`Approve ${e.name} (${e.offering_key}, ${e.id.slice(0, 8)}).${e.supersedes_id ? ' It replaces the approved version, which stays on the record.' : ''}`} />}
         {current && <EditEntry e={e} path={`/api/offerings/${e.id}/versions`} label="Draft a new version…" testid="entry-version" what="A new draft of this entry, with the same key. The approved version stays as it is until the steward approves the new one." onDone={onDone} />}
         {e.status === 'ratified' && !e.superseded_by_id && <SimpleAct path={`/api/offerings/${e.id}/activate`} label="Make active…" testid="entry-activate" notSteward={notSteward} onDone={onDone} submit="Make active"
-          what="Marks this approved entry active in the market. Nothing else on it changes." confirm={`Make ${e.name} active.`} />}
+          what="Marks this approved entry active in the market. Nothing else on it changes." confirm={`Make ${e.name} (${e.id.slice(0, 8)}) active.`} />}
         {(pending || current) && <SimpleAct path={`/api/offerings/${e.id}/retire`} label="Retire…" testid="entry-retire" notSteward={notSteward} needsReason onDone={onDone} submit="Retire"
-          what="Retires this entry, with your reason. It stays on the record, and account executives no longer see it." confirm={`Retire ${e.name}.`} />}
+          what="Retires this entry, with your reason. It stays on the record, and account executives no longer see it." confirm={`Retire ${e.name} (${e.id.slice(0, 8)}).`} />}
       </div>
     </li>
   );
@@ -212,7 +212,7 @@ function ClaimSource({ c, company, onDone }: { c: CatalogClaim; company: string;
             <textarea rows={2} className={I} value={citation} disabled={c.citation !== null} onChange={(ev) => setCitation(ev.target.value)} data-testid="claim-citation" /></label>
         </>}
         canSubmit={unmet.length === 0} unmet={unmet}
-        confirm={<span data-testid="confirm-text">Record the source of this claim: {classWords(cls || null, company)}; “{citation.trim()}”.</span>}
+        confirm={<span data-testid="confirm-text">Record the source of the claim {c.id.slice(0, 8)}: {classWords(cls || null, company)}; “{citation.trim()}”.</span>}
         buildBody={() => ({ source_class: cls, ...(c.citation === null ? { citation: citation.trim() } : {}) })} submitLabel="Record the source"
         onSuccess={() => { setOpen(false); onDone(); }} renderSuccess={() => <>Recorded.</>} />
       <button type="button" onClick={() => setOpen(false)} className="mt-2 text-[11px] text-ink-45 underline">Cancel</button>
@@ -235,11 +235,12 @@ function ClaimRow({ c, company, notSteward, onDone }: { c: CatalogClaim; company
       <div className="mt-2 flex flex-wrap gap-2">
         {c.status === 'draft' && <ClaimSource c={c} company={company} onDone={onDone} />}
         {c.status === 'draft' && <SimpleAct path={`/api/capability-claims/${c.id}/approve`} label="Approve…" testid="claim-approve" onDone={onDone} submit="Approve"
-          notSteward={notSteward ?? (c.source_class && (c.citation ?? '').length >= 12 ? undefined : 'Record its source first: a claim is approved only with its citation and a source from the published catalog or statement of work material.')}
+          notSteward={notSteward ?? (c.has_figure ? "This claim carries a figure (a percentage or an amount of money), so it can't be approved. It stays a draft; retire it and make a claim without the figure."
+            : c.source_class && (c.citation ?? '').length >= 12 ? undefined : 'Record its source first: a claim is approved only with its citation and a source from the published catalog or statement of work material.')}
           what={`Approves this claim, with your name and the date. Approved, it moves only forward, to retired. Account executives see it, labelled "${company}'s claim, not a result".`}
-          confirm={`Approve the claim that ${c.capability} moves ${c.measure}.`} />}
+          confirm={`Approve the claim ${c.id.slice(0, 8)}, that ${c.capability} moves ${c.measure}.`} />}
         {c.status !== 'retired' && <SimpleAct path={`/api/capability-claims/${c.id}/retire`} label="Retire…" testid="claim-retire" notSteward={notSteward} needsReason onDone={onDone} submit="Retire"
-          what="Retires this claim, with your reason. It stays on the record; it never comes back." confirm={`Retire the claim that ${c.capability} moves ${c.measure}.`} />}
+          what="Retires this claim, with your reason. It stays on the record; it never comes back." confirm={`Retire the claim ${c.id.slice(0, 8)}, that ${c.capability} moves ${c.measure}.`} />}
       </div>
     </li>
   );
@@ -316,10 +317,10 @@ function ResearchRow({ r, company, notSteward, onDone }: { r: CatalogResearch; c
           provenance={<p className="m-0 text-[12.5px] text-ink">Takes the ticked fields into a new draft entry, with your note. The draft is not approved; it waits for its own approval.</p>}
           fields={<label className="block"><span className={L}>What you checked</span><textarea rows={2} className={I} value={note} onChange={(e) => setNote(e.target.value)} data-testid="research-note" /></label>}
           canSubmit={unmet.length === 0} unmet={unmet}
-          confirm={<span data-testid="confirm-text">Draft {r.field_name} from this research, taking: {taken.map((k) => RESEARCH_FIELDS.find((f) => f.key === k)?.words).join(', ')}.</span>}
+          confirm={<span data-testid="confirm-text">Draft {r.field_name} from this research ({r.id.slice(0, 8)}), taking: {taken.map((k) => RESEARCH_FIELDS.find((f) => f.key === k)?.words).join(', ')}.</span>}
           buildBody={() => ({ review_note: note.trim(), fields: taken })} submitLabel="Accept as a draft" onSuccess={onDone} renderSuccess={() => <>Drafted.</>} />
         <div className="mt-1"><SimpleAct path={`/api/catalog-research-results/${r.id}/reject`} label="Reject…" testid="research-reject" notSteward={notSteward} needsReason reasonField="review_note" onDone={onDone} submit="Reject"
-          what="Rejects this research entry, with your reason. Nothing enters the catalog." confirm={`Reject ${r.field_name}.`} /></div>
+          what="Rejects this research entry, with your reason. Nothing enters the catalog." confirm={`Reject ${r.field_name} (${r.id.slice(0, 8)}).`} /></div>
       </div>
     </li>
   );

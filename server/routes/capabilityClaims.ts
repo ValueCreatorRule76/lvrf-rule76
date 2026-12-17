@@ -86,11 +86,8 @@ export function capabilityClaimsRouter(pool: Pool): Router {
       const body = requireObject(req.body, 'body');
       const industryMeasureId = requireUuidString(body, 'industry_measure_id', 'body');
       const claim = requireString(body, 'claim', 'body');
-      // §43 D5 (CF, the route's layer): a claim states a mechanism, never a figure. capability_industry_measures_no_figure
-      // holds it in the database too.
-      if (FIGURE.test(claim)) {
-        throw new ValidationError('body.claim carries a figure (a percentage or an amount of money). A claim says how the capability moves the measure, never a result.');
-      }
+      // §43 D5 binds at approval (Gate A ruling, Brad, 9 Dec 2026): a draft may carry a figure; it is never approved
+      // while it does (the approve route below, and capability_industry_measures_no_figure in the database).
 
       const actorPersonId = req.actor?.personId;
       if (!actorPersonId) {
@@ -330,6 +327,12 @@ export function claimActsRouter(pool: Pool): Router {
   router.post('/:id/approve', requireSteward(pool), act('POST /api/capability-claims/:id/approve', [], async ({ client, req, res, claim, actor }) => {
     const endpoint = 'POST /api/capability-claims/:id/approve';
     if (claim.status !== 'draft') { await refuse(req, res, endpoint, claim, 409, `This claim is ${claim.status}; only a draft is approved, and a claim never moves back.`); return; }
+    // §43 D5, binding at approval (CF and CN, the route's layer; Gate A ruling, Brad, 9 Dec 2026). Before the source
+    // check: a claim with a figure is never approved, whatever its source.
+    if (FIGURE.test(claim.claim)) {
+      await refuse(req, res, endpoint, claim, 422, "This claim carries a figure (a percentage or an amount of money), so it can't be approved: an approved claim says how the capability moves the measure, never a result. It stays a draft; retire it and make a claim without the figure.");
+      return;
+    }
     // §43 adjustment 2 (CR, the route's layer).
     if (!claim.source_class || (claim.citation ?? '').trim().length < 12) {
       await refuse(req, res, endpoint, claim, 422, "This claim has no citation and source from the published catalog or statement of work material, so it can't be approved. Record its source first.");

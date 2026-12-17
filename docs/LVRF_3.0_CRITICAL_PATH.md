@@ -758,6 +758,11 @@ cut line applied first.
   - **(b) The page keeps evidence addable after a lock,** labelled "Counts from the next run; the locked run's seal is
     unchanged", so the page and the route agree. W6 closes its form today; this reopens it with the label, with a check
     and a break that shows the form without the label.
+- **Older readers follow a capability link forward to an offering's current version** (§43 Gate A, Brad, 9 Dec 2026).
+  After a version, `offeringAttachment.ts`, `outsideInWalk.ts`, `valueLevers.ts` and `industryPack.ts`'s lever path
+  still show the link's original (superseded) row. The §43 panels and the catalog follow `superseded_by_id` forward
+  (`CAP_CUR` in `server/routes/catalog.ts`); the same walk in each reader, with a check that a version shows once and
+  current, and a break that shows the superseded row.
 - **Unreachable code on the account page** (found at W6's Gate A, 7 Dec 2026). `InstitutionPage.tsx` returns every
   customer account to the workspace (line 533), so the `!view.institution.is_tenant_self` blocks in the own-company
   view below it never render: the outside-in walk (line 600, from `6d02c40`, 12 Oct 2026, when the walk was a card on

@@ -31,6 +31,8 @@ export interface CatalogClaim {
   id: string; claim: string; citation: string | null; source_class: string | null; status: string; capability: string; measure: string;
   industry: string; claimed_by: string; claimed_at: string; approved_by: string | null; approved_at: string | null;
   retired_by: string | null; retired_at: string | null; retirement_reason: string | null;
+  /** §43 D5 at approval: the claim carries a figure, so it is never approved (the server's FIGURE). */
+  has_figure: boolean;
 }
 export interface CatalogResearch {
   id: string; field_name: string; raw_response: Record<string, unknown>; review_state: string; research_tool: string;

@@ -257,7 +257,10 @@ export function catalogRouter(pool: Pool): Router {
                 (SELECT full_name FROM persons WHERE id = rr.reviewed_by_person_id) AS reviewed_by, rr.reviewed_at, rr.review_note, rr.offering_id
            FROM research_results rr WHERE rr.tenant_id = $1 AND rr.result_kind::text = 'offering'
           ORDER BY rr.parsed_at DESC, rr.field_name`, [tenantId]);
-      res.json({ tenant_name: await tenantName(pool, tenantId), entries, claims, research });
+      // §43 D5 at approval (Brad, 9 Dec 2026): whether a claim carries a figure, by the server's own FIGURE, so the page
+      // says why it can't be approved without a second copy of the pattern.
+      const claimsOut = claims.map((c) => ({ ...c, has_figure: FIGURE.test(String(c.claim)) }));
+      res.json({ tenant_name: await tenantName(pool, tenantId), entries, claims: claimsOut, research });
     } catch (err) { respondServerError(res, err); }
   });
   return router;

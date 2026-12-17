@@ -1378,7 +1378,7 @@
         },
         "capability_industry_measures_no_figure": {
           "name": "capability_industry_measures_no_figure",
-          "value": "\"capability_industry_measures\".\"claim\" !~* '[0-9][0-9.,]*[[:space:]]*(%|percent|per cent|pct)|[$£€¥][[:space:]]*[0-9]|[0-9][0-9.,]*[[:space:]]*((thousand|million|billion|bn|k|m)[[:space:]]*)?(usd|eur|gbp|dollars|euros)([^a-z]|$)'"
+          "value": "\"capability_industry_measures\".\"status\" <> 'approved' OR \"capability_industry_measures\".\"claim\" !~* '[0-9][0-9.,]*[[:space:]]*(%|percent|per cent|pct)|[$£€¥][[:space:]]*[0-9]|[0-9][0-9.,]*[[:space:]]*((thousand|million|billion|bn|k|m)[[:space:]]*)?(usd|eur|gbp|dollars|euros)([^a-z]|$)'"
         }
       },
       "isRLSEnabled": false

@@ -88,7 +88,7 @@ export const PLAIN_CHECK: Record<string, string> = {
   capability_industry_measures_approved_has_source: 'A claim is approved only with its citation (at least 12 characters) and its source. Record its source first.',
   capability_industry_measures_approval_marks: 'An approved claim records who approved it and when; a draft records neither.',
   capability_industry_measures_retirement_is_complete: 'Retiring a claim records who retired it, when and why (at least 12 characters), together.',
-  capability_industry_measures_no_figure: 'A claim states how the capability moves the measure, never a figure: no percentage and no amount of money.',
+  capability_industry_measures_no_figure: 'An approved claim states how the capability moves the measure, never a figure: no percentage and no amount of money. A claim that carries one stays a draft and is never approved.',
   person_credentials_hash_is_argon2id: 'A password is stored only as an argon2id hash.',
   persons_scoped_to_exactly_one: "A person belongs to your company's staff or to one account, not both.",
   // §32 (0053): an email is stored as its own trimmed lower case (the routes normalize it before writing).

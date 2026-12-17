@@ -8793,6 +8793,34 @@ line on the sealed payload is checked as Brad amended it:
 `verify_catalog.sh` checks it so: run 1 is sealed by main's code on the copy at 0056 (a worktree of main, with main's
 hardening), then 0057 and this branch's hardening are applied, and runs 2 and 3 are sealed by this branch's code.
 
+**Gate A rulings on the first Gate A at `154eda5` (Brad, 9 Dec 2026).** The Tests above are kept as approved; these
+change what the build does and add to what Test 1 checks.
+- **D5 binds at approval (option A).** At `154eda5` migration 0057 could not be applied to the 26 Nov copy: prod's
+  claim `158e3bfc` (S1's, recorded 15 Nov 2026) reads "…dollar retention rate (98% LTM at Q1 FY2027)…", and the
+  no-figure CHECK, validated on every row, refused it. `capability_industry_measures_no_figure` is now
+  `status <> 'approved' OR` no figure: the pattern of D1's source class, which binds at ratification. A draft may carry
+  a figure and is never approved while it does; the approve route refuses it first, before any source, and the
+  catalog page says why. `158e3bfc` stays a draft, byte-equal, and can be retired but never approved.
+  - **Test 1 adds** (step 14 of `verify_catalog.sh`, on the 26 Nov copy at 0056 by main's restore): 0057 applies;
+    `158e3bfc` is byte-equal apart from the new columns; approving it is refused by route and by SQL; **break CN**
+    (the check dropped) approves it and is caught, then its control refuses again; it is byte-equal after; it can be
+    retired. CF now approves a figure draft (with its source) and is caught the same way.
+  - **The LAR claim Gate B step 3 approves is `89c07855`** (GMP procedural execution → Lot Acceptance Rate). Read on
+    the 26 Nov dump, it carries no figure. Of the three prod claims, only `158e3bfc` carries one.
+- **The catalog research prompt names no account and no capability.** §3 lists "the capabilities" among the prompt's
+  live rows; the built prompt names the company's current entries and the industries' pack measures only. A
+  capability is a record of a customer account, and a prompt is run outside LVRF by a person, so naming one would
+  carry a customer's record out (D1: never customer data). Accepted as built.
+- **A claim's citation is written once, while it is a draft.** A wrong citation is fixed by retiring the claim and
+  making a new one, never by changing it. Accepted as built.
+- **Older readers show a link's original row after a new version** (`offeringAttachment.ts`, `outsideInWalk.ts`,
+  `valueLevers.ts`, `industryPack.ts`'s lever path): on the 3.1 list. Test 1 step 13 confirms the value case's panel
+  and the account executive's views read the current version.
+- **253 foreign keys, not 247.** 0057 adds seven, one of them (`offering_capabilities.offering_id`) dropped and re-added
+  as `RESTRICT`, so six are new: `capability_industry_measures.approved_by_person_id` and `.retired_by_person_id` →
+  `persons`; `offerings.supersedes_id` → `offerings`; `offerings.ratified_by_person_id` and `.retired_by_person_id` →
+  `persons`; `research_results.offering_id` → `offerings`. All 253 are `RESTRICT` (Test 2).
+
 ### 9. Gate B
 
 - **Back up first** (`pg_dump -Fc`, TOC 990).

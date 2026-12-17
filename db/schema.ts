@@ -2283,12 +2283,14 @@ export const capabilityIndustryMeasures = pgTable('capability_industry_measures'
         OR (${t.status} = 'retired' AND ${t.retiredByPersonId} IS NOT NULL AND ${t.retiredAt} IS NOT NULL
             AND coalesce(char_length(btrim(${t.retirementReason})), 0) >= 12)`),
   /**
-   * §43 D5 (CF): a claim states a mechanism, never a figure: no percentage and no currency amount. A published "x%
-   * improvement" is evidence for a lever's citation, not a catalog result. The AI principle: the catalog never
-   * manufactures value. claim is NOT NULL, so the term is definite.
+   * §43 D5 (CF), binding at approval (Gate A ruling, Brad, 9 Dec 2026, option A; the pattern of D1's source class): an
+   * APPROVED claim states a mechanism, never a figure: no percentage and no currency amount. A draft may carry one and is
+   * never approved while it does; prod's 158e3bfc (S1, 15 Nov 2026) stays a draft as written and can be retired. A
+   * published "x% improvement" is evidence for a lever's citation, not a catalog result. status and claim are NOT NULL,
+   * so both terms are definite.
    */
   check('capability_industry_measures_no_figure',
-    sql`${t.claim} !~* '[0-9][0-9.,]*[[:space:]]*(%|percent|per cent|pct)|[$£€¥][[:space:]]*[0-9]|[0-9][0-9.,]*[[:space:]]*((thousand|million|billion|bn|k|m)[[:space:]]*)?(usd|eur|gbp|dollars|euros)([^a-z]|$)'`),
+    sql`${t.status} <> 'approved' OR ${t.claim} !~* '[0-9][0-9.,]*[[:space:]]*(%|percent|per cent|pct)|[$£€¥][[:space:]]*[0-9]|[0-9][0-9.,]*[[:space:]]*((thousand|million|billion|bn|k|m)[[:space:]]*)?(usd|eur|gbp|dollars|euros)([^a-z]|$)'`),
 ]);
 
 /* ================================================================== */

@@ -31,7 +31,10 @@
 #        _approved_has_source dropped): a ratification with no qualifying source                    database
 #   CR2  the ratified row's source freeze off (the CR2 clauses taken out of both guards): a ratified
 #        entry's and an approved claim's source class changed                                       database
-#   CF   the figure check off (capability_industry_measures_no_figure dropped): a claim with a figure database
+#   CF   the figure check off (capability_industry_measures_no_figure dropped): a claim with a figure approved
+#        (D5 binds at approval: Gate A ruling, Brad, 9 Dec 2026)                                    database
+#   CN   the same check off, on the 26 Nov copy: prod's 158e3bfc (S1's claim, carrying a figure)
+#        approved (step 14)                                                                         database
 #   CT   the claim-text freeze off (the CT clause taken out of the claim guard): a claim's words changed database
 
 set -euo pipefail
@@ -283,13 +286,30 @@ refused_sql "an approved claim's source class is not changed (CR2)" "UPDATE capa
 refused_sql "an approved claim's source is not cleared (CR2)" "UPDATE capability_industry_measures SET source_class = NULL WHERE id = '$CLAIM';" "" | lines_of
 refused_sql "a claim's words never change (CT)" "UPDATE capability_industry_measures SET claim = claim || ' (amended)' WHERE id = '$CLAIM';" "words never change" | lines_of
 refused_sql "a claim moves only forward" "UPDATE capability_industry_measures SET status = 'draft', approved_by_person_id = NULL, approved_at = NULL WHERE id = '$CLAIM';" "only forward" | lines_of
-# A new claim on another pharma measure: a draft with no source is accepted; with a figure it is refused (CF).
+# A new claim on another pharma measure: a draft with no source is accepted. D5 binds at approval (Gate A ruling, Brad,
+# 9 Dec 2026, option A): a draft carrying a figure is accepted, and approving it is refused by route and by SQL (CF).
 M2="$(q "SELECT m.id FROM industry_measures m JOIN industries i ON i.id = m.industry_id WHERE i.slug = '$SLUG' AND m.deleted_at IS NULL AND m.superseded_by_id IS NULL AND m.id <> '$LAR' AND NOT EXISTS (SELECT 1 FROM capability_industry_measures c WHERE c.capability_id = '$CAP' AND c.industry_measure_id = m.id) ORDER BY m.name LIMIT 1")"
-N0="$(q "SELECT count(*) FROM capability_industry_measures")"
-CODE="$(post "/api/capabilities/$CAP/industry-measures" "$(J industry_measure_id "$M2" claim 'Deviation handling practice cuts first-pass errors by 15% on the line.')")"
-[ "${CODE:0:1}" = "4" ] && [ "$(q "SELECT count(*) FROM capability_industry_measures")" = "$N0" ] && ok "a claim carrying a figure is refused (route; CF): $CODE $(head -c 150 "$W/r.json")" || bad "figure claim -> $CODE $(head -c 300 "$W/r.json")"
-refused_sql "a claim carrying a figure is refused (CF)" "INSERT INTO capability_industry_measures (capability_id, industry_measure_id, claim, claimed_by_person_id) VALUES ('$CAP', '$M2', 'Saves \$2 million a year.', '$S');" capability_industry_measures_no_figure | lines_of
-refused_sql "a claim carrying a money figure in words is refused (CF)" "INSERT INTO capability_industry_measures (capability_id, industry_measure_id, claim, claimed_by_person_id) VALUES ('$CAP', '$M2', 'Worth 3 million USD to the site.', '$S');" capability_industry_measures_no_figure | lines_of
+# One claim per capability and measure: each figure draft on its own free measure of the pack, M2 kept for the claim below.
+FREE="$(q "SELECT string_agg(m.id::text, ' ' ORDER BY m.name) FROM industry_measures m JOIN industries i ON i.id = m.industry_id WHERE i.slug = '$SLUG' AND m.deleted_at IS NULL AND m.superseded_by_id IS NULL AND m.id NOT IN ('$LAR', '$M2') AND NOT EXISTS (SELECT 1 FROM capability_industry_measures c WHERE c.capability_id = '$CAP' AND c.industry_measure_id = m.id)")"
+set -- $FREE; [ "$#" -ge 2 ] && ok "two more free measures of the pack for the figure drafts" || { bad "free measures: $FREE"; exit 1; }
+FM=("$1" "$2")
+FIGS=""; k=0
+for t in 'Deviation handling practice cuts first-pass errors by 15% on the line.' 'Saves $2 million a year on rework.'; do
+  CODE="$(post "/api/capabilities/$CAP/industry-measures" "$(J industry_measure_id "${FM[$k]}" claim "$t")")"; F="$(R b.claim_id)"; k=$((k + 1))
+  [ "$CODE" = "201" ] && [ "$(q "SELECT status FROM capability_industry_measures WHERE id = '$F'")" = "draft" ] && ok "a draft claim carrying a figure is accepted (route; D5 binds at approval): \"$t\"" || bad "figure draft -> $CODE $(head -c 300 "$W/r.json")"
+  refused_route "  ...approving it is refused, before any source (route; CF)" "/api/capability-claims/$F/approve" '{}' capability_industry_measures "$F" "$S" 422
+  grep -q "carries a figure" "$W/r.json" && ok "  ...the refusal names the figure: $(R b.message | cut -c1-120)" || bad "  ...refusal: $(head -c 300 "$W/r.json")"
+  FIGS="$FIGS $F"
+done
+FIG="$(echo $FIGS | cut -d' ' -f1)"
+CODE="$(post "/api/capability-claims/$FIG/source" '{"citation":"Verification source for the figure claim (fixture, not a source).","source_class":"published_catalog"}')"
+[ "$CODE" = "200" ] && ok "  ...its source recorded (a draft's), so the figure is the only bar" || bad "figure claim source -> $CODE $(head -c 300 "$W/r.json")"
+refused_route "  ...with its source, approving it is still refused (route; CF)" "/api/capability-claims/$FIG/approve" '{}' capability_industry_measures "$FIG" "$S" 422
+FIG_APPROVE="$(printf '%s' "INSERT INTO governance_acts (tenant_id, act, subject_table, subject_id, actor_person_id, reason, route) VALUES ('$TENANT', 'approve', 'capability_industry_measures', '$FIG', '$S', '§43 verification: rolled back.', 'POST /api/verify');") UPDATE capability_industry_measures SET status = 'approved', approved_by_person_id = '$S', approved_at = now() WHERE id = '$FIG';"
+refused_sql "  ...approving it by SQL is refused (CF)" "$FIG_APPROVE" capability_industry_measures_no_figure | lines_of
+# A money figure in words, at the CHECK alone: an approved row with its source and marks, inserted as the superuser with
+# triggers off (as the NULL-input checks), so capability_industry_measures_no_figure is the only thing that can refuse it.
+null_refused "an approved claim with a money figure in words (CF, the CHECK alone; not a NULL input)" "INSERT INTO capability_industry_measures (capability_id, industry_measure_id, claim, claimed_by_person_id, status, citation, source_class, approved_by_person_id, approved_at) VALUES ('$CAP', '$M2', 'Worth 3 million USD to the site.', '$S', 'approved', 'Verification source (fixture, not a source).', 'published_catalog', '$S', now());" capability_industry_measures_no_figure | sed 's/NULL input refused by/refused by/' | lines_of
 CODE="$(post "/api/capabilities/$CAP/industry-measures" "$(J industry_measure_id "$M2" claim 'Deviation handling practice moves this measure through fewer batch-record errors (verification).')")"
 NEWCLAIM="$(R b.claim_id)"
 [ "$CODE" = "201" ] && [ "$(q "SELECT status || '|' || coalesce(source_class, '—') FROM capability_industry_measures WHERE id = '$NEWCLAIM'")" = "draft|—" ] && ok "a draft claim with no source class is accepted (route)" || bad "new claim -> $CODE $(head -c 300 "$W/r.json")"
@@ -316,7 +336,7 @@ null_refused "approved with no one recorded as approving" "UPDATE capability_ind
 null_refused "a claim retired with a null reason" "UPDATE capability_industry_measures SET retirement_reason = NULL WHERE id = '$NEWCLAIM';" capability_industry_measures_retirement_is_complete | lines_of
 null_refused "a claim retired with retired_at null" "UPDATE capability_industry_measures SET retired_at = NULL WHERE id = '$NEWCLAIM';" capability_industry_measures_retirement_is_complete | lines_of
 null_refused "a claim's words null" "UPDATE capability_industry_measures SET claim = NULL WHERE id = '$CLAIM';" "claim" | lines_of
-echo "  (capability_industry_measures_source_class_known allows a NULL class by design: a draft claim has none, which Test 1 requires; an approval with a NULL class is refused by _approved_has_source, above. _status_known and _no_figure read NOT NULL columns: a NULL there is refused by NOT NULL, above.)"
+echo "  (capability_industry_measures_source_class_known allows a NULL class by design: a draft claim has none, which Test 1 requires; an approval with a NULL class is refused by _approved_has_source, above. _status_known and _no_figure read NOT NULL columns (_no_figure reads status and claim): a NULL there is refused by NOT NULL, above.)"
 
 step "8. The paste path: the prompt from live rows, the import immutable, a result names its prompt, acceptance per field"
 CODE="$(post /api/catalog/research-prompts '{}')"
@@ -535,10 +555,10 @@ refused_sql "CR2 control: an approved claim's source class is not changed" "$CR2
 CT="UPDATE capability_industry_measures SET claim = claim || ' (amended)' WHERE id = '$CLAIM';"
 D="$(refused_sql "CT" "$CT" "words never change" "$(cat "$W/guard_noct.sql")")"; case "$D" in FAIL*) ok "CT: the claim-text freeze off → caught: an approved claim's words changed" ;; *) bad "CT: not caught: $D" ;; esac
 refused_sql "CT control: a claim's words never change" "$CT" "words never change" | lines_of
-# CF — the figure check off.
-CF="INSERT INTO capability_industry_measures (capability_id, industry_measure_id, claim, claimed_by_person_id) VALUES ('$CAP', '$M2', 'Lifts the rate by 12 percent.', '$S');"
-D="$(refused_sql "CF" "$CF" capability_industry_measures_no_figure "ALTER TABLE capability_industry_measures DROP CONSTRAINT capability_industry_measures_no_figure;")"; case "$D" in FAIL*) ok "CF: the figure check off → caught: a claim with a figure went in" ;; *) bad "CF: not caught: $D" ;; esac
-refused_sql "CF control: a claim with a figure is refused" "$CF" capability_industry_measures_no_figure | lines_of
+# CF — the figure check off: a draft carrying a figure (with its source) approved.
+CF="$(ACT_SQL approve capability_industry_measures "$FIG") UPDATE capability_industry_measures SET status = 'approved', approved_by_person_id = '$S', approved_at = now() WHERE id = '$FIG';"
+D="$(refused_sql "CF" "$CF" capability_industry_measures_no_figure "ALTER TABLE capability_industry_measures DROP CONSTRAINT capability_industry_measures_no_figure;")"; case "$D" in FAIL*) ok "CF: the figure check off → caught: a claim with a figure approved" ;; *) bad "CF: not caught: $D" ;; esac
+refused_sql "CF control: a claim with a figure is not approved" "$CF" capability_industry_measures_no_figure | lines_of
 # The database breaks were rolled back: the constraints and triggers are as hardened.
 [ "$(q "SELECT count(DISTINCT tgname) FROM pg_trigger WHERE NOT tgisinternal")" = "237" ] && [ "$(q "SELECT count(*) FROM pg_constraint WHERE conname IN ('offerings_source_class_known','offerings_ratified_has_source','capability_industry_measures_approved_has_source','capability_industry_measures_no_figure')")" = "4" ] \
   && [ "$(q "SELECT md5(prosrc) FROM pg_proc WHERE proname = 'lvrf_offerings_guard'")" = "$(q "SELECT md5(prosrc) FROM pg_proc WHERE proname = 'lvrf_offerings_guard'")" ] && ok "after the database breaks: 237 triggers and the four constraints in place (each break was rolled back)" || bad "after the database breaks: state differs"
@@ -589,6 +609,46 @@ const c1 = JSON.stringify(e(a)?.capabilities ?? null), c2 = JSON.stringify(e(a2)
 const ok = c1 !== 'null' && c1 !== '[]' && c1 === c2;
 console.log(`${ok ? 'PASS' : 'FAIL'}  the catalog lists the version as running through the same capabilities as the entry it replaced (${c2})${ok ? '' : ' — was ' + c1}`);
 JS
+
+step "14. Prod's 158e3bfc on the 26 Nov copy (S1's claim, carrying a figure): 0057 applies; the claim stays a draft, byte-equal; approving it is refused by route and by SQL (CN); it can be retired"
+# D5 binds at approval (Gate A ruling, Brad, 9 Dec 2026, option A). The copy at 0056 by main's restore, as in step 2.
+DUMP26="${CATALOG_DUMP26:-$HOME/lvrf-backups/lvrf-pre-os-20261126T161631Z.dump}"
+FC=158e3bfc-85fb-4ef7-b6ee-0d8bb2962cdb
+stop_port "$PORT"; sleep 1
+[ -n "${KEEP_DB:-}" ] || dropdb --if-exists "$VERIFY_DB"
+VERIFY_DB=lvrf_verifycatalog26; VERIFY_URL="${LOCAL_URL%/*}/${VERIFY_DB}"
+PRODCOPY_AT_MAIN=1
+(cd "$W/main" && ./scripts/restore_prod_copy.sh "$DUMP26") > "$W/restore_main26.log" 2>&1 \
+  && ok "$(basename "$DUMP26") restored by main's restore_prod_copy.sh" || { bad "main's 26 Nov restore: $(tail -3 "$W/restore_main26.log")"; exit 1; }
+dropdb --if-exists "$VERIFY_DB"
+make_clone "$VERIFY_DB" lvrf_prodcopy && ok "cloned to $VERIFY_DB" || { bad "clone 26"; exit 1; }
+./scripts/restore_prod_copy.sh "$DUMP" > "$W/restore_branch26.log" 2>&1 && PRODCOPY_AT_MAIN="" \
+  && ok "lvrf_prodcopy restored again by this checkout ($(basename "$DUMP"))" || { bad "this checkout's restore: $(tail -3 "$W/restore_branch26.log")"; exit 1; }
+[ "$(q "SELECT count(*) FROM drizzle.__drizzle_migrations")" = "57" ] && ok "the 26 Nov clone is at 0056 (57 migrations)" || bad "migrations: $(q "SELECT count(*) FROM drizzle.__drizzle_migrations")"
+ROW0="$(q "SELECT md5(to_jsonb(x)::text) FROM capability_industry_measures x WHERE id = '$FC'")"
+[ -n "$ROW0" ] && [ "$(q "SELECT (strpos(claim, '(98% LTM at Q1 FY2027)') > 0)::text FROM capability_industry_measures WHERE id = '$FC'")" = "true" ] \
+  && ok "158e3bfc on the copy, carrying a figure: \"$(q "SELECT left(claim, 120) FROM capability_industry_measures WHERE id = '$FC'")…\"" || { bad "158e3bfc not found as expected"; exit 1; }
+migrate_clone "$VERIFY_DB" > "$W/migrate26.log" 2>&1 && psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/ownership.sql > /dev/null 2>&1 \
+  && psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/hardening.sql > "$W/harden26.log" 2>&1 \
+  && ok "0057 applied to the 26 Nov copy as lvrf_migrate, then ownership.sql and hardening.sql (at 154eda5 it stopped on this row)" || { bad "0057 on the 26 Nov copy: $(grep -m2 -E 'ERROR|error' "$W/migrate26.log" "$W/harden26.log")"; exit 1; }
+[ "$(q "SELECT count(*) FROM drizzle.__drizzle_migrations")" = "58" ] && ok "58 migrations" || bad "migrations: $(q "SELECT count(*) FROM drizzle.__drizzle_migrations")"
+NEWC="ARRAY['citation','source_class','status','approved_by_person_id','approved_at','retired_by_person_id','retired_at','retirement_reason']"
+[ "$(q "SELECT md5((to_jsonb(x) - $NEWC)::text) FROM capability_industry_measures x WHERE id = '$FC'")" = "$ROW0" ] \
+  && [ "$(q "SELECT status || '|' || (citation IS NULL) || '|' || (source_class IS NULL) || '|' || (approved_by_person_id IS NULL) FROM capability_industry_measures WHERE id = '$FC'")" = "draft|true|true|true" ] \
+  && ok "158e3bfc byte-equal apart from the new columns ($ROW0), a draft with no source" || bad "158e3bfc changed by 0057"
+ROW1="$(q "SELECT md5(to_jsonb(x)::text) FROM capability_industry_measures x WHERE id = '$FC'")"
+start_server && ok "this branch's server on the 26 Nov clone" || { bad "server 26: $(tail -5 "$W/server_$PORT.log")"; exit 1; }
+refused_route "approving 158e3bfc is refused (route; CN)" "/api/capability-claims/$FC/approve" '{}' capability_industry_measures "$FC" "$S" 422
+grep -q "carries a figure" "$W/r.json" && ok "  ...the refusal names the figure, not the missing source" || bad "  ...refusal: $(head -c 300 "$W/r.json")"
+CN="$(ACT_SQL record_source capability_industry_measures "$FC") UPDATE capability_industry_measures SET citation = 'Verification source (fixture, not a source), rolled back.', source_class = 'published_catalog' WHERE id = '$FC'; $(ACT_SQL approve capability_industry_measures "$FC") UPDATE capability_industry_measures SET status = 'approved', approved_by_person_id = '$S', approved_at = now() WHERE id = '$FC';"
+refused_sql "approving 158e3bfc by SQL, with a source, is refused (CN)" "$CN" capability_industry_measures_no_figure | lines_of
+D="$(refused_sql "CN" "$CN" capability_industry_measures_no_figure "ALTER TABLE capability_industry_measures DROP CONSTRAINT capability_industry_measures_no_figure;")"; case "$D" in FAIL*) ok "CN: the figure check off → caught: 158e3bfc approved" ;; *) bad "CN: not caught: $D" ;; esac
+refused_sql "CN control: 158e3bfc is not approved" "$CN" capability_industry_measures_no_figure | lines_of
+[ "$(q "SELECT md5(to_jsonb(x)::text) FROM capability_industry_measures x WHERE id = '$FC'")" = "$ROW1" ] && ok "158e3bfc byte-equal after the refusals and the break (rolled back)" || bad "158e3bfc changed"
+CODE="$(post "/api/capability-claims/$FC/retire" '{"reason":"§43 verification: retired on a throwaway clone of the 26 Nov copy."}')"
+[ "$CODE" = "200" ] && [ "$(q "SELECT status || '|' || (retired_by_person_id = '$S') || '|' || (retired_at IS NOT NULL) FROM capability_industry_measures WHERE id = '$FC'")" = "retired|true|true" ] \
+  && [ "$(q "SELECT md5((to_jsonb(x) - $NEWC)::text) FROM capability_industry_measures x WHERE id = '$FC'")" = "$ROW0" ] && [ "$(acts_on capability_industry_measures "$FC" retire)" = "1" ] \
+  && ok "158e3bfc can be retired (by the steward, with its act; on the clone only)" || bad "retire 158e3bfc -> $CODE $(head -c 300 "$W/r.json")"
 
 PASS="$(grep -c P "$TALLY_FILE" || true)"; FAIL="$(grep -c F "$TALLY_FILE" || true)"; rm -f "$TALLY_FILE"
 echo

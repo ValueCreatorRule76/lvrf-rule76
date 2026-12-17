@@ -233,7 +233,7 @@ restore "$AER"; restart_server
 for f in "${EDITED[@]}"; do cmp -s "$W/$(basename "$f").orig" "$f" && ok "$f byte-identical to before the run" || bad "$f differs"; done
 node scripts/check_plain_words.mjs > "$W/plain.log" 2>&1 && ok "plain words: $(tail -1 "$W/plain.log")" || bad "plain words: $(grep -m3 HIT "$W/plain.log")"
 PLAIN="$(DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_plain_refusals.ts 2>&1 | tail -1 || true)"
-printf '%s' "$PLAIN" | grep -qE "^165 CHECKs in the database: 165 with a plain sentence, 0 without; 0 stale" && ok "$PLAIN" || bad "plain sentences: $PLAIN"
+printf '%s' "$PLAIN" | grep -qE "^175 CHECKs in the database: 175 with a plain sentence, 0 without; 0 stale" && ok "$PLAIN" || bad "plain sentences: $PLAIN"
 cover "$LOG" 'evidence_published_figure_class_known holds' 'the ruled table, word for word' 'a vendor publication on another account, no class' 'a class on your own company' 'the class changed after recording' \
   'a vendor publication without a class -> 422' 'superseded with its class' "the outcome's evidence" 'record: the confirmation names the class' 'record: the two lines pass contrast' 'filing: a public filing offers the class' \
   'supersede: the successor' "own: on your own company's account" 'w6: a vendor publication offers' 'phone: record: at 390, no sideways scroll' 'B1: ' 'B2: ' 'B3: ' 'B4: '
