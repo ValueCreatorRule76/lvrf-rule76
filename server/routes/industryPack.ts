@@ -3,6 +3,7 @@ import type { Pool } from 'pg';
 import { isUuid } from './params.js';
 import { actorTenantId } from '../lib/tenantScope.js';
 import { respondServerError } from '../lib/serverError.js';
+import { CURRENT_OFFERING } from '../lib/currentOffering.js';
 
 /**
  * LVRF 2.0 item 5, industry packs — the read side. Two GET routes: every
@@ -184,7 +185,7 @@ export function industryPackRouter(pool: Pool): Router {
                     'basis', lo.basis, 'linked_by', lp.full_name, 'linked_at', lo.linked_at,
                     'withdrawn_at', lo.retired_at, 'withdrawn_by', lr.full_name, 'withdrawal_reason', lo.retirement_reason)
                     ORDER BY lo.retired_at IS NOT NULL, o.name, lo.linked_at)
-                    FROM lever_offerings lo JOIN offerings o ON o.id = lo.offering_id JOIN persons lp ON lp.id = lo.linked_by_person_id
+                    FROM lever_offerings lo JOIN offerings o ON o.id = ${CURRENT_OFFERING('lo.offering_id')} JOIN persons lp ON lp.id = lo.linked_by_person_id
                     LEFT JOIN persons lr ON lr.id = lo.retired_by_person_id
                    WHERE lo.value_lever_id = l.id), '[]') AS solutions
            FROM value_levers l JOIN persons p ON p.id = l.proposed_by_person_id

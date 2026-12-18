@@ -312,7 +312,7 @@ function EvidenceRow({ e, institutionId, steward, onDone, ownCompany }: { e: Row
   const current = e.superseded_by_id === null;
   const withdrawals = current && (live.length > 0 || (e.source_verified && !e.citation_resolved));
   return (
-    <li className={'border-b border-rule-soft py-2.5 last:border-b-0' + (muted ? ' opacity-70' : '')} data-testid="account-evidence-row" data-evidence={e.id} data-muted={String(muted)}>
+    <li className={'border-b border-rule-soft py-2.5 last:border-b-0'} data-testid="account-evidence-row" data-evidence={e.id} data-muted={String(muted)}>
       <div className="flex flex-wrap items-baseline gap-2">
         <Badge tone={e.source_verified ? 'healthy' : 'warning'}>{e.source_verified ? 'Source-verified' : 'Not source-verified'}</Badge>
         {e.simulated && <Badge tone="neutral">Simulated</Badge>}

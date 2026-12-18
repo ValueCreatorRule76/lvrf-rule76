@@ -73,6 +73,8 @@ const setField = (scopeExpr, labelText, value) => ev(`(()=>{
   Object.getOwnPropertyDescriptor(proto,'value').set.call(el,${JSON.stringify(value)});
   el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new Event('change',{bubbles:true})); return true })()`);
 const click = (scopeExpr, label) => ev(`(()=>{const root=${scopeExpr}||document;const el=[...root.querySelectorAll('button')].find(e=>e.textContent.includes(${JSON.stringify(label)}));if(!el||el.disabled)return false;el.click();return true})()`);
+// D1 item 10 (§44): "Record the erratum" shows every field before it records; the steward confirms, as the person would.
+const confirmYes = async () => { await sleep(350); return ev(`(()=>{const y=[...document.querySelectorAll('[data-testid=form-confirm-yes]')].find(b=>b.offsetParent!==null);if(!y)return false;y.click();return true})()`); };
 const runReady = `!!document.querySelector('[data-testid=run-page] h1')`;
 const walkReady = `!!document.querySelector('[data-testid=w6]')`;
 const povReady = `!!document.querySelector('[data-testid=pov] h1')`;
@@ -115,6 +117,7 @@ if (MODE === 'acts') {
   await setField(ef, 'What is right', "It supports the impact basis only; the baseline rests on the account's own filing.");
   await setField(ef, 'Why it is recorded', "Verification: Brad's C1 ruling, point 1 — the sealed run stays as sealed.");
   check(await click(ef, 'Record the erratum'), 'the steward submits "Record the erratum"');
+  check(await confirmYes(), '  ...and confirms it, every field shown');
   check(await waitFor(`!!document.querySelector('[data-testid=banner-erratum]')`), 'the page reloads with the erratum banner');
 }
 
@@ -183,6 +186,7 @@ if (MODE === 'supersede') {
   check(!(await click(ef, 'Record the erratum')), 'without a reason for superseding, the form does not submit');
   await setField(ef, 'Why the earlier erratum is superseded', "Verification: the first erratum's wording was a draft.");
   check(await click(ef, 'Record the erratum'), 'with it, the steward submits');
+  check(await confirmYes(), '  ...and confirms it, every field shown');
   check(await waitFor(`(${shown})?.textContent.includes('It supersedes the erratum recorded')`), 'the page reloads with the superseding erratum');
   const b = await ev(`(${shown}).querySelector('[data-testid=banner-erratum]').textContent`);
   check(await ev(`(${shown}).querySelectorAll('[data-testid=banner-erratum]').length`) === 1 && b.includes("because: Verification: the first erratum's wording was a draft.") && b.includes('The sealed record below is unchanged.'),

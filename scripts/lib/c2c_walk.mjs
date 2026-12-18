@@ -99,10 +99,13 @@ if (MODE === 'erratum1') {
   await setField(ef, 'Why it is recorded', 'Verification: the erratum for the fixture correction (C2c).');
   await sleep(200);
   const before = posted('/errata');
+  // D1 item 10 (§44): "Record the erratum" shows every field first; the double click is on its Confirm.
+  await ev(`(()=>{const b=[...document.querySelectorAll('[data-testid=record-erratum] button')].find(e=>e.textContent.includes('Record the erratum'));b.click();return true})()`);
+  await waitFor(`!!document.querySelector('[data-testid=record-erratum] [data-testid=form-confirm-yes]')`, 5000);
   // Two clicks in one task, before React re-renders: a double click.
-  await ev(`(()=>{const b=[...document.querySelectorAll('[data-testid=record-erratum] button')].find(e=>e.textContent.includes('Record the erratum'));b.click();b.click();return true})()`);
+  await ev(`(()=>{const b=document.querySelector('[data-testid=record-erratum] [data-testid=form-confirm-yes]');b.click();b.click();return true})()`);
   await waitFor(`!!document.querySelector('[data-testid=banner-erratum]')`, 8000); await sleep(1500);
-  check(posted('/errata') - before === 1, 'a double click on "Record the erratum" sends one request', `${posted('/errata') - before} sent`);
+  check(posted('/errata') - before === 1, 'a double click on "Record the erratum"\'s Confirm sends one request', `${posted('/errata') - before} sent`);
 }
 
 if (MODE === 'withdraw' || MODE === 'confirm0') {

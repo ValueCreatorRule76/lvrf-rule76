@@ -81,7 +81,7 @@ function readEdits(body: Record<string, unknown>): Partial<Record<writer.Editabl
     if (k === 'family' && !(OFFERING_FAMILIES as readonly string[]).includes(t)) issues.push(`body.family must be one of: ${OFFERING_FAMILIES.join(', ')}`);
     if (k === 'evidence_class' && !(OFFERING_EVIDENCE_CLASSES as readonly string[]).includes(t)) issues.push(`body.evidence_class must be one of: ${OFFERING_EVIDENCE_CLASSES.join(', ')}`);
     if (k === 'verification_source' && !(OFFERING_VERIFICATION_SOURCES as readonly string[]).includes(t)) issues.push(`body.verification_source must be one of: ${OFFERING_VERIFICATION_SOURCES.join(', ')}`);
-    if (k === 'description' && FIGURE.test(t)) issues.push('body.description carries a figure (a percentage or an amount of money). A catalog entry says what the offering is and how it works, never a result.');
+    if (k === 'description' && FIGURE.test(t)) issues.push('The description carries a figure (a percentage or an amount of money). A catalog entry says what the offering is and how it works, never a result.');
     out[k] = t;
   }
   if (issues.length) throw new ValidationError(issues);

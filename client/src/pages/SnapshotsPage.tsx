@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useFrameAccount } from '../components/accountFocusContext';
 import { apiFetch } from '../api/http';
@@ -8,6 +8,8 @@ import { Card, Badge } from '../components/workbench/Card';
 import { SystemExerciseLine, type SystemExerciseMark } from '../components/SystemExercise';
 import { CaseSealed, type SealedCase } from '../components/snapshots/CaseSealed';
 import { ConfidenceCurve } from '../components/snapshots/ConfidenceCurve';
+import { Arrow } from '../components/Arrow';
+import { KeepDates } from '../components/print/KeepDates';
 
 interface SnapRun {
   id: string; run_number: number; locked_at: string | null; locked_by: string | null; lock_reason: string | null;
@@ -40,27 +42,29 @@ function Changed({ from, to }: { from: SnapRun; to: SnapRun }) {
   if (c === null) return <p className="m-0 text-[11.5px] text-ink-45">loading</p>;
   if (c === 'error') return <p className="m-0 text-[11.5px] text-ink-70" data-testid="changed-unavailable">Couldn&apos;t compare run {from.run_number} with run {to.run_number}.</p>;
   const d = c.case;
-  const lines: string[] = [];
+  const lines: ReactNode[] = [];
   if (d.sealed === 'both') {
     for (const h of d.hypotheses?.added ?? []) lines.push(`Hypothesis stated: “${h.statement}”`);
     for (const h of d.hypotheses?.removed ?? []) lines.push(`Hypothesis no longer sealed: “${h.statement}”`);
     for (const h of d.hypotheses?.changed ?? []) lines.push(`“${h.statement.slice(0, 60)}”: ${h.what.join('; ')}`);
     for (const k of d.offerings?.added ?? []) lines.push(`Offering added: ${k}`);
     for (const k of d.offerings?.removed ?? []) lines.push(`Offering removed: ${k}`);
-    for (const s of d.summaries ?? []) lines.push(`Summary (${s.lens}): version ${s.from_version ?? 'none'} → ${s.to_version ?? 'none'}`);
+    for (const s of d.summaries ?? []) lines.push(<>Summary ({s.lens}): version {s.from_version ?? 'none'} <Arrow /> {s.to_version ?? 'none'}</>);
     if (d.pack_entry?.changed) lines.push('The pack entry changed (its fingerprint differs)');
-    if (d.marker?.changed) lines.push(`Marker: ${d.marker.from ?? 'none'} → ${d.marker.to ?? 'none'}`);
+    if (d.marker?.changed) lines.push(<>Marker: {d.marker.from ?? 'none'} <Arrow /> {d.marker.to ?? 'none'}</>);
     if (d.findings && (d.findings.added || d.findings.removed)) lines.push(`Findings: ${d.findings.added} added, ${d.findings.removed} removed`);
   }
   for (const e of d.evidence.added) lines.push(`Evidence sealed: ${e.summary} (${e.supports.replace(/_/g, ' ')})`);
   for (const e of d.evidence.removed) lines.push(`Evidence no longer sealed: ${e.summary} (${e.supports.replace(/_/g, ' ')})`);
   return (
+    <KeepDates>
     <div className="text-[11.5px]" data-testid="changed" data-sealed={d.sealed}>
-      <p className="m-0 text-ink-70">Run {from.run_number} → run {to.run_number}: {c.confidence.score_from} → {c.confidence.score_to} / 100 ({c.confidence.delta > 0 ? '+' : ''}{c.confidence.delta}). {c.model.comparable ? '' : c.model.note}</p>
+      <p className="m-0 text-ink-70">Run {from.run_number} <Arrow /> run {to.run_number}: {c.confidence.score_from} <Arrow /> {c.confidence.score_to} / 100 ({c.confidence.delta > 0 ? '+' : ''}{c.confidence.delta}). {c.model.comparable ? '' : c.model.note}</p>
       {d.note && <p className="m-0 text-ink-45" data-testid="changed-note">{d.note}</p>}
       {d.sealed === 'both' && lines.length === 0 && <p className="m-0 text-ink-45" data-testid="changed-none">Nothing in the sealed case changed.</p>}
       {lines.length > 0 && <ul className="m-0 list-disc pl-5 text-ink-70">{lines.map((l, i) => <li key={i}>{l}</li>)}</ul>}
     </div>
+    </KeepDates>
   );
 }
 
@@ -100,6 +104,7 @@ export function SnapshotsPage() {
   );
   const chosenA = locked.find((r) => r.id === pick.a), chosenB = locked.find((r) => r.id === pick.b);
   return (
+    <KeepDates>
     <div className="min-h-screen bg-offwhite print:min-h-0 print:bg-white" data-testid="snapshots">
       <div className="print:hidden">{banners}</div>
       <table className="block w-full border-collapse print:table print:table-fixed">
@@ -151,5 +156,6 @@ export function SnapshotsPage() {
         </td></tr></tbody>
       </table>
     </div>
+    </KeepDates>
   );
 }

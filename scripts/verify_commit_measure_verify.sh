@@ -301,8 +301,9 @@ export ENG NEXT="$(q "SELECT coalesce(max(run_number), 0) + 1 FROM value_runs WH
 export N5="Skillsoft's own case as it stands: the published DRR baseline of 98%, no committed target, no measured actual."
 export S5="Skillsoft 8-K Ex. 99.1, Q1 FY2027 release (9 Jun 2026)"
 export L6="Skillsoft's own case as it stands, locked as the record its value case and its print are read from."
-# M9: card 05's run controls hidden on the tenant's own account: the walk cannot perform act 5.
-edit "$INSTPAGE" "{view.institution.is_tenant_self && <EngagementRuns" "{false && <EngagementRuns"
+# M9: card 05's run controls hidden on the tenant's own account: the walk cannot perform act 5. (§44 item 8: SelfAccount
+# renders only the tenant's own account, so its always-true guard went; the break removes the controls themselves.)
+edit "$INSTPAGE" "                <EngagementRuns engagementId={e.id} onChanged={refresh} />" "                {null}"
 sleep 6
 cw runacts > "$W/m9.out" 2>&1 || true
 grep -q "FAIL  card 05: the tenant's own engagement offers" "$W/m9.out" && ok "M9: card 05's run controls hidden → caught: act 5 cannot be performed through the page" || bad "M9: $(grep -c FAIL "$W/m9.out")"

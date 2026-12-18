@@ -123,7 +123,7 @@ function ShareForReview({ vc, notSteward, onDone }: { vc: CaseRef; notSteward?: 
     <div className="mt-2 border-t border-rule-soft pt-2" data-testid="share">
       <GovernedForm<{ record_document_id: string }>
         path={`/api/value-runs/${vc.run.id}/share-for-review`} provenanceLabel="What this records" disabledReason={blocked}
-        provenance={<p className="m-0 text-[12.5px] text-ink">That you shared run {vc.run.run_number} for review as an outside-in hypothesis: who, with whom, when, the run and its hash. <strong>It never changes the run or its verification</strong>, and is allowed only while both banners print. Check the printed PDF against the record first (checklist stage 10).</p>}
+        provenance={<p className="m-0 text-[12.5px] text-ink">That you shared run {vc.run.run_number} for review as an outside-in hypothesis: who, with whom, when, the run and its hash. <strong>It never changes the run or its verification</strong>, and is allowed only while both banners print. Check the printed PDF against the record first.</p>}
         fields={<label className="block"><span className={L}>Shared with</span><input className={I} value={withWhom} onChange={(e) => setWithWhom(e.target.value)} data-testid="share-with" /></label>}
         confirm={<span data-testid="confirm-text">Record that run {vc.run.run_number} of {vc.account.name} ({vc.lens === 'cfo' ? 'CFO lens' : 'general'}, record hash {vc.run.payload_hash.slice(0, 12)}…) was shared for review as an outside-in hypothesis with {withWhom.trim()}.</span>}
         canSubmit={unmet.length === 0} unmet={unmet}

@@ -7,8 +7,10 @@ import { useActor } from '../actor/ActorContext';
 // not form chrome. Exported so every field this form renders (and every
 // future GovernedForm caller) shares one focus treatment rather than each
 // inventing its own.
+// §44 item 5: the ring is gold-ink, not gold. Gold on white is 2.40:1, under the 3:1 WCAG 1.4.11 asks of a focus
+// indicator; gold-ink is 5.04:1 on white and about 3.9:1 on ink, so one ring serves both surfaces.
 export const FOCUS_RING =
-  'outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold';
+  'outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-ink';
 
 /**
  * The primitive every governed write in this client is built on. It owns
@@ -139,7 +141,7 @@ export function GovernedForm<T>({
       )}
 
       <fieldset disabled={!actor || blockedLocally} className="m-0 min-w-0 border-0 p-0">
-        <div className="mb-4 border border-rule bg-rule-soft px-3 py-3">
+        <div className="mb-4 border border-rule bg-white px-3 py-3">
           <span className="mb-2 block text-[10px] font-semibold uppercase tracking-[.16em] text-gold-ink">
             {provenanceLabel}
           </span>

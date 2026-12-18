@@ -60,7 +60,7 @@ if (SECTIONS.includes('roles')) {
   check((await unmet(form)) === '', 'roles: a name alone leaves nothing unmet (no email needed)', await unmet(form));
   await set(form, 'person-add-name', E.DUP_TYPED); await sleep(300);
   const w = await ev(`${form}?.querySelector('[data-testid=person-same-name]')?.textContent ?? null`);
-  check(w !== null && w.includes(E.DUP_WHO) && w.includes('is already recorded at this account.'), `roles: "${E.DUP_TYPED}" shows ${E.DUP_WHO}, already recorded`, w);
+  check(w !== null && w.includes(E.DUP_WARN) && w.includes('is already recorded at this account.'), `roles: "${E.DUP_TYPED}" shows ${E.DUP_WARN}, already recorded`, w);
   check((await unmet(form)).includes('choose them, or confirm this is a different person'), 'roles: until answered, the form will not submit, and says why', await unmet(form));
   await ev(`${form}?.querySelector('[data-testid=person-same-choose]')?.click()`); await sleep(500);
   const chosen = await ev(`${card}?.querySelector('[data-testid=customer-role-form] select')?.value ?? null`);

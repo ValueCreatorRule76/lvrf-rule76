@@ -198,7 +198,7 @@ export function valueOutcomesRouter(pool: Pool): Router {
       if (metricOwnerPersonId !== undefined) {
         const ownerTenant = await personTenantId(client, metricOwnerPersonId);
         if (ownerTenant === null || isOtherTenant(req, ownerTenant, { table: 'persons', id: metricOwnerPersonId })) {
-          res.status(422).json({ message: `body.metric.owner_person_id not found: ${metricOwnerPersonId}` });
+          res.status(422).json({ message: 'The owner chosen is not a current person on the record. Reload the page and choose again.' });
           return;
         }
       }

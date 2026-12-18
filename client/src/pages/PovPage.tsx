@@ -20,6 +20,7 @@ import { HypothesisItem, SummaryItem } from '../components/PovAuthoring';
 import { ShortId } from '../components/ShortId';
 import { PrintClose, PrintCover, PrintRecordLine } from '../components/print/PrintFamily';
 import { KICKER_PRINT } from '../components/print/printText';
+import { KeepDates } from '../components/print/KeepDates';
 
 /**
  * O2 — the account POV (/accounts/:id/pov): the document a value engineer
@@ -118,6 +119,7 @@ function StageBars({ pov }: { pov: Pov }) {
 function Confidence({ pov }: { pov: Pov }) {
   const runs = pov.engagements.filter((e) => e.latest_locked_run);
   return (
+    <KeepDates>
     <div className="min-w-[220px] border border-ink bg-white px-4 py-3" data-testid="confidence">
       <span className={KICKER}>Computed confidence</span>
       {runs.length === 0
@@ -134,6 +136,7 @@ function Confidence({ pov }: { pov: Pov }) {
           </p>
         ))}
     </div>
+    </KeepDates>
   );
 }
 
@@ -150,6 +153,7 @@ function Chain({ h, o }: { h: PovHypothesis; o: PovOutcome | undefined }) {
       detail: o ? (o.source_verified ? `verified by ${o.verified_by}` : o.actual_value !== null ? 'actual not verified' : 'no actual yet') : undefined },
   ];
   return (
+    <KeepDates>
     <ol className="m-0 flex list-none flex-col border border-ink bg-white p-0 sm:flex-row sm:[&>li]:flex-1" data-testid="chain">
       {cells.map((c, i) => (
         <li key={c.label} className={'flex flex-col gap-1 px-3 py-3 ' + (i < cells.length - 1 ? 'border-b border-rule sm:border-b-0 sm:border-r ' : '') + (c.value === null ? 'bg-offwhite' : '')}
@@ -160,6 +164,7 @@ function Chain({ h, o }: { h: PovHypothesis; o: PovOutcome | undefined }) {
         </li>
       ))}
     </ol>
+    </KeepDates>
   );
 }
 
@@ -183,6 +188,7 @@ function OutcomeDetail({ o }: { o: PovOutcome }) {
   const vendorClaims = o.evidence.filter((e) => e.kind === 'vendor_publication');
   const other = o.evidence.filter((e) => e.kind !== 'vendor_publication');
   return (
+    <KeepDates>
     <div className="flex flex-col gap-4 sm:flex-row sm:[&>*]:flex-1 sm:[&>*]:min-w-0" data-testid="outcome">
       <div className="border border-rule bg-white px-4 py-3">
         <span className={KICKER}>{o.metric_name}</span>
@@ -243,6 +249,7 @@ function OutcomeDetail({ o }: { o: PovOutcome }) {
         )}
       </div>
     </div>
+    </KeepDates>
   );
 }
 
@@ -309,6 +316,7 @@ export function PovPage() {
     // EVERY printed page (CLAUDE.md: every printed page carries the disclosure
     // banner and the run's hash). Real table elements, not CSS-table divs:
     // Chrome repeats only <thead>/<tfoot>. On screen they are plain blocks.
+    <KeepDates>
     <div className="min-h-screen bg-offwhite print:min-h-0 print:bg-transparent" data-testid="pov">
       <div className="print:hidden"><Banners pov={pov} /></div>
       {/* S3 (§22): the record line (the footer's lines, word for word) at the foot of every page, with every engagement's
@@ -409,6 +417,7 @@ export function PovPage() {
       </td></tr></tbody>
       </table>
     </div>
+    </KeepDates>
   );
 }
 
@@ -420,6 +429,7 @@ function LockedRuns({ pov }: { pov: Pov }) {
   const sealed = pov.engagements.filter((e) => e.locked_runs.length > 0);
   if (sealed.length === 0) return <p className="m-0 border border-dashed border-ink-45 bg-white px-4 py-3 text-[13px] text-ink-45">No locked run yet. A locked run is never rewritten.</p>;
   return (
+    <KeepDates>
     <ul className="m-0 list-none border border-rule bg-white p-0" data-testid="locked-runs">{sealed.flatMap((e) => {
       // C3b (Brad, 27 Oct 2026): the headline run is the latest unmarked one; a marked run is never "the latest".
       const unmarked = e.locked_runs.filter((r) => !r.system_exercise);
@@ -447,6 +457,7 @@ function LockedRuns({ pov }: { pov: Pov }) {
           </button>
         </li>)];
     })}</ul>
+    </KeepDates>
   );
 }
 

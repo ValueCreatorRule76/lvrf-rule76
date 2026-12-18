@@ -19713,3 +19713,18 @@ a source and a ratification are steward acts with their rows, and a value case s
 outcome's capability as "Skillsoft's claim, not a result", on screen only. **One wording item from Gate B goes to 3.1,
 D1:** the catalog's "A source with no class recorded" (`client/src/api/catalog.ts:60`) reads better as "Source
 recorded before source types (1 Aug 2026)".
+
+### Ops: the box restarted for its kernel updates; Postgres 16.16 — 17 Dec 2026 (UTC)
+
+Brad restarted `srv1862778` for the pending kernel updates (up since 13:15:13 UTC; kernel `6.8.0-155-generic`). After
+it: `lvrf-api` and `lvrf-research` active; health ok (`origin_check` configured, `actor_header` off, `ai_research`
+off); https 401. No gate was running. Read afterwards (read-only, as `lvrf_app`, LVRF key only): HEAD `267f73f`, 58
+migrations, 237 triggers with none disabled, data checksums on, and **Postgres 16.16** (`16.16-0ubuntu0.24.04.1`,
+started 13:15:32 UTC): an unattended minor update that took effect at this restart. `CLAUDE.md`'s stack line still
+reads 16.15, for Brad's ruling. Node 24.22.3 and npm 11.19.1 on the box and the Mac; the Mac's Postgres is 16.14.
+
+### A procedural rule: no offering gets a second version until block D2 ships (Brad, 17 Dec 2026)
+
+At §44's approval (D2) Brad moved `lvrf_case_chain`'s forward walk to block D2: today a run seals an offering link's
+original row, not the offering's current version. **Until D2 ships, no offering gets a second version** on prod, so no
+run can seal a superseded offering. The catalog's "Draft a new version…" confirmation says so in one line (§44).

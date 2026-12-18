@@ -13,8 +13,8 @@
 //     war        items 3, 6 and 10 with one member: no dash or bare score in the tiles; the gap sentence; the asks on its
 //                row (1280) and its card (390)
 //     pack       item 7: the wording, short headings, the full name word for word, the contents list, citations not mono
-//     case       item 13: the value case printed by its Print button: the record line's dates held by U+2060 (the PDF is
-//                checked by the shell)
+//     case       item 13: the value case printed by its Print button: each of the record line's dates whole within one
+//                row of the margin box, with no joiner character (§44 item 3; the PDF is checked by the shell)
 //
 // Env: VITE_PORT CDP_PORT OUT S_EMAIL PW EXP (JSON from SQL) TAG.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -31,8 +31,8 @@ const MEANING = {
   misstated_finding: "One of this run's findings says something its sealed record doesn't support.",
   link_correction: 'Evidence links were corrected after the run was sealed; the sealed score stays as it was.',
 };
-const MEANING_ORDER = ['non_customer_credit', 'unsourced_figure', 'misstated_finding', 'link_correction'];
-const meaningsOf = (kinds) => MEANING_ORDER.filter((k) => kinds.includes(k)).map((k) => MEANING[k]).join(' ');
+// §44 item 2: the sentences follow the kinds in the order the expectations give them, the erratum line's own order.
+const meaningsOf = (kinds) => kinds.filter((k) => k in MEANING).map((k) => MEANING[k]).join(' ');
 const CODE_LIKE = ['curia_outside_in', 'curia_lot_acceptance', 'curia_validated', 'customer_zero', "Scott's: scotts_outide_in"];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const check = (c, m, d = '') => console.log(`${c ? 'PASS' : 'FAIL'}  ${TAG}: ${m}${!c && d ? ` — ${String(d).slice(0, 400)}` : ''}`);
@@ -266,8 +266,10 @@ if (SECTIONS.includes('case')) {
   await waitFor(`(document.querySelector('[data-testid=print-record-line]')?.dataset.recordLine ?? '').includes('print request')`, 15000); await sleep(800);
   const rl = await ev(`(()=>{const s=document.querySelector('[data-testid=print-record-line]');return s?{line:s.dataset.recordLine,css:s.textContent}:null})()`);
   const dates = (rl?.line ?? '').match(/\d{4}-\d{2}-\d{2}/g) ?? [];
-  const held = dates.every((d) => rl.css.includes(d.replace(/-/g, '-⁠')));
-  check(rl && dates.length > 0 && held && !/⁠/.test(rl.line), `case: the record line's ${dates.length} date(s) held by a word joiner after each hyphen in the margin box; the line as built has none`, JSON.stringify(rl?.css?.slice(0, 200)));
+  // §44 item 3: the code breaks the rows (CSS "\A ") only at " · " joints, so each date is whole in one row, and no joiner
+  // character is left anywhere.
+  const held = dates.every((d) => rl.css.includes(d));
+  check(rl && dates.length > 0 && held && !/[\u2060\u00a0]/.test(rl.css) && !/[\u2060\u00a0]/.test(rl.line), `case: the record line's ${dates.length} date(s) each whole within one row of the margin box, with no joiner character`, JSON.stringify(rl?.css?.slice(0, 200)));
   writeFileSync(`${E.OUT}/${TAG}_case.json`, JSON.stringify({ record_line: rl?.line ?? '' }));
   await send('Emulation.setEmulatedMedia', { media: 'print' }); await sleep(400);
   const r = await send('Page.printToPDF', { printBackground: true, preferCSSPageSize: true });

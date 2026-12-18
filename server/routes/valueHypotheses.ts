@@ -7,6 +7,7 @@ import { refuseUnknownFields } from '../lib/strictBody.js';
 import { isOtherTenant } from '../lib/tenantScope.js';
 import { requireSteward } from '../lib/stewardActs.js';
 import { respondServerError } from '../lib/serverError.js';
+import { CURRENT_OFFERING } from '../lib/currentOffering.js';
 
 /**
  * O2 (Outputs band, LVRF_PLAN §5; decisions O2-D1–D4) — value hypotheses,
@@ -162,12 +163,12 @@ export function hypothesisInstitutionRouter(pool: Pool): Router {
         `SELECT 1 FROM value_outcomes WHERE id = $1 AND institution_id = $2 AND deleted_at IS NULL AND superseded_by_id IS NULL`,
         [body.value_outcome_id, institutionId],
       );
-      if (!o) throw new UnknownIdError(['body.value_outcome_id: that outcome is not a current outcome of this account']);
+      if (!o) throw new UnknownIdError(['The outcome chosen is not a current outcome of this account. Reload the page and choose again.']);
       const { rows: [l] } = await client.query(
         `SELECT 1 FROM value_levers WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL AND superseded_by_id IS NULL`,
         [body.value_lever_id, tenantId],
       );
-      if (!l) throw new UnknownIdError(['body.value_lever_id: that lever is not current (withdrawn, superseded or unknown)']);
+      if (!l) throw new UnknownIdError(['The lever chosen: that lever is not current (withdrawn, superseded or unknown). Reload the page and choose again.']);
       // The chain, the author, the reference value and post hoc are the
       // database's to check and compute (value_hypotheses_guard).
       const { rows: [h] } = await client.query<{ id: string; reference_value: string; post_hoc: boolean; verdict: string }>(
@@ -238,13 +239,13 @@ export function hypothesisInstitutionRouter(pool: Pool): Router {
       const supersedes = isId(b.supersedes_id) ? b.supersedes_id : null;
       // A wrong supersedes_id is an id that is not this account's (P3: not recorded).
       if (current && supersedes && supersedes !== current.id) {
-        throw new UnknownIdError([`body.supersedes_id: that summary is not this account's current ${lens} summary`]);
+        throw new UnknownIdError([`The summary this replaces is no longer this account's current ${({ cfo: 'CFO', chro: 'CHRO', board: 'board', general: 'general' } as Record<string, string>)[lens] ?? lens} summary: another was recorded meanwhile. Reload the page.`]);
       }
       if (current && !supersedes) {
         throw new ConflictRefusal(`This account already has a current ${lens} summary; a new version names it in supersedes_id.`);
       }
       if (!current && supersedes) {
-        throw new UnknownIdError([`body.supersedes_id: that summary is not this account's current ${lens} summary`]);
+        throw new UnknownIdError([`The summary this replaces is no longer this account's current ${({ cfo: 'CFO', chro: 'CHRO', board: 'board', general: 'general' } as Record<string, string>)[lens] ?? lens} summary: another was recorded meanwhile. Reload the page.`]);
       }
       const { rows: [s] } = await client.query<{ id: string }>(
         `INSERT INTO executive_summaries (tenant_id, institution_id, value_run_id, lens, body, author_person_id, drafted_with_ai, drafting_tool, supersedes_id)
@@ -667,7 +668,7 @@ async function assemblePov(pool: Pool, req: Request, institutionId: string) {
              -- C2c: how many locked runs sealed this outcome (a correction or withdrawal changes none of them).
              (SELECT count(*)::int FROM value_runs r WHERE r.locked_at IS NOT NULL AND r.deleted_at IS NULL AND r.payload->>'valueOutcomeId' = vo.id::text) AS sealed_run_count,
              (SELECT coalesce(json_agg(json_build_object('offering_key', o.offering_key, 'name', o.name) ORDER BY o.name), '[]')
-                FROM offering_capabilities oc JOIN offerings o ON o.id = oc.offering_id WHERE oc.capability_id = c.id) AS offerings,
+                FROM offerings o WHERE o.id IN (SELECT ${CURRENT_OFFERING('oc.offering_id')} FROM offering_capabilities oc WHERE oc.capability_id = c.id)) AS offerings,
              vo.baseline_value::text, to_char(vo.baseline_measured_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS baseline_measured_on,
              vo.target_value::text, cp.full_name AS committed_by, to_char(vo.committed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS committed_on,
              -- C3: the committer's and verifier's customer-side roles with their sources, or why not.

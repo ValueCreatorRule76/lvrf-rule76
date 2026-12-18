@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react';
 import { LineageLink } from './LineageLink';
 import { Card, Badge } from './workbench/Card';
 import { GovernedForm, FOCUS_RING } from './GovernedForm';
+import { ConfirmFields, type ConfirmField } from './confirm/ConfirmFields';
+import { EVIDENCE_FIELD_LABEL } from './confirm/repeats';
+import { shortId } from '../lib/shortId';
 import type { InstitutionFact, InstitutionFactHistoryEntry, InstitutionFactKind } from '../api/institution';
 import { useEvidenceForm, type EvidenceFormChoice } from './EvidenceFormInput';
 import { EvidenceRestsOn, FigureCheckLine } from './EvidenceRestsOn';
@@ -153,6 +156,32 @@ function FactForm({
     ...(aiSourced === 'true' && !aiFieldsValid ? ['name the research query and tool'] : []),
   ];
 
+  // D1 item 10 (§44): every field as it will be sent, in full, with its count (S4's ConfirmFields).
+  const factConfirmFields = (): ConfirmField[] => {
+    const fb = evidenceForm.body() as { evidence_form?: string; quote_text?: string; how_read?: string;
+      locator?: { document: string; value: number; scale: string; table?: string; row?: string; column?: string } };
+    const loc = fb.locator;
+    return [
+      { label: 'Fact', value: kind === '' ? '' : KIND_LABEL[kind] },
+      ...(correcting ? [{ label: 'Why it is being corrected', value: reason }] : []),
+      { label: 'As of', value: asOf },
+      ...(numeric
+        ? [{ label: kind === 'headcount' ? 'People' : 'Amount', value: valueNumeric }, ...(kind === 'revenue' ? [{ label: 'Currency', value: currency.trim().toUpperCase() }] : [])]
+        : [{ label: kind === 'system' ? 'System' : 'Priority, as stated', value: valueText }]),
+      { label: 'Provenance', value: provenance },
+      { label: 'Evidence kind', value: evidenceKind === '' ? '' : label(EVIDENCE_KIND, evidenceKind) },
+      { label: 'What it rests on', value: fb.evidence_form === 'quote' ? 'A quote' : fb.evidence_form === 'locator' ? 'A located cell' : fb.evidence_form === 'statement' ? "A person's statement" : '' },
+      ...(fb.evidence_form === 'quote' ? [{ label: EVIDENCE_FIELD_LABEL.quote_text, value: fb.quote_text }] : []),
+      ...(loc ? [{ label: 'Document', value: loc.document }, { label: 'Value', value: String(loc.value) }, { label: 'Scale', value: loc.scale },
+        ...(loc.table ? [{ label: 'Table', value: loc.table }] : []), ...(loc.row ? [{ label: 'Row', value: loc.row }] : []), ...(loc.column ? [{ label: 'Column', value: loc.column }] : [])] : []),
+      ...(fb.evidence_form === 'quote' || fb.evidence_form === 'locator' ? [{ label: EVIDENCE_FIELD_LABEL.how_read, value: fb.how_read }] : []),
+      { label: 'Confidence (as you state it)', value: confidence },
+      { label: 'Source reference', value: sourceReference.trim() },
+      { label: 'Located by a model?', value: aiSourced === '' ? '' : aiSourced === 'true' ? 'Yes — AI-sourced' : 'No' },
+      ...(aiSourced === 'true' ? [{ label: 'Research query', value: researchQuery }, { label: 'Research tool', value: researchTool }] : []),
+    ];
+  };
+
   return (
     <GovernedForm<AddFactResponse>
       path={
@@ -165,6 +194,9 @@ function FactForm({
       }
       submitLabel={correcting ? 'Record correction' : 'Record fact'}
       canSubmit={canSubmit}
+      confirm={<ConfirmFields
+        lead={correcting ? <>Record a correction of fact {shortId(correcting.id)}. The earlier value is kept in the history.</> : <>Record a fact of account {shortId(institutionId)}.</>}
+        fields={factConfirmFields()} />}
       unmet={unmet}
       buildBody={() => ({
         ...(correcting ? { supersession_reason: reason } : { kind }),

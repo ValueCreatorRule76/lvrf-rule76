@@ -3,6 +3,7 @@ import { businessMetricName, type Run } from '../../types/run';
 import { Card, Badge } from './Card';
 import { fetchGaps, type AskType, type FetchGapsResult, type GapEntry } from '../../api/gaps';
 import { FOCUS_RING } from '../GovernedForm';
+import { KeepDates } from '../print/KeepDates';
 
 /**
  * A SHOPPING LIST, not a brief. Every word on this card comes from the
@@ -50,7 +51,7 @@ export function GapListCard({ run }: { run: Run }) {
     );
   }
 
-  return <GapListBody run={run} outcomeId={outcomeId} />;
+  return <KeepDates><GapListBody run={run} outcomeId={outcomeId} /></KeepDates>;
 }
 
 function GapListBody({ run, outcomeId }: { run: Run; outcomeId: string }) {
@@ -84,7 +85,7 @@ function GapListBody({ run, outcomeId }: { run: Run; outcomeId: string }) {
     );
   }
 
-  return <GapList run={run} gaps={result.gaps} />;
+  return <KeepDates><GapList run={run} gaps={result.gaps} /></KeepDates>;
 }
 
 // On screen this list sits beside the metric, the score, the refusal
@@ -186,6 +187,7 @@ function CopyAsTextButton({ text }: { text: string }) {
 
 function GapList({ run, gaps }: { run: Run; gaps: GapEntry[] }) {
   return (
+    <KeepDates>
     <Card title="Gap register" badge={<CopyAsTextButton text={buildPlainText(run, gaps)} />}>
       <p className="m-0 mb-3.5 text-[11.5px] text-ink-45">{TODAYS_LIST_CAVEAT}</p>
 
@@ -232,5 +234,6 @@ function GapList({ run, gaps }: { run: Run; gaps: GapEntry[] }) {
         })
       )}
     </Card>
+    </KeepDates>
   );
 }

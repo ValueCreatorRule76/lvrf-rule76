@@ -8848,3 +8848,259 @@ change what the build does and add to what Test 1 checks.
 | 28–31 Dec | Demo refresh: Brad's ratifications on prod, through the page. |
 
 The test-harness items and the access tests stay on 4–15 Jan, as tests only.
+
+## 44. D1, pages and wording (planned 17 Dec 2026, from the 3.1 close-out, block D1; **approved by Brad, 17 Dec 2026, with D1–D7 as recommended and three changes** (D1's footer check on US Letter and A4; D2's seal item moved to block D2 with a procedural rule; D7's full Gate A rerun if the wording commit moves); branch `d1-pages`; target: Gate B about 22 Dec, and no gate is shortened to meet it)
+
+**Spine stage:** `verify` and `return`: how the record reads on screen and on paper, and the steward's confirmations before a record is written.
+
+**Scope:** the client, five server routes, and the text of messages in `db/hardening.sql`. No migration, no schema change, no new table, trigger or column. 58 migrations and 237 triggers stay. The deploy re-runs ownership and hardening, as every deploy does.
+
+### 1. What changes
+
+1. **The account frame's separators stay with the item they follow** (§42 Gate B, (a)). The two "·" spans in `frame-meta` (`AccountFrame.tsx:65`, `:73`) move inside the item before each one, joined with a no-break space, so a wrapped line never starts with a "·".
+2. **Errata sentences follow the line's order** (§42 Gate B, (b)). `errata_kinds` (`server/routes/runsIndex.ts:43`) orders the kinds as `lvrf_run_erratum_line` orders the errata (`recorded_at`, then kind, then id), each kind at its first erratum. `erratumMeanings` keeps the order it is given and stops reordering by key.
+3. **Printed footer dates without joiner characters** (§42 Gate B, (c); D1 below). Today U+2060 sits between a date's parts, so searching or copying the date fails.
+4. **W6 keeps evidence addable after a lock** (LRF-EVD-90 (b)). The form is shown on a locked run, labelled "Counts from the next run; the locked run's seal is unchanged". `w6-closed`'s sentence goes, and the page and the route then agree.
+5. **Contrast and an app-wide AA check, with focus and labels.**
+   - **Known failures fixed:**
+     - `Card`'s number becomes `text-gold-ink`;
+     - `GovernedForm`'s provenance band moves from `bg-rule-soft` to `bg-white`, so the gold-ink label reads 5.04:1 and the ink-45 text 5.08:1 (both under 4.5:1 today);
+     - `Workspace.tsx:53`, the step numbers: the current step's gold becomes gold-ink, and a waiting step's ink-25 becomes ink-45, since the number carries information.
+   - **The check:** every route at 1280 and 390 px. Each visible text element is computed against its effective background: 4.5:1, or 3:1 for large text. Elements on an image or gradient are listed, not passed.
+   - **Focus and labels:** every input, select and textarea has an accessible name, and every focusable element shows a visible focus style. Small fixes (one class or one label) are made in D1. Anything larger is listed for 3.2, as ruled.
+   - **Rule:** whatever the check finds is fixed in D1 only if it is a token swap, and is listed otherwise.
+6. **The confidence legend's markers as SVG** (`snapshots/ConfidenceCurve.tsx:80–83`). ●, ○, ◆ and ┆ are drawn as inline SVG in the tokens, so a print embeds only Bebas Neue, Barlow, Barlow Condensed and the mono face.
+7. **Older readers follow a capability or lever link forward** to an offering's current version, by `catalog.ts`'s `CAP_CUR` walk:
+   - `valueHypotheses.ts:670` (the outcome's offerings);
+   - `industryPack.ts:187` (a lever's solutions);
+   - `valueLevers.ts:270` (the name in the link's retire message);
+   - `offeringAttachment.ts:183` (the existing-primary check).
+
+   `outsideInWalk.ts` lists the catalog's current entries already. It is checked, and changed only if the build finds a link path in it. The run seal (`lvrf_case_chain`) moves to block D2 (D2 below).
+8. **Unreachable code on the account page** (`InstitutionPage.tsx`). Line 581 returns every customer account to the workspace, so the `!is_tenant_self` blocks below it (`:653`, `:687` `PovAuthoring`, `:691`, among others) never render. They are removed, and the own-company view stays unchanged: its rendered DOM is compared with main's.
+9. **Words a person should not have to read** (scope in D3):
+   - `hardening.sql`: "as themself" → "in their own name" (6 messages); the bracketed column names "(granted_by % is not the steward)", "(revoked_by …)", "(retired_by …)", "(proposed_by …)", "(linked_by …)", "(marked_by …)" dropped (8, at `:1064`–`:1764`), since the sentence already says it; "the account or industry is not a current one of your company" → "is not a current account or industry of your company" (`:4293`);
+   - `outcomeWalk.ts:468`: "…are refused by lvrf_block_ai_actual, so…" → "…are refused, so…";
+   - request-field messages that a page can show: `classifyInstitution.ts:122` ("industry_slug unknown…"), `offeringAttachment.ts:112` ("offering_key not found…"), `accountPersonLinks.ts:84`/`:94` ("body.person_id …"), and every other message a page's form can produce (D3);
+   - `CaseInputs.tsx:126`: "(checklist stage 10)" dropped, and `check_plain_words` refuses "stage" followed by a digit in any string a page can show;
+   - the classification note's ruling (D4).
+10. **Full-text confirmation on the remaining free-text forms** (S4's `ConfirmFields`: every field in full, with its count, and the item's short id):
+    - the claim (`ClaimForm`, W3);
+    - the walk's "Record the opened citation" (`OutsideInWalk.tsx:191`);
+    - "State the hypothesis" (`PovAuthoring.tsx:173`);
+    - "Record the summary" (`:292`);
+    - "Record the erratum" (`Workbench.tsx:565`);
+    - "Record fact" and "Record correction" (`AccountFactsCard.tsx:166`).
+
+    Outcome evidence (`AddEvidenceCard`) already confirms since §37; it is marked DONE, not rebuilt.
+11. **§32's two small items:**
+    - the same-name warning (`AddPerson.tsx:55`) puts each existing person's title in brackets without its trailing full stop;
+    - account inputs' assessment path goes. `POST /api/account-inputs` refuses an `assessments` field as unknown, with its plain sentence, and the client type loses `assessment_ids`.
+12. **"Source recorded before source types (1 Aug 2026)"** replaces "A source with no class recorded" (`client/src/api/catalog.ts:60`), and keeps ", read <date>" (D6).
+
+### 2. Decisions (Brad, 17 Dec 2026: D1–D7 as recommended, with three changes)
+
+- **D1. Footer dates.** *Recommended:*
+  - the code breaks the record line itself, only at its " · " joints, to the margin box's width;
+  - the box is set `white-space: pre`, so the browser never wraps inside a part;
+  - no joiner character is left in the text, so a date searches and copies as typed;
+  - a Gate A check reads every printed page's footer: each date whole, each line inside the box, none clipped.
+
+  If Chrome does not honour `white-space` in a page margin box, the build stops and reports before going further. The other option, keeping the joiners and accepting the search failure, leaves the finding open.
+  - **Brad's change:** the footer check covers both US Letter and A4. On either size every footer date reads whole and no line is clipped, and a break fails if either size clips.
+- **D2. The run seal's offering links** (`lvrf_case_chain`, `hardening.sql:4139` and `:4147`). It reads each link's original row, not the offering's current version, and it is what every new run seals. *Recommended:* unchanged in D1, which changes only what pages show; the seal's forward walk goes to D2 as its own item, because it changes what new runs seal. No offering on prod has a second version today, so no run's seal differs yet.
+  - **Brad's change:** `lvrf_case_chain`'s forward walk moves to block D2, beside the sealed measurement date, since both change what new runs seal. **Until D2 ships, no offering gets a second version:** a procedural rule, recorded in `BUILD_STATUS.md` and added to the catalog's "Draft a new version…" confirmation as one line of text (`CatalogPage.tsx:146`).
+- **D3. How far the request-field rewrite goes.** About 109 messages in 23 server files name a request field (`body.x`, `*_slug`, `*_key`). Most answer a malformed body that only a script sends. *Recommended:*
+  - rewrite every message a page's form can produce, found by submitting each form empty and with a stale choice in the build's walk;
+  - the rest keep their field names and go on H2's inventory, which records which messages a page can reach.
+
+  The other option, all 109 now, changes the expected text in many verify scripts four days before Gate B.
+- **D4. Skillsoft's classification note "(S1, D1)".** *Recommended:* it stays as recorded. Record text is never rewritten; it is the steward's own words, and the sweep reads it as the record's, not the app's. Superseding it would be Brad's act, if he ever wants it.
+- **D5. LRF-EVD-90 (a) in D1, not H2.** Item 4 rewrites that row's page layer, and every slice updates the rows it touches, so the note's correction is made with it. *Recommended.*
+- **D6. The source phrase keeps ", read <date>"** after the new words, since the date is data. *Recommended.*
+- **D7. One deploy, two commits.** The pages commit (items 1–8, 10, 11's warning, 12) comes first, then the wording and route commit (items 9 and 11's route). *Recommended:* one plan and one deploy. If the second commit cannot pass Gate A by 21 Dec, it alone moves to early January, and the first deploys without it.
+  - **Brad's change:** if the wording commit moves to January, Gate A is rerun in full on the pages commit alone before its Gate B, since that becomes the commit that ships.
+
+### 3. Refusal register
+
+- **LRF-EVD-90:** its page refusal is withdrawn by design. The route accepts the link, and every later run on the outcome seals it. The note is corrected (D5), and the proof is break W6L.
+- **New page-layer rows (version 2):**
+  - "Record a claim, an opened citation, a hypothesis, a summary, an erratum or a fact without confirming each field in full" (one row per form, page only, proved by break CF on each);
+  - "Show an erratum's sentences out of the line's order" (display, named as such).
+- **New route row:** "Account inputs carrying assessments", refused as an unknown field, proved by break AP.
+- **Rows whose message text changes** (the hardening and route messages in item 9): ids and proofs unchanged, each with its new text.
+
+### 4. The checks: `verify_d1.sh` (new)
+
+It runs on a clone of the 14 Nov copy, and on the 26 Nov copy for the story and the catalog's source row.
+
+- **Frame band:** at 390, 768 and 1024 px on Curia's frame, every "·" sits on the same text line as the item before it (by bounding boxes), and no line starts with one.
+- **Sentence order:** a run whose errata were recorded out of key order, made by route on the clone and named "not proven through the page", shows its sentences in the line's order.
+- **Footer dates, on US Letter and on A4:** in each printed PDF, every footer date reads whole in `pdftotext` with no U+2060, and every footer line lies inside the page.
+- **W6:**
+  - on a locked run, the form shows with its label;
+  - a link added through the page lands on the outcome;
+  - the locked run's payload hash is unchanged;
+  - the next run seals the link.
+- **AA, focus and labels:** the app-wide check passes, with the list of pages read equal to the sweep's routes.
+- **Legend:** `pdffonts` on the snapshots page's print lists only the four faces.
+- **Forward links:** on the clone an offering is versioned through the catalog's page, and each reader in item 7 then shows the current version once.
+- **The own-company view:** its rendered DOM equals main's.
+- **Wording:**
+  - `check_plain_words`, `verify_plain_server` and `verify_plain_refusals` are clean;
+  - each changed hardening message is raised once on the clone and reads its new text;
+  - "stage" + digit is refused.
+- **Confirmations:** each of the six forms shows every field in full with its count and short id before it records; Cancel writes nothing.
+- **Same-name and assessments:** the warning's title is in brackets; `assessments` is refused with its sentence and writes nothing.
+- **Source phrase:** the catalog shows "Source recorded before source types (1 Aug 2026), read 2026-08-01" for `fa6534f9`'s first source.
+- **Breaks,** each caught with its control, each file restored byte-identical:
+  - **SEP:** a separator span back on its own;
+  - **ORD:** sentences in key order;
+  - **FJ:** the joiners back;
+  - **FC:** the record line's break width set too wide, so a footer line clips (caught if either size clips);
+  - **W6L:** the form without its label;
+  - **AA:** `Card`'s number back to `text-gold`;
+  - **FL:** a label removed from one input;
+  - **SVG:** one glyph back;
+  - **FWD:** one reader back on the original row;
+  - **WD:** a bracketed column name back in a hardening message;
+  - **ST:** "(checklist stage 10)" back;
+  - **CF:** one form recording without its confirmation (one break per form, six);
+  - **SN:** the title run-in back;
+  - **AP:** `assessments` accepted;
+  - **SRC:** the old phrase back.
+
+### 5. The walk search (`CLAUDE.md` rule)
+
+At build start each testid and string is taken from the rendered page, not the diff, including anything newly shown or hidden behind a condition. Every file that can hold a walk is searched, `scripts/*.sh` heredocs included. Every walk that reads a container's whole text where D1 adds an element inside it is found too (the frame's `frame-meta` and `frame-confidence`, W6's step, each form's container).
+
+- **Terms:**
+  - `frame-meta`, `frame-confidence`, "·";
+  - `erratum-meaning` and its sentence order;
+  - `print-record-line`, `data-record-line`, U+2060;
+  - `w6-closed`, its sentence, W6's form testids;
+  - `form-confirm` on the six forms;
+  - `person-same-name`;
+  - `assessments` and `assessment_ids`;
+  - "A source with no class recorded";
+  - each changed message's old text;
+  - the removed `InstitutionPage` blocks' testids;
+  - the legend's glyphs.
+- **Candidates already seen:**
+  - `verify_s5_account_frame`, `verify_wording`, `verify_accounts_home`, `verify_cleanup_dec`, `verify_case_errata`;
+  - `verify_s3_print_family`, `verify_pov_print`, `verify_story`, `verify_run_page`;
+  - `verify_outside_in_walk` / `outside_in_walk.mjs`, `verify_corrections`, `verify_catalog`, `verify_snapshots`;
+  - `verify_plain_words`, `verify_plain_server`, `verify_plain_refusals`, `verify_steward_acts`, `verify_account_inputs`, `verify_person_email`.
+- The Gate A record lists the terms and the walks.
+
+### 6. Tests
+
+1. `verify_d1` on a fresh 14 Nov restore: every check passes, each break (SEP, ORD, FJ, FC, W6L, AA, FL, SVG, FWD, WD, ST, CF ×6, SN, AP, SRC) is caught with its control, and each file is restored byte-identical.
+2. `verify_d1`'s copy mode on a fresh restore of `lvrf-pre-s43-20261217T123335Z.dump`, migrated to 0057: the catalog's source phrase on `fa6534f9`, the story's one-page and full prints with whole footer dates, and every story's payload hash unchanged.
+3. The walks found by the search are re-run. Each is changed only where it reads what D1 changes, and each passes. The Gate A record lists the terms and walks.
+4. `verify_plain_words`, `verify_plain_server` and `verify_plain_refusals`: clean, with "stage" + digit refused and its break caught.
+5. Hardening: `md5(prosrc)` of every function before and after on a fresh clone. Only the functions whose messages item 9 names differ, each listed. 237 triggers; `hardening_manifest` unchanged; `hardening.sql` runs twice with exit 0 and 0 errors.
+6. The refusal register: the rows in §3 added or updated, each with its proof.
+7. The full regression on a fresh 14 Nov restore: 71 passed and `verify_story` not run (72 scripts with `verify_d1`). Then `lvrf_prodcopy` is restored to 14 Nov again. The tree is checked by hand at start and end.
+8. `verify_story` on a fresh restore of the 26 Nov dump: it passes with every break caught, and the story's words and hashes are unchanged.
+9. Equivalence against `267f73f` on the 26 Nov copy: every GET identical except those D1 changes (`/api/runs`'s `errata_kinds` order; the pack's lever solutions; the outcome's offerings). Each differing GET is named, and its difference is read and is only that. No route is added or removed.
+10. Print each to PDF and look at every page:
+    - Curia run 1's value case, by the button and by the browser's print;
+    - run 13's run page;
+    - `fb473904`, full and one page;
+    - Curia's point of view;
+    - Curia's snapshots page with the confidence chart.
+
+    Each is printed on US Letter and on A4. On each page check the banner, the hash, every footer date whole and searchable, and no footer line clipped. On the snapshots print, `pdffonts` lists only the four faces.
+11. At 390, 1024, 1250 and 1440 px: no sideways scroll on Accounts home, Curia's workspace (W6 open on a locked run), the catalog page and the snapshots page; the frame band has no "·" starting a line.
+12. Before Gate A, diff the branch against main for every file a verify script breaks.
+13. A clean build in a fresh worktree gives the bundle names Gate B expects.
+14. Before Gate B, a read-only pre-check on prod (rule 9, the LVRF key): HEAD `267f73f`, 58 migrations, 237 triggers, the guard md5, the three story rows, and the current text of each hardening message item 9 changes.
+
+**Gate A ruling on the arrow (Brad, 17 Dec 2026): → is fixed in D1.** The Tests above are kept as approved, apart from
+Test 10's faces line, amended below.
+
+- **What was found.** At `d60bb3d` and `d0ba871`, Test 1's faces check failed on the snapshots print. U+2192 → appeared
+  ×40 on pages 2–9 of 9, on both sizes, from the compare lines (`SnapshotsPage.tsx`: "Run 1 → run 2: 10 → 10 / 100",
+  the summary line and the marker line). No self-hosted face carries U+2192, so Chrome drew it in `.SFNS-Regular`,
+  embedded as Type 3. In the text layer the arrows sat on a line of their own, so "Run 1 → run 2" did not search or copy
+  whole. Run 13's run page print fell back the same way (`.SFNS-Regular` and `LucidaGrande`, Type 3, pages 6–7, from
+  `CompareCard.tsx`), and no test covered it. Both predate D1.
+- **How it was recorded.** The failure was called "expected", from the trial runs, with no ruling behind it. That was
+  wrong: a failure is either covered by a ruling or recorded as a failure. Gate A records it as found and fixed.
+- **The fix.** `Arrow` (`client/src/components/Arrow.tsx`) draws → as an inline SVG in the text's own colour, like item
+  6's `Mark`. It is used at the seven places in `SnapshotsPage.tsx` and `CompareCard.tsx`. The word "to" is laid out
+  under the drawing, painted transparent, so the text layer reads "Run 1 to run 2: 10 to 10 / 100" in order and a screen
+  reader reads "to". Chrome leaves clipped, visually hidden text (`sr-only`) out of a print, so the word stays in flow.
+  The AA check reads the arrow's word in its parent's colour, which is the colour the drawn arrow shows.
+- **Test 10, amended.** Every print family is checked: the value case (by the button and by the browser's print), the
+  POV, the story (full and one page), the run page and the snapshots page. On both sizes, `pdffonts` on each lists only
+  the app's faces (Barlow, Barlow Condensed, Bebas Neue), plus Menlo where code is printed. Any other face, or any Type 3
+  font, fails, and the failure names its pages and the characters Barlow does not draw (`d1_footer.py --faces`). No
+  print's text carries U+2192. The snapshots print reads "Run N to run M: a to b / 100" whole, and the run page's print
+  reads "run N to run M", "a / 100 to b / 100" and "a% to b%" whole.
+- **Its break, ARW:** one → typed back in `Arrow`, in place of its word. It must fail on both the snapshots and the run
+  page's prints, on both sizes, by faces and by text, with its control. It joins Test 1's breaks.
+- **Register:** no row. The arrow, like item 6's legend markers, is a print check, not a refusal.
+
+**Gate A ruling on printed dates (Brad, 17 Dec 2026): a date in printed body text is kept whole, fixed in D1.** Found at
+Gate A and fixed.
+
+- **What was found.** At `7ddb67b`, Test 7's `verify_cleanup_dec` failed its "no date broken at a hyphen" check on the
+  story's last page, in both forms. The closing paragraph printed "…hash 11dab73f…826f2, issued 2026-12-" on one line and
+  "17 (UTC)…" on the next.
+- **The cause, proved.** Main's client (`3789ed1`) was given the same paragraph (the same record hash and date) and
+  printed on the page's own size, on US Letter and on A4, in both forms. It broke there in all 12 prints, as the branch
+  does. D1 did not cause it. Main's joiners only ever covered the record line, and this paragraph never had any. Where
+  the date falls depends on the record hash before it, which is new on every run, so earlier runs passed by chance.
+- **The fix.** `KeepDates` (`client/src/components/print/KeepDates.tsx`) puts each date in a component's printed text in
+  a `white-space: nowrap` span marked `data-date`, with no joiner characters added. That covers ISO dates ("2026-12-17")
+  and days ("26 Oct 2026", "9 June 2026"). It reads the strings in the component's own JSX, including the children it
+  passes to other components (a `Card`, a `Link`). Each print family's components that print a date wrap their output
+  in it:
+  - the print parts: `PrintCover`, `PrintStats`, `PrintClose`;
+  - the story: `StoryBody`, `IssuedStoryPage`, `Banners`;
+  - the value case: `ValueCasePage`;
+  - the POV: `PovPage`, `Confidence`, `Chain`, `OutcomeDetail`, `LockedRuns`, `HypothesisItem`, `SummaryItem`,
+    `EvidenceRestsOn`, `ClaimedOfferings`, `NoSourceLine`, `SystemExerciseLine`;
+  - the run page: `Workbench`, `RunBanners`, `ErratumBanner`, `PrintPageOne`, `PrintFooter`, `EvidenceCard`,
+    `FindingsCard`, `HeartbeatCard`, `GapListCard`, `GapListBody`, `GapList`, `HealthCard`, `CompareBody`,
+    `ModelQualification`, `ConfidenceInstrument`;
+  - the snapshots page: `SnapshotsPage`, `Changed`, `CaseSealed`.
+  The record line keeps its own rows (item 3).
+- **The search.** The places were found in two ways. The source: every date expression in the five pages' import
+  closure (46 files), each mapped to its component. The prints: every date in each print family's text. The check
+  below proves coverage on the records themselves.
+- **The checks** (`scripts/lib/d1_dates.mjs`, `d1_footer.py --forced`), in `verify_d1.sh` step 8b, with the story's in
+  copy mode:
+  - *Coverage:* with print media emulated, every date in each print's visible text is in a `data-date` span. That covers
+    the value case, run 13's run page, the POV, the snapshots page, and the story in full and on one page.
+  - *Forced, deterministic:* one date per family is set at a fixed width (300px, inside both paper sizes' text box). A
+    marker and a run of "i"s are placed just before it. The run is chosen so the space left on the line is wider than
+    the date's first part ("2026-" or "26") and narrower than the whole date, nearest the middle of that window. The
+    targets are the story's closing paragraph (both forms), the value case's cover line, a POV locked run, run 13's
+    errata in full, and a snapshots run line. Each prints on US Letter and on A4. The marker's line must end at the
+    marker, with the date moved whole past it. A whole date left on the marker's line fails, as a force that did not
+    hold.
+  - *Break DT:* the span is taken out of `keepDates`. Every forced date must then break, on both sizes, and the
+    coverage check must name every page. Then it is restored, with its control.
+- **Item 8's DOM comparison.** The own-company view shares components with the prints, so it gains date spans too. Its
+  comparison with main sets them aside, as it does item 1's frame wrappers. A second dump of each page, main's and the
+  branch's, takes each span out (its text kept in place) and merges adjacent text nodes, since a span's removal merges
+  the branch's text where main's stays split. It counts the spans; main's count must be 0. The text compared is
+  unchanged, and the raw diff is kept.
+- **Register:** no row. Like the arrow, this is a print check, not a refusal.
+
+### 7. Gate B
+
+- **Deploy:** through the usual steps: backup, pull, step 4b (no migration; ownership and hardening re-run), deploy. 58 migrations, 237 triggers. The changed functions' `md5(prosrc)` from Test 5. The bundle names from Test 13.
+- **Brad's look:**
+  1. Sign in: writes one session. If you press Sign out first, it revokes one.
+  2. Curia's frame band, at a narrow window: no "·" starts a line. Writes nothing.
+  3. Accounts home: run 13's sentences follow its errata line's order. Writes nothing.
+  4. Curia's workspace, W6, on run 1's locked outcome: the form shows with "Counts from the next run; the locked run's seal is unchanged". **Do not submit it.** Writes nothing.
+  5. One free-text form (for example "State the hypothesis"), filled and pressed once: the confirmation shows every field in full with its short id. Press Cancel. Writes nothing.
+  6. The catalog: `fa6534f9`'s first source reads "Source recorded before source types (1 Aug 2026), read 2026-08-01". Writes nothing.
+  7. Curia's snapshots page, printed by Cmd+P: the legend's markers drawn, footer dates whole. Writes nothing.
+  8. Curia run 1's value case, Print by the button: writes one `print_request` and its audit row. In the PDF, search for today's date in the footer: it is found. Note the short id.
+- **Gate C** counts exactly those writes (a session, a print request, and an audit row), plus the hardening re-run's manifest rows, and checks every other table against the backup.

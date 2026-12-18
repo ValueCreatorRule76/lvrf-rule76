@@ -210,6 +210,13 @@ walk "text /runs/$FX_RUN/case?lens=cfo case_cfo_shown.main" "$MAIN_PORT" > /dev/
 # code's text gets that one substitution, counted; every other line must still match word for word.
 NDM=0; for t in case_default case_cfo_refused pov_curia case_cfo_shown; do c="$(grep -c '^Share for review (D-M21)$' "$OUT/$t.main.txt" || true)"; NDM=$((NDM + c)); sed -i '' 's/^Share for review (D-M21)$/Share for review/' "$OUT/$t.main.txt"; done
 [ "$NDM" -ge 1 ] && ok "§30's declared change: \"Share for review (D-M21)\" → \"Share for review\" in the deployed code's text ($NDM line(s)); nothing else is allowed to differ" || ok "§30's wording is already the deployed code's (no substitution made)"
+# §44 item 6 (Brad, 17 Dec 2026), declared: the confidence legend's markers are drawn as SVG, so its four lines lose their
+# typed glyph ("● ", "○ ", "◆ ", "┆ " at the line's start). The deployed code's text gets that one change, counted;
+# every other line must still match word for word.
+NLG=0; for t in case_default case_cfo_refused pov_curia case_cfo_shown; do
+  c="$(python3 -I -c 'import re,sys;p=sys.argv[1];t=open(p,encoding="utf-8").read();n=len(re.findall("(?m)^[●○◆┆] ",t));open(p,"w",encoding="utf-8").write(re.sub("(?m)^[●○◆┆] ","",t));print(n)' "$OUT/$t.main.txt")"
+  NLG=$((NLG + c)); done
+[ "$NLG" -ge 1 ] && ok "§44's declared change: the legend's typed glyphs taken out of the deployed code's text ($NLG line(s)); nothing else is allowed to differ" || ok "the legend's glyphs are already the deployed code's (none taken out)"
 for n in case_default case_cfo_refused case_cfo_shown pov_curia; do textcheck "$n"; done
 pdftotext "$OUT/case_cfo_shown.pdf" - | has "Why the CFO lens refuses" && bad "the shown case prints a refusal box" || ok "the case the CFO lens shows prints no refusal box"
 [ "$(grep -c 'testid="cfo-refusal"' "$CASEP")" -ge 1 ] && pdftotext "$OUT/case_cfo_refused.pdf" - | has "Why the CFO lens refuses" && ok "the CFO lens's refusal prints, in its ink box" || bad "refusal box"
@@ -249,7 +256,7 @@ printf "\n@media print { [data-testid='cover-banners'] [data-testid='banners'] {
 walk "inspect /runs/$R2/case b1" > "$OUT/b1.json"; domcheck b1 | grep -q "FAIL  b1: the cover carries" && ok "B1 break: a cover banner at 8px against the body's 10.5px is caught" || bad "B1 not caught"
 restore "$CSS"; walk "inspect /runs/$R2/case b1c" > "$OUT/b1c.json"; domcheck b1c | grep -q "PASS  b1c: the cover carries" && ok "B1 control: restored, the cover's banners match" || bad "B1 control"
 # B2: the hash dropped from the body pages' record line.
-edit "$FAM" '{`@page letter { margin-bottom: ${foot.body}pt; @bottom-left { content: ${content}; } } `' '{`@page letter { margin-bottom: ${foot.body}pt; @bottom-left { content: "no record line"; } } `'; sleep 3
+edit "$FAM" '{`@page letter { margin-bottom: ${foot.body}pt; @bottom-left { content: ${body}; } } `' '{`@page letter { margin-bottom: ${foot.body}pt; @bottom-left { content: "no record line"; } } `'; sleep 3
 walk "inspect /runs/$R2/case b2" > "$OUT/b2.json"; pdfcheck b2 "$H2" | grep -q "FAIL  b2.pdf: the full record hash" && ok "B2 break: the hash dropped from the body pages is caught, page by page" || bad "B2 not caught"
 restore "$FAM"; walk "inspect /runs/$R2/case b2c" > "$OUT/b2c.json"; pdfcheck b2c "$H2" | grep -q "PASS  b2c.pdf: the full record hash" && ok "B2 control: restored, the full hash on every page" || bad "B2 control"
 # B3: a small gold label on paper.

@@ -649,10 +649,6 @@ function SelfAccount({ view, refresh }: { view: InstitutionView; refresh: () => 
       <Card n="01d" title="Commit, measure and verify">
         <OutcomeSpine institutionId={view.institution.id} />
       </Card>
-      {/* Q4c2: the outside-in walk, below the facts (LVRF_PLAN §4c). */}
-      {!view.institution.is_tenant_self && (
-        <OutsideInWalk institutionId={view.institution.id} onChanged={refresh} />
-      )}
       <PackSection
         pack={view.pack}
         measuredIds={measuredIds}
@@ -662,7 +658,8 @@ function SelfAccount({ view, refresh }: { view: InstitutionView; refresh: () => 
       <GapSection gap={view.gap} pack={view.pack} />
 
       {/* S1 (§20 D1; Brad's ruling 2): the chain a hypothesis needs, on the tenant's own account (it has no walk). */}
-      {view.institution.is_tenant_self && <TenantChain institutionId={view.institution.id} onChanged={refresh} />}
+      {/* D1 item 8 (§44): this view is the tenant's own account only; a customer account is the workspace. */}
+      <TenantChain institutionId={view.institution.id} onChanged={refresh} />
 
       <Card n="05" title="Engagements" badge={<Badge tone="neutral">{view.engagements.length}</Badge>}>
         {view.engagements.length === 0 ? (
@@ -674,23 +671,13 @@ function SelfAccount({ view, refresh }: { view: InstitutionView; refresh: () => 
                 <span className="text-[13px] text-ink">{e.name}</span>
                 {/* Brad, 6 Nov 2026: the tenant's own account has no walk, so its runs are produced and locked here, by W7's and W8's routes. */}
                 {/* S1 (§20 item 2): the hypothesis its runs seal, stated here first (R5-3.1a). */}
-                {view.institution.is_tenant_self && <EngagementHypotheses institutionId={view.institution.id} engagementId={e.id} onChanged={refresh} />}
-                {view.institution.is_tenant_self && <EngagementRuns engagementId={e.id} onChanged={refresh} />}
+                <EngagementHypotheses institutionId={view.institution.id} engagementId={e.id} onChanged={refresh} />
+                <EngagementRuns engagementId={e.id} onChanged={refresh} />
               </li>
             ))}
           </ul>
         )}
       </Card>
-
-      {/* O2: hypotheses, the executive summary and the reference-example
-          marker; the POV page is the document they feed. */}
-      {!view.institution.is_tenant_self && <PovAuthoring institutionId={view.institution.id} />}
-
-      {/* Q4h: account research intake (3.0 item 6). Hidden for the tenant's own
-          record, which is not an account to research. */}
-      {!view.institution.is_tenant_self && (
-        <AccountResearch institutionId={view.institution.id} onFactsChanged={refresh} />
-      )}
     </div>
   );
 }

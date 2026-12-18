@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useActor } from './ActorContext';
 
 const FOCUS_RING =
-  'outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold';
+  'outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-ink'; // §44 item 5: gold-ink, as FOCUS_RING
 const LABEL_CLASS = 'mb-1 block text-[10px] font-semibold uppercase tracking-[.16em] text-ink-45';
 const INPUT_CLASS = 'w-full border border-rule bg-white px-2.5 py-1.5 text-[13px] text-ink ' + FOCUS_RING;
 const HELP_CLASS = 'm-0 mt-1 text-[11px] text-ink-45';

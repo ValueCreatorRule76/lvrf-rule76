@@ -57,7 +57,7 @@ export const fetchCatalog = () => get<Catalog>('/api/catalog');
 export function sourceWords(s: CatalogSource, company: string): string {
   if (s.class === 'published_catalog') return `${company}'s published catalog${s.retrieved_at ? `, read ${s.retrieved_at}` : ''}`;
   if (s.class === 'sow_material') return `Statement of work material${s.document ? `: ${s.document}` : ''}${s.dated ? `, dated ${s.dated}` : ''}`;
-  return `A source with no class recorded${s.retrieved_at ? `, read ${s.retrieved_at}` : ''}`;
+  return `Source recorded before source types (1 Aug 2026)${s.retrieved_at ? `, read ${s.retrieved_at}` : ''}`;
 }
 export function classWords(c: string | null, company: string): string {
   return c === 'published_catalog' ? `${company}'s published catalog` : c === 'sow_material' ? 'Statement of work material' : 'no source recorded';

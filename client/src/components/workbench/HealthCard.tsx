@@ -1,10 +1,12 @@
 import type { Run } from '../../types/run';
 import { Card, Badge } from './Card';
+import { KeepDates } from '../print/KeepDates';
 
 export function HealthCard({ run }: { run: Run }) {
   const h = run.payload.health;
 
   return (
+    <KeepDates>
     <Card
       title="Institutional health"
       badge={
@@ -71,5 +73,6 @@ export function HealthCard({ run }: { run: Run }) {
         </div>
       )}
     </Card>
+    </KeepDates>
   );
 }

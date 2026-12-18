@@ -16,6 +16,7 @@ import { KICKER_PRINT, MARGINS_NOTE, NOT_RECORDED } from '../components/print/pr
 import { ERRATUM_MEANING } from '../lib/erratumMeaning';
 import { ClaimedOfferings } from '../components/ClaimedOfferings';
 import { fetchRunClaimed, type RunClaimed } from '../api/catalog';
+import { KeepDates } from '../components/print/KeepDates';
 
 /**
  * B3 (P6; LVRF_PLAN §19) — /runs/:id/case: one run's value case, read from its sealed payload, through a lens.
@@ -257,6 +258,7 @@ export function ValueCasePage() {
   }
 
   return (
+    <KeepDates>
     <div className="min-h-screen bg-offwhite print:min-h-0 print:bg-transparent" data-testid="value-case" data-lens={d.lens}>
       <div className="print:hidden">{banners}</div>
       {/* S3 (§22): the record line with the FULL hash at the foot of every page; the ink cover, carrying the same banners. */}
@@ -453,6 +455,7 @@ export function ValueCasePage() {
         </td></tr></tbody>
       </table>
     </div>
+    </KeepDates>
   );
 
 }

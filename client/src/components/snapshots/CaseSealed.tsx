@@ -1,4 +1,5 @@
 import { shortId } from '../../lib/shortId';
+import { KeepDates } from '../print/KeepDates';
 
 /** §16: the case chain a run sealed (payloadVersion 4), as produce-run read it from lvrf_case_chain(). */
 export interface SealedCase {
@@ -26,6 +27,7 @@ export function CaseSealed({ c, compact = false }: { c: SealedCase | null | unde
   }
   const current = c.hypotheses.filter((h) => !h.superseded_by && !h.withdrawn);
   return (
+    <KeepDates>
     <div className="flex flex-col gap-2" data-testid="case-sealed">
       <p className="m-0 text-[11px] italic text-ink-45" data-testid="sealed-mark">As sealed with the run, never read live.</p>
       <div>
@@ -59,5 +61,6 @@ export function CaseSealed({ c, compact = false }: { c: SealedCase | null | unde
       </div>}
       <p className="m-0 text-[10.5px] text-ink-45">Hypothesis ids: {c.hypotheses.map((h) => shortId(h.id)).join(', ') || 'none'}</p>
     </div>
+    </KeepDates>
   );
 }

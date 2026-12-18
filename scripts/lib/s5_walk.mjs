@@ -10,7 +10,7 @@
 //     leave     "Leave the account" clears the focus (desktop and phone)
 //     tabs      two tabs hold two accounts (D1)
 //     phone     at 390, the one-line frame and no sideways scroll on any page, closed and open
-//     keys      keyboard: every frame control reachable by Tab, with the gold focus ring; the phone toggle by Enter
+//     keys      keyboard: every frame control reachable by Tab, with the gold-ink focus ring (§44 item 5); the phone toggle by Enter
 //     contrast  every text in the frame, its notice and its classify panel at AA, computed
 //     print     the frame and its notice never print (print media, and the PDF's text)
 //     classify  D6: "Classify as…" only on an unclassified customer account; S1's form and act, through the page
@@ -372,7 +372,7 @@ if (SECTIONS.includes('keys')) {
   // Reading order: the name, "Leave the account" (row 1, right), then the pages (row 2).
   const inFrame = seen.filter((k) => want.includes(k));
   check(JSON.stringify(inFrame) === JSON.stringify(['frame-name', 'frame-leave', ...want.slice(1, -1)]), '  ...in reading order: the name, "Leave the account", then the pages', JSON.stringify(inFrame));
-  check(ring.length > 0 && ring.every((r) => r.fv && r.style !== 'none' && r.width >= 2 && /rgb\(201, 162, 74\)/.test(r.color)), `keys: each shows the gold focus ring when focused (${ring.length})`, JSON.stringify(ring));
+  check(ring.length > 0 && ring.every((r) => r.fv && r.style !== 'none' && r.width >= 2 && /rgb\(138, 106, 34\)/.test(r.color)), `keys: each shows the gold-ink focus ring when focused (§44 item 5: gold is under 3:1 on white) (${ring.length})`, JSON.stringify(ring));
   // Enter on "Runs" goes there.
   await X.ev(`document.querySelector('[data-testid=frame-desktop] [data-page=runs]').focus()`);
   await X.key('Enter', 'Enter', 13);

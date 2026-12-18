@@ -1,5 +1,6 @@
 import { day } from '../lib/workspaceStatus';
 import { locatorText } from '../lib/labels';
+import { KeepDates } from './print/KeepDates';
 
 /**
  * P1 (LVRF_PLAN §8, item 5): what a piece of evidence rests on, shown the
@@ -49,7 +50,7 @@ export function EvidenceRestsOn({ e, statedBy, statedOn, className = '' }: {
       </span>
     );
   }
-  return <span className={'block ' + base} data-testid="evidence-rests-on" data-form="legacy">Recorded before evidence forms (24 Oct 2026)</span>;
+  return <KeepDates><span className={'block ' + base} data-testid="evidence-rests-on" data-form="legacy">Recorded before evidence forms (24 Oct 2026)</span></KeepDates>;
 }
 
 /** `of` names the figure when the line sits apart from it (an outcome's baseline, actual or impact basis). */

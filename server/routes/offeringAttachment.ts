@@ -109,7 +109,7 @@ export function offeringAttachmentRouter(pool: Pool): Router {
       );
       if (!offering) {
         res.status(422).json({
-          message: `offering_key not found for your company: ${offeringKey}`,
+          message: "The offering chosen is not a current offering in your company's catalog. Reload the page and choose again.",
         });
         return;
       }
@@ -158,7 +158,28 @@ export function offeringAttachmentRouter(pool: Pool): Router {
       // index offering_capabilities_one_primary (a different capability
       // already holds primary for this offering). Which one fired is
       // disambiguated below rather than guessed.
-      const { rows: insertedRows } = await client.query<{ offering_id: string }>(
+      // §44 item 7 (3.1, from §43's Gate A): a link stays on the offering row it was made to, and is read forward to
+      // the current version. So a pair, or a primary on another capability, held by any earlier version of this
+      // offering counts for it, and is found before inserting.
+      const CHAIN = `WITH RECURSIVE b(id) AS (SELECT $1::uuid UNION ALL SELECT o.id FROM offerings o JOIN b ON o.superseded_by_id = b.id) SELECT id FROM b`;
+      const { rows: [heldPair] } = await client.query(
+        `SELECT 1 FROM offering_capabilities WHERE offering_id IN (${CHAIN}) AND capability_id = $2`, [offering.id, capabilityId],
+      );
+      if (!heldPair && isPrimary) {
+        const { rows: [heldPrimary] } = await client.query<{ capability_id: string; capability_name: string }>(
+          `SELECT oc.capability_id, c.name AS capability_name FROM offering_capabilities oc JOIN capabilities c ON c.id = oc.capability_id
+            WHERE oc.offering_id IN (${CHAIN}) AND oc.is_primary = true AND oc.capability_id <> $2`, [offering.id, capabilityId],
+        );
+        if (heldPrimary) {
+          res.status(409).json({
+            message: `Offering already has a primary capability: ${heldPrimary.capability_name}`,
+            capability_id: heldPrimary.capability_id,
+          });
+          return;
+        }
+      }
+
+      const { rows: insertedRows } = heldPair ? { rows: [] as { offering_id: string }[] } : await client.query<{ offering_id: string }>(
         `INSERT INTO offering_capabilities (offering_id, capability_id, is_primary)
          VALUES ($1, $2, $3)
          ON CONFLICT DO NOTHING
@@ -167,7 +188,9 @@ export function offeringAttachmentRouter(pool: Pool): Router {
       );
 
       let statusCode = 201;
-      if (insertedRows.length === 0) {
+      if (heldPair) {
+        statusCode = 200;
+      } else if (insertedRows.length === 0) {
         const { rows: [existingPair] } = await client.query(
           'SELECT 1 FROM offering_capabilities WHERE offering_id = $1 AND capability_id = $2',
           [offering.id, capabilityId],

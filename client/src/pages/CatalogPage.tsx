@@ -143,7 +143,9 @@ function EditEntry({ e, path, label, testid, what, onDone }: { e: CatalogEntry; 
             <textarea rows={3} className={I} value={description} onChange={(ev) => setDescription(ev.target.value)} data-testid={`${testid}-description`} /></label>
         </>}
         canSubmit={unmet.length === 0} unmet={unmet}
-        confirm={<span data-testid="confirm-text">{isVersion ? `Draft a new version of ${e.name} (${e.id.slice(0, 8)})` : `Change the draft ${e.name} (${e.id.slice(0, 8)})`}{Object.keys(changes).length ? `: ${Object.keys(changes).join(' and ')}` : ', as it stands'}.</span>}
+        confirm={<span data-testid="confirm-text">{isVersion ? `Draft a new version of ${e.name} (${e.id.slice(0, 8)})` : `Change the draft ${e.name} (${e.id.slice(0, 8)})`}{Object.keys(changes).length ? `: ${Object.keys(changes).join(' and ')}` : ', as it stands'}.
+          {/* §44 D2 (Brad, 17 Dec 2026): a procedural rule until runs seal an offering's current version. */}
+          {isVersion && <span className="mt-1 block" data-testid="version-hold">Not on the live record yet: no offering gets a second version until a run seals an offering's current version.</span>}</span>}
         buildBody={() => changes} submitLabel={isVersion ? 'Draft the version' : 'Save the draft'}
         onSuccess={() => { setOpen(false); onDone(); }} renderSuccess={() => <>Saved.</>} />
       <button type="button" onClick={() => setOpen(false)} className="mt-2 text-[11px] text-ink-45 underline">Cancel</button>

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { Run } from '../../types/run';
 import { Card, Badge } from './Card';
+import { Arrow } from '../Arrow';
 import { fetchEngagementRuns, type FetchEngagementRunsResult } from '../../api/engagementRuns';
+import { KeepDates } from '../print/KeepDates';
 
 // Shape of GET /api/value-runs/:baselineRunId/compare/:comparisonRunId — only
 // the fields this card renders. server/routes/compareRuns.ts also returns
@@ -196,12 +198,14 @@ function ModelQualification({ model }: { model: CompareResponse['model'] }) {
   }
 
   return (
+    <KeepDates>
     <div className="mb-4 border-l-[3px] border-ink bg-ink px-3.5 py-3 text-offwhite">
       <span className="block text-[10px] font-semibold uppercase tracking-[.16em] text-offwhite/70">
         Different models
       </span>
       <p className="m-0 mt-1 text-[12.5px]">{model.note}</p>
     </div>
+    </KeepDates>
   );
 }
 
@@ -238,11 +242,12 @@ function CompareBody({ run, predecessor }: { run: Run; predecessor: { id: string
   const c = result.data;
 
   return (
+    <KeepDates>
     <Card
       title={TITLE}
       badge={
         <Badge tone="neutral">
-          run {predecessor.run_number} → run {run.payload.runNumber}
+          run {predecessor.run_number} <Arrow /> run {run.payload.runNumber}
         </Badge>
       }
     >
@@ -254,7 +259,7 @@ function CompareBody({ run, predecessor }: { run: Run; predecessor: { id: string
       <p className="m-0 text-[11px] italic text-ink-45" data-testid="sealed-mark">Notes as recorded at the sealing of each run.</p>
       <p className="m-0 mb-4 text-[12.5px] text-ink-70" data-testid="compare-confidence">
         Run {predecessor.run_number} to run {run.payload.runNumber}: confidence{' '}
-        <strong className="text-ink">{c.confidence.score_from} / 100</strong> →{' '}
+        <strong className="text-ink">{c.confidence.score_from} / 100</strong> <Arrow />{' '}
         <strong className="text-ink">{c.confidence.score_to} / 100</strong> ({c.confidence.delta > 0 ? '+' : ''}{c.confidence.delta}).{' '}
         {c.confidence.band_changed
           ? <>Band changed from <strong className="text-ink">{band(c.confidence.band_from)}</strong> to <strong className="text-ink">{band(c.confidence.band_to)}</strong>.</>
@@ -306,7 +311,7 @@ function CompareBody({ run, predecessor }: { run: Run; predecessor: { id: string
             Health composite
           </span>
           <p className="m-0 font-display text-[17px] tracking-[.05em]">
-            {health(c.health.composite_from)} → {health(c.health.composite_to)}
+            {health(c.health.composite_from)} <Arrow /> {health(c.health.composite_to)}
           </p>
         </div>
         <div>
@@ -314,10 +319,11 @@ function CompareBody({ run, predecessor }: { run: Run; predecessor: { id: string
             Coverage
           </span>
           <p className="m-0 font-display text-[17px] tracking-[.05em]">
-            {c.health.coverage_from}% → {c.health.coverage_to}%
+            {c.health.coverage_from}% <Arrow /> {c.health.coverage_to}%
           </p>
         </div>
       </div>
     </Card>
+    </KeepDates>
   );
 }

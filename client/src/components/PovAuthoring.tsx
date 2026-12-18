@@ -8,8 +8,11 @@ import {
 } from '../api/pov';
 import { Badge, Card } from './workbench/Card';
 import { FOCUS_RING, GovernedForm } from './GovernedForm';
+import { ConfirmFields } from './confirm/ConfirmFields';
+import { shortId } from '../lib/shortId';
 import { day, povStatus, type PovStatus } from '../lib/workspaceStatus';
 import { label, SUMMARY_LENS } from '../lib/labels';
+import { KeepDates } from './print/KeepDates';
 
 const trimEnd = (s: string) => s.trim().replace(/[\s.;,:]+$/, '');
 
@@ -168,6 +171,11 @@ function StateHypothesis({ pov, onChanged, primary = false }: { pov: Pov; onChan
           ...(!f.due ? ['choose a due date'] : []),
           ...(/[0-9]/.test(f.conditions) ? ['take the digits out of the conditions (numbers belong in recorded values)'] : []),
         ]}
+        confirm={<ConfirmFields lead={<>State a hypothesis on outcome {shortId(outcomeId)}. It is not amended: a change is a new version, with the old one on the record.</>}
+          fields={[{ label: 'Outcome (capability and metric)', value: outcome ? `${outcome.metric_name} — ${outcome.capability_name}` : '' },
+            { label: 'Lever', value: levers.find((l) => l.id === leverId)?.name ?? '' }, { label: 'Statement', value: statement },
+            { label: 'Measured against', value: f.reference === 'committed_target' ? 'its committed target' : 'its recorded baseline' },
+            { label: 'Due', value: f.due }, { label: 'Conditions (words only)', value: f.conditions }]} />}
         buildBody={() => ({ value_outcome_id: outcomeId, value_lever_id: leverId, statement, falsifier_reference: f.reference, falsifier_due: f.due, falsifier_conditions: f.conditions })}
         primary={primary}
         submitLabel="State the hypothesis"
@@ -232,6 +240,7 @@ function Withdraw({ h, onChanged }: { h: PovHypothesis; onChanged: (notice?: str
 export function HypothesisItem({ h, outcome, onChanged }: { h: PovHypothesis; outcome?: PovOutcome; onChanged?: (notice?: string) => void }) {
   const current = h.verdict !== 'withdrawn' && h.verdict !== 'superseded';
   return (
+    <KeepDates>
     <li className="border-b border-rule-soft py-2.5 last:border-b-0" data-testid="hypothesis" data-verdict={h.verdict}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <span className={'text-[13.5px] ' + (current ? 'text-ink' : 'text-ink-45 line-through')}>{h.statement}</span>
@@ -253,6 +262,7 @@ export function HypothesisItem({ h, outcome, onChanged }: { h: PovHypothesis; ou
         </div>
       )}
     </li>
+    </KeepDates>
   );
 }
 
@@ -287,6 +297,9 @@ function SummaryForm({ pov, onChanged, primary = false }: { pov: Pov; onChanged:
           ...(body.trim().length < 40 ? [`the summary needs at least 40 characters (${40 - body.trim().length} more)`] : []),
           ...(ai && tool.trim().length < 2 ? ['name the AI tool that drafted it'] : []),
         ]}
+        confirm={<ConfirmFields lead={<>Record a summary for account {shortId(pov.institution.id)}{current ? <>, as a new version of summary {shortId(current.id)}</> : null}.</>}
+          fields={[{ label: 'Written for', value: label(SUMMARY_LENS, lens) }, { label: 'Summary', value: body },
+            { label: 'Drafted with AI', value: ai ? 'Yes' : 'No' }, ...(ai ? [{ label: 'Which tool', value: tool }] : [])]} />}
         buildBody={() => ({ lens, body, drafted_with_ai: ai, ...(ai ? { drafting_tool: tool } : {}), ...(current ? { supersedes_id: current.id } : {}) })}
         primary={primary}
         submitLabel="Record the summary"
@@ -297,6 +310,7 @@ function SummaryForm({ pov, onChanged, primary = false }: { pov: Pov; onChanged:
 
 export function SummaryItem({ s }: { s: ExecutiveSummary }) {
   return (
+    <KeepDates>
     <li className="border-b border-rule-soft py-2 last:border-b-0" data-testid="summary" data-current={s.current ? 'true' : 'false'}>
       <div className="flex flex-wrap items-baseline gap-2">
         <Badge tone={s.current ? 'solid' : 'neutral'}>{label(SUMMARY_LENS, s.lens)}</Badge>
@@ -308,6 +322,7 @@ export function SummaryItem({ s }: { s: ExecutiveSummary }) {
         {s.drafted_with_ai ? ` · drafted with AI (${s.drafting_tool})` : ' · not AI-drafted'}
       </p>
     </li>
+    </KeepDates>
   );
 }
 
