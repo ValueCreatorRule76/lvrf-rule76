@@ -31,6 +31,7 @@
 # Exit 3 (NOT-RUN) in story mode when the copy holds no issued Curia story (it is not the 26 Nov copy).
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 MODE=default; [ "${1:-}" = "--story" ] && { MODE=story; shift; }
@@ -71,12 +72,14 @@ cleanup() {
 . scripts/lib/finish.sh
 trap finish EXIT
 q() { psql -X -At -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -c "$1"; }
-edit() { python3 - "$1" "$2" "$3" <<'PY'
+edit() { local _tok; _tok="$(served_token "$1")"; python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) == 1, a; open(p, 'w').write(s.replace(a, b))
 PY
+  local _rc=$?; [ "$_rc" = 0 ] || return "$_rc"
+  served_wait "$1" "$_tok" || true
 }
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; sleep 3; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 start_server() {
   LVRF_PUBLIC_ORIGIN="http://localhost:$VITE_PORT" NODE_ENV=development LVRF_ALLOW_ACTOR_HEADER=1 DATABASE_URL="$VERIFY_URL" PORT="$PORT" npx tsx server/index.ts > "$W/server.log" 2>&1 &
   for _ in $(seq 1 60); do curl -s -o /dev/null "$BASE/api/health" && return 0; sleep 0.5; done; return 1
@@ -285,9 +288,9 @@ PY
   D="$(for f in case_button case_browser pov; do recordcheck "$OUT/rp_$f.pdf"; done | grep '^FAIL' | grep 'printed' || true)"
   [ -n "$D" ] && ok "RP: \"printed\" parted from its date → caught on the PDF: $(echo "$D" | head -1 | cut -c1-160)" \
     || bad "RP: not caught: no record line in these PDFs breaks after \"printed\""
-  restore "$PTEXT"; sleep 4; walk case,pov rp_ctl "$W/rp_ctl.log"; cp "$W/rp_ctl.log" "$OUT/rp_ctl.log"
+  restore "$PTEXT"; walk case,pov rp_ctl "$W/rp_ctl.log"; cp "$W/rp_ctl.log" "$OUT/rp_ctl.log"
   C="$(for f in case_button case_browser pov; do recordcheck "$OUT/rp_ctl_$f.pdf"; done)"
-  echo "$C" | grep -q '^FAIL' && bad "RP: control: $(echo "$C" | grep '^FAIL' | head -2 | tr '\n' ' ')" || ok "RP: control passes after the restore ($(echo "$C" | grep -c '^PASS') PDF checks)"
+  echo "$C" | has '^FAIL' && bad "RP: control: $(echo "$C" | grep '^FAIL' | head -2 | tr '\n' ' ')" || ok "RP: control passes after the restore ($(echo "$C" | grep -c '^PASS') PDF checks)"
   # LG — the one-page ledger's gap rows removed.
   edit "$STORY" "{ledgerRows().map((row) => row.kind === 'gap' ? (" "{ledgerRows().filter((row) => row.kind !== 'gap').map((row) => row.kind === 'gap' ? ("
   broke story lg 'the ledger.s rows cover its sealed numbers' 'LG: the gap rows removed'
@@ -303,7 +306,7 @@ PY
 fi
 
 step "8. Every story's hash as sealed"
-[ "$(q "$HASHES")" = "$H0" ] && ! q "$HASHES" | grep -q ':false' && ok "every story's payload hash unchanged and recomputing to its payload ($(q "SELECT count(*) FROM story_records") stories)" || bad "story hashes: $(q "$HASHES")"
+[ "$(q "$HASHES")" = "$H0" ] && ! q "$HASHES" | has ':false' && ok "every story's payload hash unchanged and recomputing to its payload ($(q "SELECT count(*) FROM story_records") stories)" || bad "story hashes: $(q "$HASHES")"
 for f in "${EDITED[@]}"; do cmp -s "$W/$(basename "$f").orig" "$f" && ok "$f byte-identical to before the run" || bad "$f differs"; done
 echo "  out: $OUT"
 

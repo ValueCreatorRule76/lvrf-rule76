@@ -27,6 +27,7 @@
 #   B7  (C2b) the run-page correction re-offering a corrected link: the shared run's check catches it
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 . scripts/lib/customer_side.sh
@@ -83,12 +84,15 @@ expect() {  # METHOD PATH BODY STATUS LABEL [SUBSTRING] [ACTOR]
 }
 J() { node -e 'const a=process.argv.slice(1);const o={};for(let i=0;i<a.length;i+=2){let v=a[i+1];try{if(/^[\[{]|^-?\d+(\.\d+)?$|^(true|false|null)$/.test(v))v=JSON.parse(v)}catch{}o[a[i]]=v}console.log(JSON.stringify(o))' "$@"; }
 edit() {  # FILE OLD NEW
+  local _tok; _tok="$(served_token "$1")"
   python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) == 1, a; open(p, 'w').write(s.replace(a, b))
 PY
+  local _rc=$?; [ "$_rc" = 0 ] || return "$_rc"
+  served_wait "$1" "$_tok" || true
 }
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 trig() { q "SELECT count(DISTINCT t.tgname) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND NOT t.tgisinternal"; }
 pre_c3() {  # the pre-C3 code itself, for sealing runs under model 1.0.0
   git show "$PRE_C3:$PRODUCE" > "$PRODUCE"; git show "$PRE_C3:$MODELF" > "$MODELF"; stop_server; start_server
@@ -339,7 +343,7 @@ printf '%s' "$NM" | grep -qF '[true,null,"Not recomputed: this run sealed no mod
 # B6 — the not-recomputed erratum without the seal's factor line.
 edit "$RECOMP" "    method: \`Not recomputed: \${why}\${fedLine} The sealed run is unchanged.\`," "    method: \`Not recomputed: \${why} The sealed run is unchanged.\`,"
 NM6="$(npx tsx "$W/nomodel.ts" "$(q "SELECT payload FROM value_runs WHERE id = '$R_A2'")" "$(q "SELECT json_build_object('kind', kind, 'summary', summary, 'provenance', provenance) FROM evidence WHERE id = '$ATT_A'")" 2>&1 | tail -1)"
-printf '%s' "$NM6" | grep -qF 'it could feed only the sealed factor asking' && bad "B6: not caught" || ok "B6: the factor line dropped → caught: the method no longer quotes the seal's factor"
+printf '%s' "$NM6" | has -F 'it could feed only the sealed factor asking' && bad "B6: not caught" || ok "B6: the factor line dropped → caught: the method no longer quotes the seal's factor"
 restore "$RECOMP"
 expect GET "/api/runs/$R_B1" "" 200 "GET B's run"
 [ "$(rj "String(b.errata.find(x=>x.id==='$E_B1').recomputed_score)+'|'+String(b.errata.find(x=>x.id==='$E_B1').recomputed_band)+'|'+b.errata.find(x=>x.id==='$E_B1').recompute_method.startsWith('Not recomputed: ')")" = "null|null|true" ] && ok "  ...it carries the erratum, not recomputed" || bad "  ...$(rj "JSON.stringify(b.errata)")"

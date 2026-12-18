@@ -12,9 +12,10 @@
 #     SIGKILL (no trap can run) leaves its servers, which is what run_regression.sh's check is for.
 # No database, no product file. Runs from the repo root.
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 VITE_PORT=5212; API_PORT=5213; FOREIGN_PORT=5214; PREFIX_PORT=5215; OTHER_PORT=5216; H_PORT=5217; H_VITE_PORT=5218
-CDP_PORT=5220
+CDP_PORT=5220; TS_PORT=5219
 CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 [ -x "$CHROME" ] || { echo "REFUSING: Chrome not found"; exit 1; }
 W="$(mktemp -d "${TMPDIR:-/tmp}/lvrf_port_stops.XXXXXX")"
@@ -130,7 +131,7 @@ for m in pass fail crash; do
   [ "$HRC" = "$want" ] && ok "$m: exit $HRC" || bad "$m: exit $HRC, wanted $want: $(tail -4 "$W/h_$m.out" | tr '\n' ' ')"
   both_free && ok "  ...$H_PORT and $H_VITE_PORT free; no npm exec, tsx or vite process left" \
     || { bad "  ...left: $(holder "$H_PORT") $(holder "$H_VITE_PORT")"; stop_port "$H_PORT"; stop_port "$H_VITE_PORT"; PORTS_LEFT=0; }
-  printf '%s' "$HOUT" | grep -q "FAIL  port" && bad "  ...a port FAIL line: $HOUT" || true
+  printf '%s' "$HOUT" | has "FAIL  port" && bad "  ...a port FAIL line: $HOUT" || true
 done
 printf '%s' "$(cat "$W/h_crash.out")" | grep -q "stopped before its final tally" && ok "crash: names that it stopped before its tally" || bad "crash: no stop-early line"
 
@@ -160,7 +161,7 @@ step "6. A taken port still refuses the script before it starts anything"
 FP2="$(listen_as "PORT=$H_PORT" "$OTHER/server/index.ts")"; STARTED="$STARTED $FP2"; up "$H_PORT" || bad "listener did not start"
 harness pass
 [ "$HRC" = 1 ] && printf '%s' "$HOUT" | grep -q "port $H_PORT (H_PORT) is already taken" && ok "refused: port $H_PORT is already taken" || bad "exit $HRC: $HOUT"
-printf '%s' "$HOUT" | grep -q "(cleanup ran)" && bad "  ...its cleanup ran" || ok "  ...its trap was never set: nothing stopped, nothing started"
+printf '%s' "$HOUT" | has "(cleanup ran)" && bad "  ...its cleanup ran" || ok "  ...its trap was never set: nothing stopped, nothing started"
 kill -0 "$FP2" 2>/dev/null && ok "  ...pid $FP2 left running" || bad "  ...pid $FP2 was stopped"
 kill "$FP2" 2>/dev/null || true; for _ in $(seq 1 20); do free "$H_PORT" && break; sleep 0.25; done
 
@@ -172,6 +173,19 @@ kill -9 "$HP" 2>/dev/null || true; set +e; wait "$HP"; set -e; sleep 1
 port_answers "$H_PORT" && port_answers "$H_VITE_PORT" && ok "after SIGKILL to the script alone, $H_PORT and $H_VITE_PORT still answer" || bad "SIGKILL left nothing: the control does not hold"
 OUT="$( (stop_port "$H_PORT"; stop_port "$H_VITE_PORT"; echo "LEFT=$PORTS_LEFT") )"
 [ "$OUT" = "LEFT=0" ] && both_free && ok "  ...both owned and stopped by port, wrappers included" || bad "  ...$OUT"
+
+step "9. A work dir under a TMPDIR ending in \"/\" (§45 item 2): a listener started by cd into it is still its own"
+# As s3's worktree Vite was (Brad, 7 Dec 2026): $W holds "//" and /var, while the process names the real path.
+mkdir -p "$W/td"; TDIR="$W/td/"
+W9="$(mktemp -d "${TDIR}/lvrf_ts.XXXXXX")"
+case "$W9" in *//*) ok "the work dir as a script makes it holds \"//\": $W9" ;; *) bad "no // in $W9: the case does not reproduce" ;; esac
+REAL9="$(cd "$W9" && pwd -P)"; cp "$W/listen.cjs" "$W9/listen.cjs"
+(cd "$W9" && PORT="$TS_PORT" exec node "$REAL9/listen.cjs" > /dev/null 2>&1 < /dev/null) & TSP=$!; disown "$TSP" 2>/dev/null || true; STARTED="$STARTED $TSP"
+up "$TS_PORT" && ok "a listener started by cd into it answers on $TS_PORT, naming $REAL9" || bad "listener did not start"
+case "$(ps -ww -o command= -p "$TSP")" in *"$W9/"*) bad "  ...its command line names the dir as typed: the case does not reproduce" ;; *) ok "  ...its command line names the real path only" ;; esac
+( W="$W9"; owns_listener "$TS_PORT" ) && ok "  ...owns_listener $TS_PORT with W=$W9: its own" || bad "  ...owns_listener $TS_PORT with W=$W9: not its own (the //-path leak)"
+OUT="$( (W="$W9"; stop_port "$TS_PORT"; echo "LEFT=$PORTS_LEFT") )"
+[ "$OUT" = "LEFT=0" ] && free "$TS_PORT" && ok "  ...stop_port stopped it; $TS_PORT is free" || { bad "  ...stop_port: $OUT"; kill "$TSP" 2>/dev/null || true; }
 
 step "8. Every port this script names is free"
 for p in $(own_ports); do free "$p" || bad "$p still taken: $(holder "$p")"; done

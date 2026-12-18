@@ -50,7 +50,7 @@ run() {
   RC="$(echo "$OUT" | sed -n 's/^--- exit \([-0-9]*\) .*/\1/p' | tail -1)"
   LEAK="$(echo "$OUT" | grep -o 'secret echoed: [A-Za-z]*' | tail -1 | cut -d' ' -f3)"
 }
-said() { echo "$OUT" | grep -q -- "$1"; }
+said() { echo "$OUT" | grep -- "$1" > /dev/null; }   # §45 item 5, by hand: said() also answers negated checks
 noleak() { [ "$LEAK" = "False" ] && ok "  ...no password or hash in the output" || bad "  ...a secret was echoed"; }
 
 step "1. Typecheck (server and scripts)"

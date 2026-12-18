@@ -15,6 +15,7 @@
 #      keeps the raw text; the gap register's line on that refusal prints without it. B10: the strip removed, caught.
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 . scripts/lib/hypothesis.sh
@@ -85,12 +86,14 @@ reharden() {
   psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/hardening.sql > "$W/hard2.log" 2>&1 && [ "$(trig)" = "237" ] \
     && ok "  ...hardening.sql re-applied: every function as declared, 237 triggers" || bad "  ...re-harden: $(grep -m2 ERROR "$W/hard2.log")"
 }
-edit() { python3 - "$1" "$2" "$3" <<'PY'
+edit() { local _tok; _tok="$(served_token "$1")"; python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) == 1, a; open(p, 'w').write(s.replace(a, b))
 PY
+  local _rc=$?; [ "$_rc" = 0 ] || return "$_rc"
+  served_wait "$1" "$_tok" || true
 }
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; sleep 3; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 start_server() {
   LVRF_PUBLIC_ORIGIN="http://localhost:$VITE_PORT" NODE_ENV=development LVRF_ALLOW_ACTOR_HEADER=1 DATABASE_URL="$VERIFY_URL" PORT="$PORT" npx tsx server/index.ts > "$W/server.log" 2>&1 &
   for _ in $(seq 1 60); do curl -s -o /dev/null "$BASE/api/health" && return 0; sleep 0.5; done; return 1
@@ -193,7 +196,7 @@ screen_checks() {  # TAG -> passes when both responses and the gap line are free
   LVRF_RAW_CURL=1 req POST "/api/value-outcomes/$O2/evidence" "$(J about account kind system_export provenance 'Fixture source for: K30 AI extract (not a source)' summary 'K30 TRIR by an AI tool (fixture)' supports actual confidence medium ai_sourced true research_query 'K30 TRIR' query_as_executed 'K30 TRIR FY26' research_tool 'Verification tool' simulated false evidence_form quote quote_text 'Verification fixture quote, not a source.' how_read 'Verification fixture: read from the fixture quote as written.')"; M2="$(said)"
   [ "$CODE" = "422" ] && [ "${M2#LVRF:}" = "$M2" ] && printf '%s' "$M2" | grep -q "^AI-sourced evidence may not support a measured actual" && ok "$tag: a refused AI-sourced actual reads \"${M2:0:60}…\" (422, no prefix)" || bad "$tag: AI actual: $CODE $M2"
   req GET "/api/value-outcomes/$O2/gaps"; G="$(rj "JSON.stringify((b.gaps ?? b).filter?.(g => g.refusal_message).map(g => g.refusal_message) ?? [])")"
-  printf '%s' "$G" | grep -q "AI-sourced evidence may not support a measured actual" && ! printf '%s' "$G" | grep -q '"LVRF:' && ok "$tag: the gap register's line on that refusal prints without the prefix" || bad "$tag: gaps: $(head -c 300 "$W/r.json")"
+  printf '%s' "$G" | grep -q "AI-sourced evidence may not support a measured actual" && ! printf '%s' "$G" | has '"LVRF:' && ok "$tag: the gap register's line on that refusal prints without the prefix" || bad "$tag: gaps: $(head -c 300 "$W/r.json")"
 }
 screen_checks D4
 [ "$(q "SELECT count(*) FROM refusals WHERE value_outcome_id = '$O2' AND message LIKE 'LVRF: AI-sourced evidence may not support a measured actual.%'")" -ge 1 ] && ok "  ...refusals keeps the raw text, prefix and all (D4: the record unchanged)" || bad "  ...refusals: $(q "SELECT message FROM refusals WHERE value_outcome_id = '$O' ORDER BY refused_at DESC LIMIT 1")"
@@ -221,7 +224,7 @@ raised() {  # LABEL SQL NEEDLE(raw, after the prefix) [ACTOR] -> the raw message
   local raw; raw="$(printf '%s' "$out" | grep -m1 -o 'ERROR:  .*' | sed 's/^ERROR:  //')"
   if printf '%s' "$raw" | grep -qF -- "$3"; then
     local scr; scr="$(SM "$raw")"
-    if [ "${scr#LVRF:}" = "$scr" ] && ! printf '%s' "$scr" | grep -qiE '\btenants?\b'; then ok "$1: \"$scr\""; else bad "$1: on screen \"$scr\""; fi
+    if [ "${scr#LVRF:}" = "$scr" ] && ! printf '%s' "$scr" | has -iE '\btenants?\b'; then ok "$1: \"$scr\""; else bad "$1: on screen \"$scr\""; fi
   else bad "$1: raised \"$raw\", wanted \"$3\""; fi
 }
 raised "the account (executive_summaries)" "INSERT INTO executive_summaries (tenant_id, institution_id, lens, body, author_person_id, drafted_with_ai) VALUES ('$TEN', '$IX', 'cfo', 'A summary for another company''s account, long enough.', '$S', false)" "the account $IX is not one of your company's accounts."

@@ -351,7 +351,7 @@ walk steward "Levers E2 walk (fixture)"
 walk nonsteward "Levers E2 walk (fixture)"
 
 step "12. Deliberate breaks"
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 # B1 — a basis rule removed (rule 2, on the clone): an unresolved AI figure
 # from a "system export" reads as system of record.
 python3 - "$W/basis_break.sql" <<'PY'

@@ -222,9 +222,9 @@ pages_check() {  # NAME PDF BANNER SEAL [POV_JSON]
     printf '%s' "$txt" | grep -qE "Printed [0-9]{1,2} [A-Z][a-z]{2} [0-9]{4}" || bad_pages="$bad_pages p$p:date"
     printf '%s' "$txt" | grep -qF "rendered from the record as it stands" || bad_pages="$bad_pages p$p:rendered"
     printf '%s' "$txt" | grep -qF "Page $p of $n" || bad_pages="$bad_pages p$p:pageno"
-    printf '%s' "$txt" | grep -qF "Signed in as" && bad_pages="$bad_pages p$p:app-header"
-    printf '%s' "$txt" | grep -qE "open the run|Show all [0-9]+ runs|Show the latest (unmarked )?run only|the account page \(where" && bad_pages="$bad_pages p$p:screen-control"
-    printf '%s' "$txt" | grep -qE "public_filer|subsidiary_of_filer|public_sector|sec_cik|sec cik|stated_priority|disclosure_regime|open, viable" && bad_pages="$bad_pages p$p:raw-value"
+    printf '%s' "$txt" | has -F "Signed in as" && bad_pages="$bad_pages p$p:app-header"
+    printf '%s' "$txt" | has -E "open the run|Show all [0-9]+ runs|Show the latest (unmarked )?run only|the account page \(where" && bad_pages="$bad_pages p$p:screen-control"
+    printf '%s' "$txt" | has -E "public_filer|subsidiary_of_filer|public_sector|sec_cik|sec cik|stated_priority|disclosure_regime|open, viable" && bad_pages="$bad_pages p$p:raw-value"
   done
   [ -z "$bad_pages" ] && ok "$name: printed, $n page(s), and EVERY page carries the banners, \"$seal\", the print date, \"rendered from the record as it stands\" and \"Page n of $n\"; no app header, no screen-only link or button, no raw stored value" || bad "$name: printed pages missing:$bad_pages"
   pdftoppm -r 60 -png "$pdf" "${pdf%.pdf}_page" && ok "  ...each page rendered to an image ($(ls "${pdf%.pdf}"_page-*.png | wc -l | tr -d ' ') files) for a person to look at"
@@ -295,12 +295,15 @@ step "5. A new account (no locked run): every printed page says nothing is seale
 look unsealed "$NEW" '{"noStages":true}' "UNVERIFIED" "No locked run: nothing on this page is sealed."
 
 step "6. Deliberate breaks"
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 edit() {  # FILE OLD NEW
+  local _tok; _tok="$(served_token "$1")"
   python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) == 1, a; open(p, 'w').write(s.replace(a, b))
 PY
+  local _rc=$?; [ "$_rc" = 0 ] || return "$_rc"
+  served_wait "$1" "$_tok" || true
 }
 B="$W/breaks"; mkdir -p "$B"
 # B1 — the banners in the page only, not a repeating header. Since S3 (19 Nov 2026) page 1 is the cover, which carries

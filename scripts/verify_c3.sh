@@ -32,6 +32,7 @@
 #   B15 the route's source check removed: a role with no source is refused by the database's grant guard, nothing written
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 . scripts/lib/hypothesis.sh  # S1 (§20, D4): a hypothesis before every produce
@@ -90,12 +91,15 @@ expect() {  # METHOD PATH BODY STATUS LABEL [SUBSTRING] [ACTOR]
 }
 J() { node -e 'const a=process.argv.slice(1);const o={};for(let i=0;i<a.length;i+=2){let v=a[i+1];try{if(/^[\[{]|^-?\d+(\.\d+)?$|^(true|false|null)$/.test(v))v=JSON.parse(v)}catch{}o[a[i]]=v}console.log(JSON.stringify(o))' "$@"; }
 edit() {  # FILE OLD NEW
+  local _tok; _tok="$(served_token "$1")"
   python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) == 1, a; open(p, 'w').write(s.replace(a, b))
 PY
+  local _rc=$?; [ "$_rc" = 0 ] || return "$_rc"
+  served_wait "$1" "$_tok" || true
 }
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 trig() { q "SELECT count(DISTINCT t.tgname) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND NOT t.tgisinternal"; }
 sqlrefused() {  # LABEL SQL EXPECTED_SUBSTRING [ACTOR]
   local out; out="$(printf "BEGIN;\nSELECT set_config('lvrf.actor_person_id', '%s', true);\n%s;\nROLLBACK;\n" "${4:-$S}" "$2" | psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
@@ -264,7 +268,7 @@ fnbreak lvrf_customer_role_grant_guard "  IF p.tenant_id IS NOT NULL
 reharden
 fnbreak lvrf_customer_role_grant_guard "  IF NEW.person_id = steward THEN" "  IF false THEN"
 B3="$(printf "BEGIN;\nSELECT set_config('lvrf.actor_person_id', '%s', true);\n%s;\nROLLBACK;\n" "$S" "$(GSQL "$INST2" "$S" "$SRC")" | psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
-printf '%s' "$B3" | grep -qF "the steward does not name a customer-side role for themself" && bad "B3: not caught" || ok "B3: the steward test removed → caught: the steward's own grant is no longer refused as the steward's (it falls to the vendor-side test: $(printf '%s' "$B3" | grep -o 'is vendor-side' | head -1))"
+printf '%s' "$B3" | has -F "the steward does not name a customer-side role for themself" && bad "B3: not caught" || ok "B3: the steward test removed → caught: the steward's own grant is no longer refused as the steward's (it falls to the vendor-side test: $(printf '%s' "$B3" | grep -o 'is vendor-side' | head -1))"
 reharden
 fnbreak lvrf_customer_role_grant_guard "  IF NOT EXISTS (SELECT 1 FROM evidence e WHERE e.id = NEW.source_evidence_id AND e.institution_id = NEW.institution_id" "  IF false AND NOT EXISTS (SELECT 1 FROM evidence e WHERE e.id = NEW.source_evidence_id AND e.institution_id = NEW.institution_id"
 [ "$(sqlaccepted "$(GSQL "$INST2" "$OWNER2" "$EV3")")" = "ACCEPTED" ] && ok "B4: the source test removed → caught: a role named from another account's evidence is accepted" || bad "B4: $(sqlaccepted "$(GSQL "$INST2" "$OWNER2" "$EV3")")"
@@ -440,7 +444,6 @@ grep -q "^  FAIL  its headline is run" "$W/walk.b10.log" && ok "B10: the POV's h
 restore "$VH"; stop_server; start_server
 # B11 — the POV's headline without its erratum line.
 edit "$POVP" "            {e.latest_locked_run!.erratum_line && <span className=\"mt-1 block text-[11px] text-warning\" data-testid=\"headline-erratum\">{e.latest_locked_run!.erratum_line}</span>}" ""
-sleep 3
 BREAK_SHOTS="$W" INST1="$INST1" INST2="$INST2" LINE="$LINE" HEADLINE_RUN="$(q "SELECT run_number FROM value_runs WHERE id = '$R2'")" MARKED_RUN="$(q "SELECT run_number FROM value_runs WHERE id = '$R2B'")" cw headlines b11
 grep -q "^  FAIL  the POV's headline shows" "$W/walk.b11.log" && ok "B11: the POV's headline without its erratum line → caught" || bad "B11: not caught: $(grep -m2 "POV's headline" "$W/walk.b11.log")"
 restore "$POVP"

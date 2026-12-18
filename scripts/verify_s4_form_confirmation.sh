@@ -64,12 +64,14 @@ trap finish EXIT
 . scripts/lib/frontend.sh
 preview_first "$W/preview.log"   # preview mode only: the bundle check, before any other check
 has()  { grep "$@" > /dev/null; }   # grep -q's early exit SIGPIPEs the writer, failing the pipe under pipefail
-edit() { python3 - "$1" "$2" "$3" <<'PY'
+edit() { local _tok; _tok="$(served_token "$1")"; python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) == 1, a; open(p, 'w').write(s.replace(a, b))
 PY
+  local _rc=$?; [ "$_rc" = 0 ] || return "$_rc"
+  served_wait "$1" "$_tok" || true
 }
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; sleep 3; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 post() {  # PATH BODY -> CODE, $W/r.json (as the steward, by the throwaway server's actor header)
   CODE="$(/usr/bin/curl -s -o "$W/r.json" -w '%{http_code}' -X POST -H 'content-type: application/json' -H "x-actor-person-id: $S" -d "$2" "$BASE$1")"
 }
@@ -186,7 +188,7 @@ post "/api/business-metrics/$MO/pack-basis" "$(J industry_measure_id "$E_TRIR" b
 [ "$(q "SELECT count(*) FROM business_metrics WHERE id = '$MO' AND industry_measure_id IS NULL")" = "1" ] && ok "  ...and the metric still has no basis" || bad "  a basis was set"
 
 step "5. Through the page, as the steward by session"
-walk all > "$W/walk.out" 2>&1 || true; cat "$W/walk.out" | grep -E "PASS|FAIL|info"; tally "$W/walk.out"
+walk all > "$W/walk.out" 2>&1 || true; cat "$W/walk.out" | grep -E "PASS|FAIL|info|time"; tally "$W/walk.out"
 
 step "5b. W6's full-text confirmation (LVRF_PLAN §37), through the page"
 # A run whose "Add evidence" takes evidence: locked, linked to its outcome, its engagement not retired.
@@ -194,23 +196,23 @@ RUN="$(q "SELECT r.id FROM value_runs r JOIN engagements g ON g.id = r.engagemen
 RUN_METRIC="$(q "SELECT CASE WHEN jsonb_typeof(payload->'businessMetric') = 'string' THEN payload->>'businessMetric' ELSE payload->'businessMetric'->>'name' END FROM value_runs WHERE id = '$RUN'")"
 RUN_OUTCOME="$(q "SELECT payload->>'valueOutcomeId' FROM value_runs WHERE id = '$RUN'")"
 [ -n "$RUN" ] && [ -n "$RUN_METRIC" ] && [ -n "$RUN_OUTCOME" ] && ok "a run for the run page's card: ${RUN:0:8} ($RUN_METRIC)" || bad "no run whose card takes evidence"
-walk w6 > "$W/w6.out" 2>&1 || true; grep -E "PASS|FAIL" "$W/w6.out"; tally "$W/w6.out"
-WIDTH=390 walk w6record > "$W/w6n.out" 2>&1 || true; grep -E "PASS|FAIL" "$W/w6n.out"; tally "$W/w6n.out"
+walk w6 > "$W/w6.out" 2>&1 || true; grep -E "PASS|FAIL|time" "$W/w6.out"; tally "$W/w6.out"
+WIDTH=390 walk w6record > "$W/w6n.out" 2>&1 || true; grep -E "PASS|FAIL|time" "$W/w6n.out"; tally "$W/w6n.out"
 if preview_mode; then echo "  NOT RUN  (preview mode) the breaks edit source and need the dev server's reload; they are proven in the dev-server run"; else
 # W6-B1: W6's confirm removed: one press of Submit records (the departure §33 accepted).
-edit "$AEC" "        confirm={<ConfirmFields" "        w6NoConfirm={<ConfirmFields"; sleep 4
+edit "$AEC" "        confirm={<ConfirmFields" "        w6NoConfirm={<ConfirmFields"
 walk w6record > "$W/wb1.out" 2>&1 || true
 has "FAIL  w6record: nothing is sent before \"Confirm\"" "$W/wb1.out" && ok "W6-B1 break: W6 without its confirmation is caught (Submit sends at once)" || bad "W6-B1 not caught: $(grep FAIL "$W/wb1.out" | head -2)"
 restore "$AEC"; walk w6record > "$W/wb1c.out" 2>&1 || true
 ! has "FAIL" "$W/wb1c.out" && ok "W6-B1 control: restored, nothing sent before Confirm" || bad "W6-B1 control: $(grep FAIL "$W/wb1c.out" | head -2)"
 # W6-B2: What it states cut to 80 characters in the confirmation.
-edit "$AEC" "    { label: EVIDENCE_FIELD_LABEL.summary, value: summary }," "    { label: EVIDENCE_FIELD_LABEL.summary, value: summary.slice(0, 80) },"; sleep 4
+edit "$AEC" "    { label: EVIDENCE_FIELD_LABEL.summary, value: summary }," "    { label: EVIDENCE_FIELD_LABEL.summary, value: summary.slice(0, 80) },"
 walk w6record > "$W/wb2.out" 2>&1 || true
 has "FAIL  w6record: the confirmation shows every field byte for byte" "$W/wb2.out" && ok "W6-B2 break: What it states cut in the confirmation is caught" || bad "W6-B2 not caught: $(grep FAIL "$W/wb2.out" | head -2)"
 restore "$AEC"; walk w6record > "$W/wb2c.out" 2>&1 || true
 ! has "FAIL" "$W/wb2c.out" && ok "W6-B2 control: restored, What it states in full" || bad "W6-B2 control: $(grep FAIL "$W/wb2c.out" | head -2)"
 # W6-B3: the class's fixed line dropped.
-edit "$AEC" "    ...(fc.confirm ? [{ ...fc.confirm, note: CLASS_FIXED_NOTE }] : [])," "    ...(fc.confirm ? [{ ...fc.confirm }] : []),"; sleep 4
+edit "$AEC" "    ...(fc.confirm ? [{ ...fc.confirm, note: CLASS_FIXED_NOTE }] : [])," "    ...(fc.confirm ? [{ ...fc.confirm }] : []),"
 walk w6class > "$W/wb3.out" 2>&1 || true
 has "FAIL  w6class: under its two lines, \"The class is fixed once recorded.\"" "$W/wb3.out" && ok "W6-B3 break: the class's fixed line dropped is caught" || bad "W6-B3 not caught: $(grep FAIL "$W/wb3.out" | head -2)"
 restore "$AEC"; walk w6class > "$W/wb3c.out" 2>&1 || true
@@ -232,7 +234,7 @@ step "6. Breaks, each with its positive control"
 if preview_mode; then echo "  NOT RUN  (preview mode) the breaks edit source and need the dev server's reload; they are proven in the dev-server run"; else
 # A fresh source for each break that records: B1/B5 reuse the record part on a new summary tag (the walk's NOW).
 # B1: a cut put back in the confirmation.
-edit "$CF" "data-testid=\"confirm-value\">{v === '' ? '—' : v}" "data-testid=\"confirm-value\">{v === '' ? '—' : v.slice(0, 80)}"; sleep 4
+edit "$CF" "data-testid=\"confirm-value\">{v === '' ? '—' : v}" "data-testid=\"confirm-value\">{v === '' ? '—' : v.slice(0, 80)}"
 walk record > "$W/b1.out" 2>&1 || true
 has "FAIL  record: the confirmation shows every field byte for byte" "$W/b1.out" && ok "B1 break: a cut in the confirmation is caught (the 600-character What it states is not shown whole)" || bad "B1 not caught"
 restore "$CF"; walk record > "$W/b1c.out" 2>&1 || true
@@ -272,25 +274,25 @@ grep -o 'ALTER TABLE "evidence" ADD CONSTRAINT "evidence_quote_not_how_read" CHE
 psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f "$W/b4.sql" > /dev/null 2>&1
 DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_plain_refusals.ts 2>&1 | tail -1 | has "^175 CHECKs in the database: 175 with a plain sentence, 0 without; 0 stale" && ok "B4 control: re-added from 0052, 158 CHECKs, none stale" || bad "B4 control"
 # B5: the form sends other than it shows (the c56a3d33 cut: 340 characters of the summary).
-edit "$AE" "buildBody={() => ({ kind, summary: summary.trim(), provenance" "buildBody={() => ({ kind, summary: summary.trim().slice(0, 340), provenance"; sleep 4
+edit "$AE" "buildBody={() => ({ kind, summary: summary.trim(), provenance" "buildBody={() => ({ kind, summary: summary.trim().slice(0, 340), provenance"
 walk record > "$W/b5.out" 2>&1 || true
 has "FAIL  record: \"Confirm\" records exactly what was shown" "$W/b5.out" && ok "B5 break: a form that sends other than it shows is caught (the stored row is not what was confirmed)" || bad "B5 not caught: $(grep -E 'FAIL|records exactly' "$W/b5.out" | head -2)"
 restore "$AE"; walk record > "$W/b5c.out" 2>&1 || true
 ! has "FAIL" "$W/b5c.out" && ok "B5 control: restored, what is stored is what was shown" || bad "B5 control: $(grep FAIL "$W/b5c.out" | head -2)"
 # B6 (Brad): another pair identical is refused, not warned; widen the exemption to it and the walk sees it go through.
-edit "$RP" "  ['provenance', 'source_reference'], ['provenance', 'quote_text'], ['provenance', 'how_read']," "  ['provenance', 'source_reference'], ['provenance', 'quote_text'],"; sleep 4
+edit "$RP" "  ['provenance', 'source_reference'], ['provenance', 'quote_text'], ['provenance', 'how_read']," "  ['provenance', 'source_reference'], ['provenance', 'quote_text'],"
 walk refused > "$W/b6.out" 2>&1 || true
 has "FAIL  refused: another pair identical" "$W/b6.out" && ok "B6 break: another identical pair let through at the form is caught (Where it came from = How it was read must be refused, not warned)" || bad "B6 not caught"
 restore "$RP"; walk refused > "$W/b6c.out" 2>&1 || true
 ! has "FAIL" "$W/b6c.out" && ok "B6 control: restored, the pair is refused at the form, with no request" || bad "B6 control: $(grep FAIL "$W/b6c.out" | head -2)"
 # B7: the summary/quote warning removed.
-edit "$AE" "  const warnings = summaryRepeatsQuote(texts) ? [SUMMARY_QUOTE_WARNING] : [];" "  const warnings: string[] = summaryRepeatsQuote(texts) && false ? [SUMMARY_QUOTE_WARNING] : [];"; sleep 4
+edit "$AE" "  const warnings = summaryRepeatsQuote(texts) ? [SUMMARY_QUOTE_WARNING] : [];" "  const warnings: string[] = summaryRepeatsQuote(texts) && false ? [SUMMARY_QUOTE_WARNING] : [];"
 walk warn > "$W/b7.out" 2>&1 || true
 has "FAIL  warn: the confirmation warns" "$W/b7.out" && ok "B7 break: the summary/quote warning removed is caught" || bad "B7 not caught"
 restore "$AE"; walk warn > "$W/b7c.out" 2>&1 || true
 ! has "FAIL" "$W/b7c.out" && ok "B7 control: restored, warned and recorded" || bad "B7 control: $(grep FAIL "$W/b7c.out" | head -2)"
 # B8: a cut put back in an existing confirmation (the opening of a citation).
-edit "$AE" "Record that you opened {row.id.slice(0, 8)}, &ldquo;{row.summary}&rdquo;" "Record that you opened {row.id.slice(0, 8)}, &ldquo;{row.summary.slice(0, 80)}&rdquo;"; sleep 4
+edit "$AE" "Record that you opened {row.id.slice(0, 8)}, &ldquo;{row.summary}&rdquo;" "Record that you opened {row.id.slice(0, 8)}, &ldquo;{row.summary.slice(0, 80)}&rdquo;"
 walk fullconfirm > "$W/b8.out" 2>&1 || true
 has "FAIL  fullconfirm" "$W/b8.out" && ok "B8 break: a cut in an existing confirmation is caught" || bad "B8 not caught"
 restore "$AE"; walk fullconfirm > "$W/b8c.out" 2>&1 || true

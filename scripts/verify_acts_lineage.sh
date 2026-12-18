@@ -31,6 +31,7 @@
 #   B13 the errata note on a run's seal step removed (on the clone): the seal loses its erratum
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 . scripts/lib/customer_side.sh
@@ -91,12 +92,15 @@ expect() {  # METHOD PATH BODY STATUS LABEL [SUBSTRING] [ACTOR]
   if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | grep -qF -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 400)"; fi
 }
 edit() {  # FILE OLD NEW
+  local _tok; _tok="$(served_token "$1")"
   python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) == 1, a; open(p, 'w').write(s.replace(a, b))
 PY
+  local _rc=$?; [ "$_rc" = 0 ] || return "$_rc"
+  served_wait "$1" "$_tok" || true
 }
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 trig() { q "SELECT count(DISTINCT t.tgname) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND NOT t.tgisinternal"; }
 # The acts written since the last call, as "act:subject_table:result_table:by-S:route", sorted.
 # (Not in a $(...) subshell: the count of acts seen must survive the call.)
@@ -400,7 +404,7 @@ SA="$(q "SELECT CASE WHEN EXISTS (SELECT 1 FROM governance_acts a JOIN instituti
   && ok "  ...the accept from the record, labelled \"recorded before governance acts (25 Oct 2026)\" — no act invented (P2-D2)" || bad "  ...accept label"
 O_S="$(q "SELECT payload->>'valueOutcomeId' FROM value_runs r JOIN engagements g ON g.id = r.engagement_id WHERE g.institution_id = '$SCOTTS' AND r.run_number = 2")"
 LB="$(LN value_outcomes "$O_S" baseline)"
-printf '%s' "$LB" | grep -qE '^baseline:record > evidence:record' && ! printf '%s' "$LB" | grep -qE 'prompt|import|result' && [ "$(printf '%s' "$LB" | grep -o 'seal:seal' | wc -l | tr -d ' ')" = "2" ] \
+printf '%s' "$LB" | grep -qE '^baseline:record > evidence:record' && ! printf '%s' "$LB" | has -E 'prompt|import|result' && [ "$(printf '%s' "$LB" | grep -o 'seal:seal' | wc -l | tr -d ' ')" = "2" ] \
   && ok "Scotts' TRIR baseline: recorded directly as outcome evidence — no research step; its two evidence rows and links; runs 1 and 2" || bad "Scotts baseline: $LB"
 CURIA="$(q "SELECT id FROM institutions WHERE name ILIKE 'Curia%' LIMIT 1")"
 # Curia has no facts on record; its outcome's baseline and one of its evidence rows trace.

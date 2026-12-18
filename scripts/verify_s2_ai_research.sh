@@ -77,12 +77,15 @@ expect() {  # METHOD PATH BODY STATUS LABEL [SUBSTRING]
   if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | grep -qF -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 500)"; fi
 }
 edit() {  # FILE OLD NEW
+  local _tok; _tok="$(served_token "$1")"
   python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) == 1, a; open(p, 'w').write(s.replace(a, b))
 PY
+  local _rc=$?; [ "$_rc" = 0 ] || return "$_rc"
+  served_wait "$1" "$_tok" || true
 }
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 fake_next() { curl -s -o /dev/null -X POST "http://127.0.0.1:$FAKE_PORT/__next" -d "$1"; }
 fake_count() { curl -s "http://127.0.0.1:$FAKE_PORT/__count" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).count))'; }
 fake_last() { tail -1 "$W/fake.log"; }
@@ -107,7 +110,7 @@ wait_call() {  # CALL_ID — until it is no longer running; prints the state
   for _ in $(seq 1 80); do req GET "/api/research-ai/calls/$1"; st="$(rj b.state)"; [ "$st" != running ] && break; sleep 0.5; done
   echo "$st"
 }
-walk() { SHOTS="$SHOTS" VITE_PORT="$VITE_PORT" CDP_PORT="$CDP_PORT" DB="$VERIFY_DB" S_EMAIL="$S_EMAIL" PW="$PW" INST="$INST" node scripts/lib/s2_walk.mjs "$@" > "$W/walk.out" 2>&1 || true
+walk() { SHOTS="$SHOTS" VITE_PORT="$VITE_PORT" CDP_PORT="$CDP_PORT" DB="$VERIFY_DB" S_EMAIL="$S_EMAIL" PW="$PW" INST="$INST" node scripts/lib/s2_walk.mjs "$@" > "$W/walk.out" 2>&1 || true; keep_log "$W/walk.out" "$*"
   cat "$W/walk.out"; PASS=$((PASS + $(grep -c '^  PASS' "$W/walk.out" || true))); FAIL=$((FAIL + $(grep -c '^  FAIL' "$W/walk.out" || true))); }
 newprompt_ind() { req POST "/api/industries/$IND/research-prompts" '{}'; rj b.prompt_id; }
 newprompt_inst() { req POST "/api/institutions/$INST/research-prompts" '{}'; rj b.prompt_id; }

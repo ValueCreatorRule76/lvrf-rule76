@@ -323,7 +323,7 @@ walk author
 walk pov
 
 step "10. Deliberate breaks"
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 fn_break() {  # NAME PYTHON-REPLACEMENTS... -> writes $W/$NAME.sql, the verdict function altered
   python3 - "$W/$1.sql" "$2" "$3" <<'PY'
 import re, sys

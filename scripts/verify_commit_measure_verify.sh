@@ -98,12 +98,15 @@ verdict() { q "SELECT lvrf_hypothesis_verdict(h) FROM value_hypotheses h WHERE i
 
 J() { node -e 'const a=process.argv.slice(1);const o={};for(let i=0;i<a.length;i+=2){let v=a[i+1];try{if(/^[\[{]|^-?\d+(\.\d+)?$|^(true|false|null)$/.test(v))v=JSON.parse(v)}catch{}o[a[i]]=v}console.log(JSON.stringify(o))' "$@"; }
 edit() {  # FILE OLD NEW
+  local _tok; _tok="$(served_token "$1")"
   python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) == 1, a; open(p, 'w').write(s.replace(a, b))
 PY
+  local _rc=$?; [ "$_rc" = 0 ] || return "$_rc"
+  served_wait "$1" "$_tok" || true
 }
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 trig() { q "SELECT count(DISTINCT t.tgname) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND NOT t.tgisinternal"; }
 sqlrefused() {  # LABEL SQL EXPECTED_SUBSTRING [ACTOR]
   local out; out="$(printf "BEGIN;\nSELECT set_config('lvrf.actor_person_id', '%s', true);\n%s;\nROLLBACK;\n" "${4:-$S}" "$2" | psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
@@ -304,12 +307,11 @@ export L6="Skillsoft's own case as it stands, locked as the record its value cas
 # M9: card 05's run controls hidden on the tenant's own account: the walk cannot perform act 5. (§44 item 8: SelfAccount
 # renders only the tenant's own account, so its always-true guard went; the break removes the controls themselves.)
 edit "$INSTPAGE" "                <EngagementRuns engagementId={e.id} onChanged={refresh} />" "                {null}"
-sleep 6
 cw runacts > "$W/m9.out" 2>&1 || true
 grep -q "FAIL  card 05: the tenant's own engagement offers" "$W/m9.out" && ok "M9: card 05's run controls hidden → caught: act 5 cannot be performed through the page" || bad "M9: $(grep -c FAIL "$W/m9.out")"
 FAIL=$((FAIL - $(grep -c '^  FAIL' "$W/m9.out" || true))); PASS=$((PASS - $(grep -c '^  PASS' "$W/m9.out" || true)))
 [ "$(q "SELECT count(*) FROM value_runs WHERE engagement_id = '$ENG' AND run_number >= $NEXT")" = "0" ] && ok "  ...and nothing was produced under the break" || bad "  ...a run was produced under M9"
-restore "$INSTPAGE"; sleep 4
+restore "$INSTPAGE"
 # S1 (§20, D4): run 3 seals the hypothesis it tests, so the fixture states one on f23ee6a8 first (the shared helper,
 # through the routes), before the act count is read: the helper's own acts are not acts 5-6.
 state_hypothesis "$ENG" && ok "S1: a fixture hypothesis on the outcome (${HYP_ID:0:8}) before act 5" || bad "S1: no hypothesis stated on $ENG"
@@ -423,7 +425,6 @@ expect POST "/api/value-runs/$RC/share-for-review" "$(J shared_with 'Pat Example
 # M6, M7: the not-shown line removed; an unsourced claim printed as a figure.
 edit "$PAGE" 'data-testid="not-shown"' 'data-testid="not-shown-dropped"'
 edit "$PAGE" "{o?.claimed_currency_impact !== null && o?.claimed_currency_impact !== undefined && (o.sources.impact_basis" "{o?.claimed_currency_impact !== null && o?.claimed_currency_impact !== undefined && (true"
-sleep 6
 RUN="$RC" LENS=general TAG=break EXPECT_ASKS=skip EXPECT_NOT_SHOWN="One customer-side item is on record but not shown" HASH="$HASHC" cw valuecase > "$W/m.out" 2>&1 || true
 grep -q "FAIL    ...the customer-side item on record but not shown is named" "$W/m.out" && ok "M6: the not-shown line removed → caught" || bad "M6"
 FAIL=$((FAIL - $(grep -c '^  FAIL' "$W/m.out" || true))); PASS=$((PASS - $(grep -c '^  PASS' "$W/m.out" || true)))
@@ -431,14 +432,13 @@ FAIL=$((FAIL - $(grep -c '^  FAIL' "$W/m.out" || true))); PASS=$((PASS - $(grep 
 RUN="$RS" LENS=general TAG=break7 EXPECT_ASKS=skip EXPECT_CLAIM_REFUSED=1 FORBID2="7,000,000" HASH="$HASHS" cw valuecase > "$W/m7.out" 2>&1 || true
 grep -q "FAIL    ...a claimed impact with no source prints its refusal" "$W/m7.out" && grep -q 'FAIL    ...the case never prints "7,000,000"' "$W/m7.out" && ok "M7: an unsourced claimed impact printed as a figure → caught (the refusal gone, \$7,000,000 printed)" || bad "M7: $(grep -c FAIL "$W/m7.out")"
 FAIL=$((FAIL - $(grep -c '^  FAIL' "$W/m7.out" || true))); PASS=$((PASS - $(grep -c '^  PASS' "$W/m7.out" || true)))
-restore "$PAGE"; sleep 3
+restore "$PAGE"
 # M12: the withheld-claim line removed from the CFO refusal page: the claim would be silently absent again.
 edit "$PAGE" "{o0 && o0.claimed_currency_impact !== null && o0.claimed_currency_impact !== undefined && (o0.sources.impact_basis" "{false && (o0.sources.impact_basis"
-sleep 6
 RUN="$RS" LENS=cfo TAG=break12 EXPECT_ASKS=skip EXPECT_CFO_REFUSED=1 EXPECT_CLAIM_REFUSED=1 HASH="$HASHS" cw valuecase > "$W/m12.out" 2>&1 || true
 grep -q "FAIL    ...a claimed impact with no source prints its refusal" "$W/m12.out" && ok "M12: the withheld-claim line removed from the CFO refusal page → caught" || bad "M12: $(grep -c FAIL "$W/m12.out")"
 FAIL=$((FAIL - $(grep -c '^  FAIL' "$W/m12.out" || true))); PASS=$((PASS - $(grep -c '^  PASS' "$W/m12.out" || true)))
-restore "$PAGE"; sleep 3
+restore "$PAGE"
 
 step "6b. Findings: absence is absence (M10); the misstated-finding errata, through the page (M11)"
 outcome "B4 TRIR absent" 1.6; OA="$OC"; ENGA="$ENGO"

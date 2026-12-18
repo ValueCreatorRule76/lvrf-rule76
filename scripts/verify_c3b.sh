@@ -84,12 +84,15 @@ expect() {  # METHOD PATH BODY STATUS LABEL [SUBSTRING] [ACTOR]
 }
 J() { node -e 'const a=process.argv.slice(1);const o={};for(let i=0;i<a.length;i+=2){let v=a[i+1];try{if(/^[\[{]|^-?\d+(\.\d+)?$|^(true|false|null)$/.test(v))v=JSON.parse(v)}catch{}o[a[i]]=v}console.log(JSON.stringify(o))' "$@"; }
 edit() {  # FILE OLD NEW
+  local _tok; _tok="$(served_token "$1")"
   python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) == 1, a; open(p, 'w').write(s.replace(a, b))
 PY
+  local _rc=$?; [ "$_rc" = 0 ] || return "$_rc"
+  served_wait "$1" "$_tok" || true
 }
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 trig() { q "SELECT count(DISTINCT t.tgname) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND NOT t.tgisinternal"; }
 sqlrefused() {  # LABEL SQL EXPECTED_SUBSTRING [ACTOR]
   local out; out="$(printf "BEGIN;\nSELECT set_config('lvrf.actor_person_id', '%s', true);\n%s;\nROLLBACK;\n" "${4:-$S}" "$2" | psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
@@ -457,7 +460,6 @@ for p in $(seq 1 "$N"); do flat="$(pdftotext -f "$p" -l "$p" "$SHOTS/c3b_run.pdf
 [ -z "$MISS" ] && ok "the run printed ($N pages): every page's sealed banner reads \"VALIDATED BASELINE — as recorded at sealing · $LINE\", beside the disclosure" || bad "print: missing$MISS"
 # B8 — the run page's sealed banner without its unsourced line.
 edit "$BENCH" "          {unsourced && <span className=\"text-gold\" data-testid=\"banner-sealed-unsourced\"> · {unsourced}</span>}" ""
-sleep 3
 BREAK_SHOTS="$W" INST="$INSTV" OUTCOME="$OV" RUN="$RV1" RUN_NUMBER=1 PDF=c3b_run_b8.pdf LINE="$LINE" WOULD_SAY="$WANT" UNSOURCED_TEXT="$UWANT" cw surfaces b8
 grep -q "^  FAIL  @1280: the sealed banner" "$W/walk.b8.log" && ok "B8: the sealed banner without its unsourced line → caught" || bad "B8: not caught: $(grep -m2 'sealed banner' "$W/walk.b8.log")"
 restore "$BENCH"
@@ -468,7 +470,6 @@ grep -q "^  FAIL    ...its headline carries" "$W/walk.b9.log" && ok "B9: the err
 reharden
 # B10 — the POV's baseline without its finding line.
 edit "$POVP" "              {(o.figure_findings ?? []).filter((f) => f.field === 'baseline_value').map((f) => <NoSourceLine key={f.field} finding={f} className=\"mt-0.5\" />)}</td></tr>" "</td></tr>"
-sleep 3
 BREAK_SHOTS="$W" INST="$INSTV" OUTCOME="$OV" RUN="$RV1" RUN_NUMBER=1 PDF=c3b_run_b10.pdf LINE="$LINE" WOULD_SAY="$WANT" UNSOURCED_TEXT="$UWANT" cw surfaces b10
 grep -q "^  FAIL  the POV's baseline" "$W/walk.b10.log" && ok "B10: the POV's baseline without its finding line → caught" || bad "B10: not caught: $(grep -m2 "POV's baseline" "$W/walk.b10.log")"
 restore "$POVP"

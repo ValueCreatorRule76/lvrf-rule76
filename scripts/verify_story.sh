@@ -43,6 +43,7 @@
 #   ledger # free to break.
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 . scripts/lib/hypothesis.sh
@@ -108,12 +109,14 @@ import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) >= 1, a; open(p, 'w').write(s.replace(a, b))
 PY
 }
-edit() { python3 - "$1" "$2" "$3" <<'PY'
+edit() { local _tok; _tok="$(served_token "$1")"; python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) == 1, a; open(p, 'w').write(s.replace(a, b))
 PY
+  local _rc=$?; [ "$_rc" = 0 ] || return "$_rc"
+  served_wait "$1" "$_tok" || true
 }
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; sleep 3; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 start_server() {
   LVRF_PUBLIC_ORIGIN="http://localhost:$VITE_PORT" NODE_ENV=development LVRF_ALLOW_ACTOR_HEADER=1 DATABASE_URL="$VERIFY_URL" PORT="$PORT" npx tsx server/index.ts > "$W/server.log" 2>&1 &
   for _ in $(seq 1 60); do curl -s -o /dev/null "$BASE/api/health" && return 0; sleep 0.5; done; return 1
@@ -294,10 +297,10 @@ pbroke() {  # LABEL NEEDLE LOG... — a break is caught when a checker FAILs on 
   bad "$1: NOT caught ($(cat "${@:3}" | grep -c '^FAIL' || true) failures)"
 }
 echo "  RL: the story page taken out of the Letter page setup"
-edit "$CSS" "[data-testid='pov'], [data-testid='issued-story-page'] { page: letter; }" "[data-testid='pov'] { page: letter; }"; sleep 3
+edit "$CSS" "[data-testid='pov'], [data-testid='issued-story-page'] { page: letter; }" "[data-testid='pov'] { page: letter; }"
 printed rl "$ST" "$SH" 1 "RL"; pbroke "RL" "the record line, whole" "$W/rl.check.log"; restore "$CSS"
 echo "  ROW: a ledger row free to split across pages"
-edit "$PAGE" 'data-testid="ledger-entry" data-n={l.n} className="print:break-inside-avoid"' 'data-testid="ledger-entry" data-n={l.n}'; sleep 3
+edit "$PAGE" 'data-testid="ledger-entry" data-n={l.n} className="print:break-inside-avoid"' 'data-testid="ledger-entry" data-n={l.n}'
 printed row2 "$ST" "$SH" "$SCALES" "ROW v2"; ROWLOGS=("$W/row2.check.log")
 if [ -n "${V1:-}" ]; then printed row1 "$V1" "$V1H" "$SCALES" "ROW v1"; ROWLOGS+=("$W/row1.check.log"); fi
 pbroke "ROW" "ledger rows on one page" "${ROWLOGS[@]}"; restore "$PAGE"
@@ -307,10 +310,10 @@ printed head2 "$ST" "$SH" "$SCALES" "HEAD v2"; HEADLOGS=("$W/head2.check.log")
 if [ -n "${V1:-}" ]; then printed head1 "$V1" "$V1H" "$SCALES" "HEAD v1"; HEADLOGS+=("$W/head1.check.log"); fi
 pbroke "HEAD" "headings on the page of what follows it" "${HEADLOGS[@]}"; restore "$PAGE"
 echo "  HASH (§39): a run hash in the ledger free to break across lines"
-edit "$PAGE" 'className="print:whitespace-nowrap print:[overflow-wrap:normal]" data-testid="ledger-hash"' 'data-testid="ledger-hash"'; sleep 3
+edit "$PAGE" 'className="print:whitespace-nowrap print:[overflow-wrap:normal]" data-testid="ledger-hash"' 'data-testid="ledger-hash"'
 printed hash2 "$ST" "$SH" "$SCALES" "HASH v2"; pbroke "HASH" "run hashes whole on one line" "$W/hash2.check.log"; restore "$PAGE"
 echo "  PUB (§39): a published-figure row free to split across pages"
-edit "$PAGE" 'data-class={e.class} className="print:break-inside-avoid">' 'data-class={e.class}>'; sleep 3
+edit "$PAGE" 'data-class={e.class} className="print:break-inside-avoid">' 'data-class={e.class}>'
 printed pub2 "$ST" "$SH" "$SCALES" "PUB v2"; pbroke "PUB" "published rows on one page" "$W/pub2.check.log"; restore "$PAGE"
 
 step "4. Issuing and withdrawing"
@@ -571,7 +574,7 @@ race() {  # -> stdout: session B's result. A inserts with its act and holds 6 s,
 }
 R1="$(race)"
 WAITED="$(printf '%s' "$R1" | sed -E 's/^waited ([0-9]+)s.*/\1/')"
-printf '%s' "$R1" | grep -q "story_records_one_current" && ! printf '%s' "$R1" | grep -q "B LANDED" && [ "$WAITED" -ge 3 ] \
+printf '%s' "$R1" | grep -q "story_records_one_current" && ! printf '%s' "$R1" | has "B LANDED" && [ "$WAITED" -ge 3 ] \
   && ok "S7b.2 B3: the second session waited ${WAITED}s for the first, then failed on story_records_one_current" || bad "S7b.2 B3: B: $R1 (A: $(tr '\n' ' ' < "$W/race_a.out" | cut -c1-200))"
 RACED="$(q "SELECT id FROM story_records WHERE institution_id = '$INST8' AND withdrawn_at IS NULL")"
 [ "$(q "SELECT count(*) FROM story_records WHERE institution_id = '$INST8'")" = 1 ] && ok "  ...one story for the account (the first session's, ${RACED:0:8})" || bad "  ...rows on the B8 account: $(q "SELECT count(*) FROM story_records WHERE institution_id = '$INST8'")"
@@ -593,24 +596,24 @@ SF3_ON="$(day_of "$SF3")"; WD="$(q "SELECT id FROM story_records WHERE instituti
 cur() { walk current "$1" "$2" INST="$INST" EXPECT_CURRENT="${3:-same}" CURRENT="$SF3" CURRENT_ON="$SF3_ON"; }
 cur "§39 control" "$W/s0.log"; [ "$(fails "$W/s0.log")" = 0 ] && ok "  ...§39 control: the fixture's page passes before the breaks (${SF3:0:8} current, ${WD:0:8} withdrawn)" || bad "  ...§39 control: $(grep -m1 '^FAIL' "$W/s0.log")"
 echo "  L1: the current mark taken off"
-edit "$PAGE" '{!s.withdrawn_at && <> · <span className="font-semibold text-ink" data-testid="issued-story-current">current</span></>}' ''; sleep 3
+edit "$PAGE" '{!s.withdrawn_at && <> · <span className="font-semibold text-ink" data-testid="issued-story-current">current</span></>}' ''
 cur "L1" "$W/l1.log"; broke "L1" "$W/l1.log" "the current mark on exactly"; restore "$PAGE"
 echo "  L2: the list's (UTC) dropped"
-edit "$PAGE" '· issued {s.issued_at.slice(0, 10)} (UTC) by' '· issued {s.issued_at.slice(0, 10)} by'; sleep 3
+edit "$PAGE" '· issued {s.issued_at.slice(0, 10)} (UTC) by' '· issued {s.issued_at.slice(0, 10)} by'
 cur "L2" "$W/l2.log"; broke "L2" "$W/l2.log" 'every date says'; restore "$PAGE"
 echo "  L3: the withdrawal line's (UTC) dropped"
-edit "$PAGE" 'Withdrawn {s.withdrawn.at.slice(0, 10)} (UTC) by' 'Withdrawn {s.withdrawn.at.slice(0, 10)} by'; sleep 3
+edit "$PAGE" 'Withdrawn {s.withdrawn.at.slice(0, 10)} (UTC) by' 'Withdrawn {s.withdrawn.at.slice(0, 10)} by'
 walk withdrawn "L3" "$W/l3.log" STORY="$WD"; broke "L3" "$W/l3.log" 'withdrawal line says'; restore "$PAGE"
 echo "  D1: the matching banner shown when the record has changed (the composer reports every draft changed, on the clone)"
 edit "$COMP" "'hex') AS same" "'hex') AND false AS same"; restart_server
 cur "D1 control" "$W/d1c.log" changed; [ "$(fails "$W/d1c.log")" = 0 ] && ok "  ...D1 control: with the record reported changed, the page shows DRAFT and \"a draft, not issued\"" || bad "  ...D1 control: $(grep -m1 '^FAIL' "$W/d1c.log")"
-edit "$PAGE" "const sameAs: SameAs = current?.same ? {" "const sameAs: SameAs = current ? {"; sleep 3
+edit "$PAGE" "const sameAs: SameAs = current?.same ? {" "const sameAs: SameAs = current ? {"
 cur "D1" "$W/d1.log" changed; broke "D1" "$W/d1.log" "the DRAFT banner, not the issued one"; restore "$PAGE"; restore "$COMP"; restart_server
 echo "  D2: \"a draft, not issued\" kept when the draft matches"
-edit "$PAGE" ' : sameAs ? ` · issued as ${sameAs.id.slice(0, 8)} on ${sameAs.issued_on} (UTC), unchanged`' ''; sleep 3
+edit "$PAGE" ' : sameAs ? ` · issued as ${sameAs.id.slice(0, 8)} on ${sameAs.issued_on} (UTC), unchanged`' ''
 cur "D2" "$W/d2.log"; broke "D2" "$W/d2.log" 'the stage line reads "issued as'; restore "$PAGE"
 echo "  SP: the story's record line without \"not a recorded print\""
-edit "$PAGE" '(UTC) · ${NOT_RECORDED}`;' '(UTC)`;'; sleep 3
+edit "$PAGE" '(UTC) · ${NOT_RECORDED}`;' '(UTC)`;'
 walk issued "SP" "$W/sp.log" WIDTH=1280 STORY="$ST" HASH="$SH" "${CURIA[@]}"; broke "SP" "$W/sp.log" "not a recorded print"; restore "$PAGE"
 
 step "8. The code restored, and the page passes again"

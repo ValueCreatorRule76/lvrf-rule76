@@ -13,6 +13,7 @@
 # back.
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 . scripts/lib/hypothesis.sh  # S1 (§20, D4): a hypothesis before every produce
@@ -138,7 +139,7 @@ state_hypothesis "$ENG" || bad "S1: no hypothesis stated on $ENG"
 C="$(curl -s -o "$W/r.json" -w '%{http_code}' -X POST -H 'content-type: application/json' -H "x-actor-person-id: $STAFF" -d '{"source_fixture":"drift","note":"Drift wiring check"}' "$BASE/api/engagements/$ENG/produce-run")"
 RUN="$(node -e "console.log(require('$W/r.json').value_run_id ?? '')")"
 CODES="$(q "SELECT string_agg(f->>'code', ',' ORDER BY f->>'code') FROM value_runs, jsonb_array_elements(payload->'findings') f WHERE id = '$RUN' AND f->>'subject' = 'instrument'")"
-[ "$C" = "201" ] && echo ",$CODES," | grep -q ",D4," && ! echo ",$CODES," | grep -q ",D3," && ok "a run produced now carries the D4 fork on its findings, and no D3 ($CODES)" || bad "run findings: $C '$CODES'"
+[ "$C" = "201" ] && echo ",$CODES," | grep -q ",D4," && ! echo ",$CODES," | has ",D3," && ok "a run produced now carries the D4 fork on its findings, and no D3 ($CODES)" || bad "run findings: $C '$CODES'"
 
 step "9. L16 — the four link tables are audited and never deleted"
 EV="$(q "INSERT INTO evidence (evidence_form, institution_id, kind, summary, provenance, confidence, captured_by_person_id, about_institution_id) VALUES ('statement', '$INST', 'observation', 'L16 fixture', 'Verification fixture, not a source', 'low', '$STAFF', '$INST') RETURNING id" | head -1)"

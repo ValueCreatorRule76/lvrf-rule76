@@ -19,6 +19,7 @@
 # EXIT trap restores it too, so an interrupted run cannot leave it broken.
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 . scripts/lib/acts.sh
@@ -272,7 +273,7 @@ q "$(import_sql "$IMP_V3" "$P_OLD" "$ACTOR" "$V3_RAW"); INSERT INTO research_res
   VALUES ('$RR_V3', '$TEN', 'industry_measure', '$IND', 'A v3-era pending result', true, '$V3_RAW'::jsonb, 'q', 'qe', 't', '$ACTOR', '$P_OLD', 3, '$IMP_V3')" > /dev/null
 expect "/api/research-results/$RR_V3/accept" '{"review_note":"Verification: a v3-era result."}' 422 "accepting a v3-era pending result (no caveats)" "raw_response.caveats is missing. This raw_response predates the accept mapping"
 OUT="$(legacy)"
-printf '%s' "$OUT" | grep -qF "$RR_V3" && bad "the checker flags the v3-era result: $(printf '%s' "$OUT" | grep -F "$RR_V3")" || ok "the checker passes the v3-era result against v3, the version it was parsed under"
+printf '%s' "$OUT" | has -F "$RR_V3" && bad "the checker flags the v3-era result: $(printf '%s' "$OUT" | grep -F "$RR_V3")" || ok "the checker passes the v3-era result against v3, the version it was parsed under"
 printf '%s' "$OUT" | grep -qE 'v3: [0-9]+, v4: [0-9]+' && ok "  ...and reports both versions: $(printf '%s' "$OUT" | grep -oE '\(v3: [0-9]+, v4: [0-9]+\)')" || bad "  ...versions: $(printf '%s' "$OUT" | tail -1)"
 
 step "7. Accept and reject: steward-only (Band A) and unchanged"

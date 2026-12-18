@@ -333,12 +333,15 @@ sqlrefused "B6: an UPDATE of quote_text after insert" "UPDATE evidence SET quote
 expect POST "/api/institutions/$INST/facts/$F_HC/supersede" "{\"supersession_reason\":\"Verification: swap the form.\",\"value_numeric\":5200,\"unit\":\"people\",\"as_of\":\"2025-09-30\",$FL}" 422 "B7: a quote's successor resting on a locator" "A correction keeps its evidence form"
 sqlrefused "B10: a DELETE on figure_checks" "DELETE FROM figure_checks WHERE evidence_id = '$EV_Q'" 'cannot be deleted'
 sqlrefused "B10: an UPDATE on figure_checks" "UPDATE figure_checks SET result = 'pass' WHERE evidence_id = '$EV_Q'" 'is final'
-restore() { cp "$W/figureCheck.ts.orig" "$FC"; cmp -s "$W/figureCheck.ts.orig" "$FC" && ok "  ...$FC restored byte-identical" || bad "  ...$FC restore differs"; }
+restore() { local _tok; _tok="$(served_token "$FC")"; cp "$W/figureCheck.ts.orig" "$FC"; cmp -s "$W/figureCheck.ts.orig" "$FC" && ok "  ...$FC restored byte-identical" || bad "  ...$FC restore differs"; served_wait "$FC" "$_tok" || true; }
 edit() {  # FILE OLD NEW
+  local _tok; _tok="$(served_token "$1")"
   python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) == 1, a; open(p, 'w').write(s.replace(a, b))
 PY
+  local _rc=$?; [ "$_rc" = 0 ] || return "$_rc"
+  served_wait "$1" "$_tok" || true
 }
 edit "$FC" "    const scale = m[4] ? WORD_SCALE[m[4].toLowerCase()] : m[5] ? LETTER_SCALE[m[5]] : 1;" "    const scale = 1;"
 B8="$(npx tsx "$W/fc.ts" "$SCOTTS_REV" 2>&1 | tail -1)"

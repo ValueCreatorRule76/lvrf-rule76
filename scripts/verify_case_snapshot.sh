@@ -88,12 +88,15 @@ verdict() { q "SELECT lvrf_hypothesis_verdict(h) FROM value_hypotheses h WHERE i
 
 J() { node -e 'const a=process.argv.slice(1);const o={};for(let i=0;i<a.length;i+=2){let v=a[i+1];try{if(/^[\[{]|^-?\d+(\.\d+)?$|^(true|false|null)$/.test(v))v=JSON.parse(v)}catch{}o[a[i]]=v}console.log(JSON.stringify(o))' "$@"; }
 edit() {  # FILE OLD NEW
+  local _tok; _tok="$(served_token "$1")"
   python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) == 1, a; open(p, 'w').write(s.replace(a, b))
 PY
+  local _rc=$?; [ "$_rc" = 0 ] || return "$_rc"
+  served_wait "$1" "$_tok" || true
 }
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 trig() { q "SELECT count(DISTINCT t.tgname) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND NOT t.tgisinternal"; }
 sqlrefused() {  # LABEL SQL EXPECTED_SUBSTRING [ACTOR]
   local out; out="$(printf "BEGIN;\nSELECT set_config('lvrf.actor_person_id', '%s', true);\n%s;\nROLLBACK;\n" "${4:-$S}" "$2" | psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
@@ -336,13 +339,11 @@ ok "(Curia's reference engagement, from the record: points|erratum marks|hollow|
 RUN="$R1" cw runcase
 # B6 — the curve joined across a model change; an erratum's mark dropped.
 edit "$CURVE" "    const joins = prev && p.model_fingerprint !== null && prev.model_fingerprint === p.model_fingerprint && prev.value_outcome_id === p.value_outcome_id;" "    const joins = Boolean(prev);"
-sleep 5
 ENG="$CREF" EXPECT="$CE" BREAK=1 cw snapshotsbreak
-restore "$CURVE"; sleep 2
+restore "$CURVE"
 edit "$CURVE" "              {p.erratum && <rect" "              {false && p.erratum && <rect"
-sleep 5
 ENG="$CREF" EXPECT="$CE" BREAK=2 cw snapshotsbreak
-restore "$CURVE"; sleep 3
+restore "$CURVE"
 
 step "9. What held"
 printf '%s' "$(HASHES)" | grep -qE "differs 0; embedded payloadHash matches [0-9]+, differs 0" && ok "check_run_hashes: $(HASHES)" || bad "hashes: $(HASHES)"

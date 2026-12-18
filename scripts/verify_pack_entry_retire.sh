@@ -219,7 +219,7 @@ walk nonsteward-retire "Retire E5 browser"
 walk retire "Retire E5 browser"
 
 step "8. Deliberate breaks"
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 # B1 — the dependency check removed: a claimed entry is retired.
 python3 - "$ROUTE" <<'PY'
 import sys; p = sys.argv[1]; s = open(p).read(); a = "if (claims.length > 0 || bases.length > 0) {"

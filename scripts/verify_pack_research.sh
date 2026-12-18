@@ -155,7 +155,7 @@ walk() {  # MODE — prints PASS/FAIL lines; counted here
 walk full
 
 step "6. Deliberate breaks"
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 # B1 — the client's steward gate removed: X's Accept is enabled, and the server still answers 403.
 perl -0pi -e 's/const stewardReason = actor\?\.is_steward/const stewardReason = true/' "$CARDS"
 cmp -s "$W/PackResearch.tsx.orig" "$CARDS" && bad "B1 did not change $CARDS"

@@ -43,11 +43,19 @@ holder() {  # PORT — "pid N, <command>" for its listener, for a FAIL line
   local pid; pid="$(by_port "$1" | head -1)"
   echo "${pid:+pid $pid, $(ps -ww -o command= -p "$pid" 2>/dev/null)}"
 }
+real_dir() {  # DIR — its real path (pwd -P: no "//", no symlinked /var or /tmp), or DIR itself if it is gone
+  (cd "$1" 2>/dev/null && pwd -P) || printf '%s\n' "$1"
+}
 owned_pid() {  # PID PORT
-  local argv full m named=0
+  local argv full m named=0 marks=("$PORTS_ROOT/")
   argv="$(ps -ww -o command= -p "$1" 2>/dev/null || true)"
   [ -n "$argv" ] || return 1
-  for m in "$PORTS_ROOT/" ${W:+"$W/"} ${OWN_MARK:+"$OWN_MARK/"}; do
+  # §45 item 2 (Brad, 7 Dec 2026): a process started by `cd` into $W prints $W by its real path, while $W itself may hold
+  # "//" (a TMPDIR ending in "/") or /var for /private/var. Both forms count; the literal one for arguments that carry
+  # $W as typed (Chrome's --user-data-dir).
+  if [ -n "${W:-}" ]; then marks+=("$W/" "$(real_dir "$W")/"); fi
+  if [ -n "${OWN_MARK:-}" ]; then marks+=("$OWN_MARK/" "$(real_dir "$OWN_MARK")/"); fi
+  for m in "${marks[@]}"; do
     case "$argv" in *"$m"*) named=1 ;; esac
   done
   [ "$named" = 1 ] || return 1

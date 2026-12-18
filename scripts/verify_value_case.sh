@@ -95,12 +95,15 @@ verdict() { q "SELECT lvrf_hypothesis_verdict(h) FROM value_hypotheses h WHERE i
 
 J() { node -e 'const a=process.argv.slice(1);const o={};for(let i=0;i<a.length;i+=2){let v=a[i+1];try{if(/^[\[{]|^-?\d+(\.\d+)?$|^(true|false|null)$/.test(v))v=JSON.parse(v)}catch{}o[a[i]]=v}console.log(JSON.stringify(o))' "$@"; }
 edit() {  # FILE OLD NEW
+  local _tok; _tok="$(served_token "$1")"
   python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) == 1, a; open(p, 'w').write(s.replace(a, b))
 PY
+  local _rc=$?; [ "$_rc" = 0 ] || return "$_rc"
+  served_wait "$1" "$_tok" || true
 }
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 trig() { q "SELECT count(DISTINCT t.tgname) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND NOT t.tgisinternal"; }
 sqlrefused() {  # LABEL SQL EXPECTED_SUBSTRING [ACTOR]
   local out; out="$(printf "BEGIN;\nSELECT set_config('lvrf.actor_person_id', '%s', true);\n%s;\nROLLBACK;\n" "${4:-$S}" "$2" | psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
@@ -431,11 +434,10 @@ RUN="$RB" LENS=general TAG=outside_in EXPECT_ASKS="baseline_not_system_of_record
   EXPECT_COD_QUESTION="no_commitment+q,no_rate+q,no_measure_class+q" EXPECT_PACK_LABEL="proposed, sourced at 0 of 2 institutions" EXPECT_SOLUTIONING="true:1" FORBID="$NOTE_PART" HASH="$HASHB" EXPECT_OUTSIDE_IN=1 cw valuecase
 INST="$INSTB" cw povletter
 edit "$PAGE" 'data-testid="pack-entry-label"' 'data-testid="pack-entry-label-dropped"'
-sleep 5
 RUN="$RA" LENS=general TAG=break EXPECT_ASKS="baseline_not_system_of_record+q,no_actual+q,committer_not_customer_side+q,no_verifier+q" EXPECT_PACK_LABEL="proposed, sourced at 0 of 2 institutions" HASH="$HASHA" cw valuecase > "$W/c11.out" 2>&1 || true
 grep -q 'FAIL    ...the pack entry reads' "$W/c11.out" && ok "C11: the \"sourced at x of N\" label dropped → caught" || bad "C11: $(grep -c FAIL "$W/c11.out")"
 FAIL=$((FAIL - $(grep -c '^  FAIL' "$W/c11.out" || true))); PASS=$((PASS - $(grep -c '^  PASS' "$W/c11.out" || true)))
-restore "$PAGE"; sleep 3
+restore "$PAGE"
 
 step "12b. §39: Print, its record line and its notes (D1, D3)"
 PRQ_N() { q "SELECT count(*) FROM record_documents WHERE value_run_id = '$RA' AND kind = 'print_request'"; }
@@ -449,22 +451,22 @@ printwalk print
 [ -n "$SHOWN" ] && [ "$N1" = "$((N0 + 1))" ] && [ "$SHOWN" = "$(PRQ_NEW)" ] \
   && ok "  ...Print recorded one print request ($N0 -> $N1), and the record line named it: $SHOWN" || bad "  ...print request: shown '$SHOWN', newest '$(PRQ_NEW)', $N0 -> $N1"
 brk() {  # LABEL NEEDLE — run the print walk under a break; caught when the walk FAILs on NEEDLE; its tallies taken back out
-  local p0=$PASS f0=$FAIL; printwalk "$1" > "$W/brk.out" 2>&1
+  local p0=$PASS f0=$FAIL; printwalk "$1" > "$W/brk.out" 2>&1; keep_log "$W/brk.out" "$1"
   PASS=$p0; FAIL=$f0
   grep -q "FAIL .*$2" "$LASTLOG" && ok "$1: caught — $(grep -m1 "FAIL .*$2" "$LASTLOG" | sed 's/^ *//' | cut -c1-200)" || bad "$1: NOT caught ($(grep -c FAIL "$LASTLOG") failures)"
 }
 echo "  M: the Margins note taken off"
-edit "$PAGE" 'records a print. {MARGINS_NOTE}</span>' 'records a print. </span>'; sleep 5
+edit "$PAGE" 'records a print. {MARGINS_NOTE}</span>' 'records a print. </span>'
 brk M "beside Print"; restore "$PAGE"; sleep 3
 echo "  P1: the record line keeps its print request after the print (the afterprint reset removed)"
-edit "$PAGE" "    window.addEventListener('afterprint', done);" "    void done;"; sleep 5
+edit "$PAGE" "    window.addEventListener('afterprint', done);" "    void done;"
 brk P1 "back to \"not a recorded print\""; restore "$PAGE"; sleep 3
 echo "  P2: an id shown with no print request recorded"
-edit "$PAGE" "const r = await postGoverned<{ record_document_id: string }>(\`/api/value-runs/\${d.run.id}/print-request\`, { lens: d.lens });" "const r = { status: 'ok' as const, data: { record_document_id: crypto.randomUUID() } };"; sleep 5
+edit "$PAGE" "const r = await postGoverned<{ record_document_id: string }>(\`/api/value-runs/\${d.run.id}/print-request\`, { lens: d.lens });" "const r = { status: 'ok' as const, data: { record_document_id: crypto.randomUUID() } };"
 p0=$PASS; f0=$FAIL; printwalk P2 > "$W/brk.out" 2>&1; PASS=$p0; FAIL=$f0
 [ -n "$SHOWN" ] && { [ "$N1" != "$((N0 + 1))" ] || [ "$SHOWN" != "$(PRQ_NEW)" ]; } \
   && ok "P2: caught — the record line named $SHOWN, but the newest print request is $(PRQ_NEW) and the count stayed $N0 -> $N1" || bad "P2: NOT caught (shown '$SHOWN', newest '$(PRQ_NEW)', $N0 -> $N1)"
-restore "$PAGE"; sleep 3
+restore "$PAGE"
 
 step "13. What held"
 HASHES() { DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_run_hashes.ts 2>&1 | tail -1; }

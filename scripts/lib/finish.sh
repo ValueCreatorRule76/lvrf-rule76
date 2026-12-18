@@ -20,12 +20,32 @@
 # its tally passed.
 # Every script's ports are its own: a taken port stops the script here, before its EXIT trap is set (ports.sh).
 . scripts/lib/ports.sh
+. scripts/lib/served.sh
 refuse_taken_ports
 exec 8>&1 9>&2
 REACHED_TALLY=0
+# Evidence keeps logs, PDFs, checksums and diffs, not build trees (LVRF_PLAN §45 item 8, Brad 18 Dec 2026). Under
+# run_regression.sh (LVRF_KEEP_DIR set), before its cleanup removes $W, the script's files of those kinds are copied
+# there, their paths kept; a Chrome profile (a folder holding "Local State"), a worktree (a folder holding a .git
+# file), node_modules and .git are left out. Outside the runner nothing is copied.
+keep_evidence() {
+  [ -n "${LVRF_KEEP_DIR:-}" ] && [ -n "${W:-}" ] && [ -d "$W" ] || return 0
+  local skip f rel
+  skip="$(find "$W" \( -name 'Local State' -o -name .git \) -maxdepth 4 2>/dev/null | sed 's#/[^/]*$#/#' | sort -u)"
+  mkdir -p "$LVRF_KEEP_DIR"
+  find "$W" -type f \( -name '*.log' -o -name '*.out' -o -name '*.txt' -o -name '*.pdf' -o -name '*.png' -o -name '*.json' \
+      -o -name '*.diff' -o -name '*.html' -o -name '*.csv' -o -name '*.sql' \) -not -path '*/node_modules/*' -not -path '*/.git/*' 2>/dev/null |
+    while IFS= read -r f; do
+      printf '%s\n' "$skip" | while IFS= read -r d; do [ -n "$d" ] && case "$f" in "$d"*) exit 1 ;; esac; done || continue
+      rel="${f#"$W"/}"; mkdir -p "$LVRF_KEEP_DIR/$(dirname "$rel")"; cp -p "$f" "$LVRF_KEEP_DIR/$rel"
+    done
+  return 0
+}
 finish() {
   local rc=$?
   stop_own_ports >&8 2>&9
+  [ -z "$SERVED_PENDING" ] || echo "  info  server files written with no start of the API confirmed after:$SERVED_PENDING" >&8
+  keep_evidence >&8 2>&9
   cleanup >&8 2>&9
   confirm_own_ports_free >&8 2>&9
   if [ "$REACHED_TALLY" != 1 ]; then

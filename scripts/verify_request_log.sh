@@ -14,6 +14,7 @@
 # byte-identical.
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 LOCAL_URL="$(grep '^DATABASE_URL=' .env | cut -d= -f2-)"
@@ -119,7 +120,7 @@ printf '%s' "$L" | grep -qE "^LVRF req POST /api/institutions/:institutionId/hyp
 step "4. Never a value: body, query string, cookies, header, password, session token, ids, IP"
 REQ="$(grep '^LVRF req ' "$LOG")"
 for m in MARKQUERY1 MARKQUERY2 MARKQUERY3 MARKQUERY4 MARKBODY MARKCOOKIE1 MARKCOOKIE2 MARKHEADER "$PW" "$UUID" "$INST" "$EMAIL" 'q=' '?' '127.0.0.1' 'evil.example' 'Origin' 'cookie'; do
-  printf '%s' "$REQ" | grep -qiF -- "$m" && bad "the log carries '$m'" || ok "not in any request line: '${m:0:24}'"
+  printf '%s' "$REQ" | has -iF -- "$m" && bad "the log carries '$m'" || ok "not in any request line: '${m:0:24}'"
 done
 [ -n "$TOKEN" ] && { grep -qF -- "$TOKEN" "$LOG" && bad "the session token is in the log" || ok "the session token is in no line of the log"; } || bad "no session token in the jar"
 grep -qF -- "$PW" "$LOG" && bad "the password is in the log" || ok "the password is in no line of the whole log (not only request lines)"
@@ -138,15 +139,18 @@ while read -r METHOD PATTERN; do
   printf '%s' "$L" | grep -qE "^LVRF req $METHOD $(printf '%s' "$PATTERN" | sed 's/[.]/\\./g') [0-9]{3} [0-9]+ms session=n$" || { MISS=$((MISS + 1)); echo "    MISS  $METHOD $PATTERN -> '$L'"; }
 done <<< "$ROUTES"
 [ "$MISS" = "0" ] && ok "all $TOTAL routes (list_api_routes --all) logged as their own pattern, with no value" || bad "$MISS of $TOTAL routes did not resolve to their pattern"
-printf '%s' "$(grep '^LVRF req ' "$LOG")" | grep -qF "$UUID" && bad "  ...an id from a concrete path reached the log" || ok "  ...and the id put into every concrete path appears in no line"
+printf '%s' "$(grep '^LVRF req ' "$LOG")" | has -F "$UUID" && bad "  ...an id from a concrete path reached the log" || ok "  ...and the id put into every concrete path appears in no line"
 
 step "6. Deliberate breaks"
-restore() { cp "$W/requestLog.ts.orig" "$LOGLIB"; cmp -s "$W/requestLog.ts.orig" "$LOGLIB" && ok "  ...$LOGLIB restored byte-identical" || bad "  ...restore differs"; }
+restore() { local _tok; _tok="$(served_token "$LOGLIB")"; cp "$W/requestLog.ts.orig" "$LOGLIB"; cmp -s "$W/requestLog.ts.orig" "$LOGLIB" && ok "  ...$LOGLIB restored byte-identical" || bad "  ...restore differs"; served_wait "$LOGLIB" "$_tok" || true; }
 edit() {  # OLD NEW
+  local _tok; _tok="$(served_token "$LOGLIB")"
   python3 - "$LOGLIB" "$1" "$2" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) == 1, a; open(p, 'w').write(s.replace(a, b))
 PY
+  local _rc=$?; [ "$_rc" = 0 ] || return "$_rc"
+  served_wait "$LOGLIB" "$_tok" || true
 }
 # B1 — log the concrete path instead of the pattern: ids reach the log.
 edit '${routePattern(app, req.method, path)}' '${path}'

@@ -22,6 +22,7 @@
 # the rule and is still marked post hoc; the D1 path with screens, and the case under the CFO lens printed.
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 . scripts/lib/hypothesis.sh
@@ -76,12 +77,15 @@ expect() {  # METHOD PATH BODY STATUS LABEL [SUBSTRING]
 }
 J() { node -e 'const a=process.argv.slice(1);const o={};for(let i=0;i<a.length;i+=2){let v=a[i+1];try{if(/^[\[{]|^-?\d+(\.\d+)?$|^(true|false|null)$/.test(v))v=JSON.parse(v)}catch{}o[a[i]]=v}console.log(JSON.stringify(o))' "$@"; }
 edit() {  # FILE OLD NEW
+  local _tok; _tok="$(served_token "$1")"
   python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) == 1, a; open(p, 'w').write(s.replace(a, b))
 PY
+  local _rc=$?; [ "$_rc" = 0 ] || return "$_rc"
+  served_wait "$1" "$_tok" || true
 }
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 fnbreak() {  # FUNCTION OLD NEW — a hardening.sql function with one piece replaced, on the clone only
   python3 - "$W/fnbreak.sql" "$1" "$2" "$3" <<'PY'
 import re, sys
@@ -109,7 +113,7 @@ runsql() {  # ENGAGEMENT PAYLOAD -> "LANDED" or the error line
   printf "BEGIN;\nINSERT INTO value_runs (tenant_id, engagement_id, run_number, terminal_value_stage, confidence_score, confidence_band, source_fixture, payload_hash, payload, walked_by_person_id) SELECT g.tenant_id, g.id, 9999, 'baseline', 0, 'low', 's1_sql', 'x', %s, '%s' FROM engagements g WHERE g.id = '%s';\nSELECT 'LANDED';\nROLLBACK;\n" "$2" "$S" "$1" \
     | psql -X -q -At -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 | grep -E 'LANDED|ERROR' | head -1 || true
 }
-walk() { SHOTS="$SHOTS" VITE_PORT="$VITE_PORT" CDP_PORT="$CDP_PORT" DB="$VERIFY_DB" S_EMAIL="$S_EMAIL" PW="$PW" node scripts/lib/s1_walk.mjs "$@" > "$W/walk.out" 2>&1 || true
+walk() { SHOTS="$SHOTS" VITE_PORT="$VITE_PORT" CDP_PORT="$CDP_PORT" DB="$VERIFY_DB" S_EMAIL="$S_EMAIL" PW="$PW" node scripts/lib/s1_walk.mjs "$@" > "$W/walk.out" 2>&1 || true; keep_log "$W/walk.out" "$*"
   cat "$W/walk.out"; PASS=$((PASS + $(grep -c '^  PASS' "$W/walk.out" || true))); FAIL=$((FAIL + $(grep -c '^  FAIL' "$W/walk.out" || true))); }
 produce() {  # ENGAGEMENT NOTE STATUS LABEL [SUBSTRING]
   expect POST "/api/engagements/$1/produce-run" "$(J banner_title 'OUTSIDE-IN HYPOTHESIS' note "$2" source_fixture s1_fixture)" "$3" "$4" "${5:-}"
@@ -188,9 +192,8 @@ expect GET "/api/institutions/$INST_CUR/walk" "" 200 "the walk read reports the 
 INST="$INST_CUR" walk w7gate
 # H7 — W7 rendered before the hypothesis step (the workspace's run target dropped: W7 falls back into the walk, step 2).
 edit "$INSTPAGE" "targets={{ run: runEl, retire: retireEl }}" "targets={{ run: null, retire: retireEl }}"
-sleep 3
 INST="$INST_CUR" walk w7order
-restore "$INSTPAGE"; sleep 3
+restore "$INSTPAGE"
 INST="$INST_CUR" walk w7gate
 state_hypothesis "$E_CUR" && H_A="$HYP_ID" && ok "the helper states a hypothesis on Curia (${H_A:0:8}), through the routes" || bad "helper on Curia"
 produce "$E_CUR" "Verification: under a hypothesis." 201 "positive control: with it, the run is produced"; R_A="$RUN"
@@ -246,9 +249,8 @@ produce "$E_CUR" "Verification: H4 restored." 409 "  ...positive control: restor
 # H5 — the case links dropped from the run page's header.
 RUN="$R_A" TENANT_INST="$SK" walk links
 edit "$WB" '<CaseLinks runId={run.id} testid="run-case-link" />' '{null}'
-sleep 2
 RUN="$R_A" walk nolink
-restore "$WB"; sleep 2
+restore "$WB"
 RUN="$R_A" TENANT_INST="$SK" walk links
 # H6 — a percentage metric's ask reading "unit".
 WANT="one point of Dollar Retention Rate (trailing twelve months)"
@@ -350,7 +352,7 @@ if [ -s "$PDF" ]; then
   # which must not print. The stored entry holds it (the control); the print, the case under both lenses and the seal do not.
   PT="$(pdftotext "$PDF" - | tr '\n' ' ')"
   [ "$(q "SELECT why_it_pays LIKE '%\$2.5M%' AND why_it_pays LIKE '%\$5.4M%' FROM industry_measures WHERE id = '$ENTRY'")" = "t" ] && ok "  ...control: the stored entry's why-it-pays holds \$2.5M and \$5.4M" || bad "  ...control: the fixture lacks the figures"
-  printf '%s' "$PT" | grep -qE '2\.5 ?M|5\.4 ?M|dollar-per-point|one point of net retention' && bad "  ...the print carries the entry's dollar-per-point figures" || ok "  ...the print carries neither \$2.5M nor \$5.4M, nor the why-it-pays sentence"
+  printf '%s' "$PT" | has -E '2\.5 ?M|5\.4 ?M|dollar-per-point|one point of net retention' && bad "  ...the print carries the entry's dollar-per-point figures" || ok "  ...the print carries neither \$2.5M nor \$5.4M, nor the why-it-pays sentence"
   for L in '' '?lens=cfo'; do expect GET "/api/value-runs/$R3/case$L" "" 200 "  ...the case read${L:+ under the CFO lens}"; grep -qE '2\.5M|5\.4M' "$W/r.json" && bad "  ...it carries the figures" || ok "  ...and carries neither figure"; done
   [ "$(q "SELECT payload::text ~ '2\.5M|5\.4M' FROM value_runs WHERE id = '$R3'")" = "f" ] && ok "  ...run 3's seal carries neither (the chain seals the entry's fields, why-it-pays only inside its fingerprint)" || bad "  ...the seal carries them"
   # The lever's mechanism and leading indicator print on the case's "Value hypotheses" section (ValueCasePage:
@@ -379,9 +381,8 @@ echo "  info  acts written by the D1 path after the setup: $D1_ACTS"
 # H8 — the pack-basis badge (D1): the tenant's own metric now rests on the DRR entry, so it reads "Pack basis".
 TENANT_INST="$SK" METRIC="$METRIC_SK" walk badge
 edit "$INSTPAGE" "  if (isTenantSelf && !industryMeasureId) {" "  if (isTenantSelf) {"
-sleep 3
 TENANT_INST="$SK" METRIC="$METRIC_SK" BREAK=1 walk badge
-restore "$INSTPAGE"; sleep 3
+restore "$INSTPAGE"
 TENANT_INST="$SK" METRIC="$METRIC_SK" walk badge
 
 step "9. Every sealed run as it was; hashes"

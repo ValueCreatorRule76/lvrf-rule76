@@ -165,12 +165,15 @@ expect POST "/api/value-hypotheses/$H/withdraw" '{"retirement_reason":"Verificat
   && ok "  ...a 409 is recorded too, against the hypothesis" || bad "  ...409 not recorded"
 
 step "5. Deliberate breaks"
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 edit() {  # FILE OLD NEW
+  local _tok; _tok="$(served_token "$1")"
   python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) == 1, a; open(p, 'w').write(s.replace(a, b))
 PY
+  local _rc=$?; [ "$_rc" = 0 ] || return "$_rc"
+  served_wait "$1" "$_tok" || true
 }
 # B1 — the unmet text removed: the disabled button is silent again.
 edit "$FORM" "      {actor && !blockedLocally && !canSubmit && !submitting && result?.status !== 'ok' && (" "      {false && (" 

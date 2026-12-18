@@ -18,6 +18,7 @@
 # transaction.
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 . scripts/lib/hypothesis.sh  # S1 (§20, D4): a hypothesis before every produce
@@ -248,7 +249,7 @@ sqlrefused "un-opening a citation" "UPDATE evidence SET citation_resolved = fals
 sqlrefused "un-marking AI origin (opened)" "UPDATE evidence SET ai_sourced = false WHERE id = '$EV_AI'" "what it records is final"
 sqlrefused "un-marking AI origin (before any opening, on the other tenant's row)" "UPDATE evidence SET ai_sourced = false WHERE id = '$EV_X'" "what it records is final"
 [ "$(q "SELECT payload_hash FROM value_runs WHERE id = '$R1'")" = "$H1" ] && [ "$(q "SELECT (e->>'citation_resolved') || '|' || (e->>'basis') FROM value_runs, jsonb_array_elements(payload->'evidence') e WHERE id = '$R1' AND e->>'summary' = 'Q4k AI baseline (fixture)'")" = "false|assumed" ] \
-  && ! (DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_run_hashes.ts 2>/dev/null || true) | grep -qF "MISMATCH $R1" \
+  && ! (DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_run_hashes.ts 2>/dev/null || true) | has -F "MISMATCH $R1" \
   && ok "the LOCKED run one is unchanged: same hash, still 'not opened, assumed', and it recomputes to its hash" || bad "run one changed"
 state_hypothesis "$ENG_API" || bad "S1: no hypothesis stated on $ENG_API"
 expect POST "/api/engagements/$ENG_API/produce-run" '{"note":"Verification: Q4k run two, after the opening.","source_fixture":"verify_q4k_2"}' 201 "run two, after the opening"
@@ -272,12 +273,15 @@ walk() {  # MODE
 walk form
 
 step "7. Deliberate breaks"
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 edit() {  # FILE OLD NEW
+  local _tok; _tok="$(served_token "$1")"
   python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) == 1, a; open(p, 'w').write(s.replace(a, b))
 PY
+  local _rc=$?; [ "$_rc" = 0 ] || return "$_rc"
+  served_wait "$1" "$_tok" || true
 }
 # B2 — the route's own refusal removed: the CHECK refuses, and the mapping says it in the same words.
 # L41: the route no longer writes source_verified, so this runs on the about field, the same two guards.

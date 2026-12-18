@@ -19,6 +19,7 @@
 #      makes a second re-exec impossible.
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 SRC="$PWD/scripts/lvrf-deploy.sh"
 
@@ -62,19 +63,19 @@ echo "unrelated" > "$T/work/README.txt"; g add README.txt && g commit -qm v3 && 
 V3="$(g rev-parse HEAD)"
 OUT="$(run "$T/box/scripts/lvrf-deploy.sh")"
 echo "$OUT" | grep -q "pulled ${V2}..${V3}$" && ok "pulled v2..v3" || bad "no 'pulled v2..v3'"
-echo "$OUT" | grep -q 're-running' && bad "re-exec'd although the script did not change" || ok "no re-exec when the script is unchanged"
+echo "$OUT" | has 're-running' && bad "re-exec'd although the script did not change" || ok "no re-exec when the script is unchanged"
 echo "$OUT" | grep -q 'STUB npm ci' && ok "went straight on to step 3" || bad "did not reach npm ci"
 
 echo "==> C. LVRF_DEPLOY_REEXEC=1 without the old HEAD"
 OUT="$(run env LVRF_DEPLOY_REEXEC=1 "$T/box/scripts/lvrf-deploy.sh")"
 echo "$OUT" | grep -q 'DEPLOY FAILED: LVRF_DEPLOY_REEXEC=1 without LVRF_DEPLOY_OLD_HEAD' && ok "refused: $(echo "$OUT" | grep -o 'DEPLOY FAILED: LVRF_DEPLOY_REEXEC=1 without[^—]*')" || bad "not refused: $OUT"
-echo "$OUT" | grep -q 'STUB npm' && bad "it went on to build" || ok "nothing built"
+echo "$OUT" | has 'STUB npm' && bad "it went on to build" || ok "nothing built"
 
 echo "==> D. A re-run whose file is not HEAD's copy (the second-re-exec guard)"
 echo '# edited after the pull' >> "$T/box/scripts/lvrf-deploy.sh"
 OUT="$(run env LVRF_DEPLOY_REEXEC=1 LVRF_DEPLOY_OLD_HEAD="$V2" LVRF_DEPLOY_PULL_TIME="$(date +%s)" "$T/box/scripts/lvrf-deploy.sh")"
 echo "$OUT" | grep -q 'DEPLOY FAILED: refusing a second re-exec' && ok "refused: the running script is not HEAD's copy" || bad "not refused: $OUT"
-echo "$OUT" | grep -q 'STUB npm' && bad "it went on to build" || ok "nothing built"
+echo "$OUT" | has 'STUB npm' && bad "it went on to build" || ok "nothing built"
 
 echo
 echo "==> ${PASS} passed, ${FAIL} failed"

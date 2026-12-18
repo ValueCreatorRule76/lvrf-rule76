@@ -18,6 +18,7 @@
 # Nothing is written: every statement runs in a transaction that is rolled back.
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 psql -X -At -d lvrf_prodcopy -c "SELECT 1" > /dev/null 2>&1 || { echo "REFUSING: lvrf_prodcopy is missing (run scripts/restore_prod_copy.sh)"; exit 1; }
@@ -39,8 +40,8 @@ tx() {  # ROLE SQL [SETUP]
   printf 'BEGIN;\n%s\n%s\n%s\nSELECT %s;\nROLLBACK;\n' "${3:-}" "$([ "$1" = superuser ] || echo "SET LOCAL ROLE $1;")" "$2" "'TX-REACHED-END'" \
     | psql -X -At -d "$VERIFY_DB" 2>&1 || true
 }
-refused() { printf '%s' "$1" | grep -q ERROR && ! printf '%s' "$1" | grep -q TX-REACHED-END; }
-went() { printf '%s' "$1" | grep -q TX-REACHED-END && ! printf '%s' "$1" | grep -q ERROR; }
+refused() { printf '%s' "$1" | grep -q ERROR && ! printf '%s' "$1" | has TX-REACHED-END; }
+went() { printf '%s' "$1" | grep -q TX-REACHED-END && ! printf '%s' "$1" | has ERROR; }
 first() { printf '%s' "$1" | grep -m1 ERROR | cut -c1-170; }
 
 step "1. Clone the 14 Nov copy, migrate, harden"

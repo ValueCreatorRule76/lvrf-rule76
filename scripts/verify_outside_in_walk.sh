@@ -201,12 +201,15 @@ walk steward-to-lock "$A_UI"
 walk nonsteward-retire "$A_UI"
 
 step "6. Deliberate breaks"
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 edit() {  # FILE OLD NEW
+  local _tok; _tok="$(served_token "$1")"
   python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) == 1, a; open(p, 'w').write(s.replace(a, b))
 PY
+  local _rc=$?; [ "$_rc" = 0 ] || return "$_rc"
+  served_wait "$1" "$_tok" || true
 }
 # §39 item 8 (D4): a run locked without the baseline's evidence closes W6. The fixture: the walk's locked account, its
 # baseline links withdrawn by the steward through the route (C2c), as a correction after the lock would leave it.
@@ -221,14 +224,14 @@ walk w6-closed "$A_UI"
 edit "$WSTATUS" "lockedRun ? 'closed' :" "lockedRun ? 'next' :"
 sleep 5; p0=$PASS; f0=$FAIL; walk w6-closed "$A_UI" > /dev/null; PASS=$p0; FAIL=$f0
 grep -q "^  FAIL  W6 closed" "$W/walk.w6-closed.log" && ok "W: caught — $(grep -m1 '^  FAIL  W6 closed' "$W/walk.w6-closed.log" | sed 's/^  FAIL  //' | cut -c1-160)" || bad "W: NOT caught ($(grep -c '^  FAIL' "$W/walk.w6-closed.log") failures)"
-restore "$WSTATUS"; sleep 3
+restore "$WSTATUS"
 # CD — Brad's condition: closed turned into done. Step 2 then reads Done and joins the done set.
 edit "$WSTATUS" ": i === closedStep ? 'closed' :" ": i === closedStep ? 'done' :"
 sleep 5; p0=$PASS; f0=$FAIL; walk w6-closed "$A_UI" > /dev/null; PASS=$p0; FAIL=$f0
 grep -q "^  FAIL    ...the workspace's step 2 is Closed, not Done" "$W/walk.w6-closed.log" && grep -q "^  FAIL    ...no done count includes step 2" "$W/walk.w6-closed.log" \
   && ok "CD: caught — closed turned into done: step 2 reads Done and joins the done set ($(grep -m1 '^  FAIL    ...no done count' "$W/walk.w6-closed.log" | sed 's/^  FAIL    //' | cut -c1-120))" \
   || bad "CD: NOT caught ($(grep -c '^  FAIL' "$W/walk.w6-closed.log") failures)"
-restore "$WSTATUS"; sleep 3
+restore "$WSTATUS"
 walk w6-closed "$A_UI"
 # Brad's condition, the rest: the step state is the page's alone. Nothing under server/ or db/ reads it, so it reaches
 # no stage, no score and no story (all three are composed by the server from the record).
