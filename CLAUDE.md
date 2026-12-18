@@ -99,8 +99,8 @@ same day matched the Mac and this line to the box. Postgres read again 18 Dec 20
 **Unattended upgrades are on** (Ubuntu archive and `-security`, nothing excluded, no
 automatic reboot), so Postgres minors land automatically and take effect at the next
 restart: 16.15 was installed by `unattended-upgrade` on 21 Aug 2026, unnoticed until
-26 Nov. 16.16 was running by 18 Dec 2026 (§44's Gate A, Test 14); when it was installed was not
-read. The version that runs is `SHOW server_version`, not the package's.
+26 Nov; 16.16, another unattended minor, took effect at the box's restart on 17 Dec 2026 (13:15:32 UTC;
+`BUILD_STATUS.md`, Ops, 17 Dec). The version that runs is `SHOW server_version`, not the package's.
 
 > **Caddy is pinned to IPv4 deliberately.** `localhost` resolved to `::1` while
 > Express binds IPv4, which 502s. Do not "simplify" it back to `localhost`.

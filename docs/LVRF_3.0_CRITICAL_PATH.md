@@ -802,7 +802,8 @@ Recording a ruling (Brad, 16 Dec 2026): the 3.1 close-out sequence.
      (all of `FINDINGS.md`); the s4 stall; `verify_deploy_steps` made deterministic; **evidence folders keep logs,
      PDFs, checksums and diffs, not build trees** (Brad, 18 Dec 2026, from §44's Gate A: `f74497f`'s folder is 841 MB
      and 71,570 files, of which 71,038 files and 798 MB are the regression scripts' `tmp/` work folders, mostly
-     headless Chrome profiles).
+     headless Chrome profiles); `verify_catalog`'s pre-0057 commit derived from `0057_s43_catalog.sql`'s file history,
+     not pinned (Brad, 18 Dec 2026; pinned to `9354d36` in §44).
    - **26–29 Dec, D2, record and steward acts (deploy):** retire a fact; the pack-basis note correction; L54; the
      measurement date sealed in new runs; evidence dates not in the future; REC (b), retirement with its status change
      on the 15 tables; the story print record; the verified case's status line. Gate B about 29 Dec. The sealed

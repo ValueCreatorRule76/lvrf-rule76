@@ -19720,11 +19720,33 @@ Brad restarted `srv1862778` for the pending kernel updates (up since 13:15:13 UT
 it: `lvrf-api` and `lvrf-research` active; health ok (`origin_check` configured, `actor_header` off, `ai_research`
 off); https 401. No gate was running. Read afterwards (read-only, as `lvrf_app`, LVRF key only): HEAD `267f73f`, 58
 migrations, 237 triggers with none disabled, data checksums on, and **Postgres 16.16** (`16.16-0ubuntu0.24.04.1`,
-started 13:15:32 UTC): an unattended minor update that took effect at this restart. `CLAUDE.md`'s stack line still
-reads 16.15, for Brad's ruling. Node 24.22.3 and npm 11.19.1 on the box and the Mac; the Mac's Postgres is 16.14.
+started 13:15:32 UTC): an unattended minor update that took effect at this restart. `CLAUDE.md`'s stack line then
+read 16.15; matched to 16.16 by Brad's ruling, 18 Dec 2026 (`953ac4b`). Node 24.22.3 and npm 11.19.1 on the box and the Mac; the Mac's Postgres is 16.14.
 
 ### A procedural rule: no offering gets a second version until block D2 ships (Brad, 17 Dec 2026)
 
 At §44's approval (D2) Brad moved `lvrf_case_chain`'s forward walk to block D2: today a run seals an offering link's
 original row, not the offering's current version. **Until D2 ships, no offering gets a second version** on prod, so no
 run can seal a superseded offering. The catalog's "Draft a new version…" confirmation says so in one line (§44).
+
+### §44's six held points: Brad's rulings, all as recommended (18 Dec 2026)
+
+Given after Gate A passed at `f74497f` and before Gate B; `main` merged at `dbca3bd` (`--no-ff`; against `f74497f` it
+differs only in `CLAUDE.md` and `docs/LVRF_3.0_CRITICAL_PATH.md`, from `953ac4b`) and pushed.
+
+1. **The muted rows' opacity removal is accepted** (`AccountEvidence.tsx:315`). With `opacity-70`, a simulated or
+   system-exercise row's ink-45 summary read about 2.8:1; the row stays marked by its ink-45 text, its label and its
+   acts behind "Show actions". A class removal, not a token swap, so it was held under D1's rule.
+2. **The gold-ink focus ring is accepted** (`FOCUS_RING`, `GovernedForm.tsx:12`, and its three copies in
+   `client/src/actor/`): 5.04:1 on white, about 3.9:1 on ink, against gold's 2.40:1 on white. `DESIGN_SPEC.md:149`
+   ("gold on ink") is corrected at §44's close-out.
+3. **Run 13 is LRF-DOC-57's proof.** The 14 Nov copy's run 13 already has its errata recorded out of key order, so
+   `verify_d1.sh` reads it through the page and makes no fixture. The register row and §44's line, which say "made by
+   route", are corrected at the close-out docs commit after Gate C.
+4. **§44 item 9 is corrected to 7 bracketed messages** at the close-out. The eighth match, `hardening.sql:1308`, is a
+   comment and stays as it is.
+5. **The DT and RP breaks' retargeting is accepted.** §44 item 3 removed the joiners they disabled; both now split the
+   record line in `recordRows` (DT after each date's year, RP after "printed"), caught by the unchanged checks.
+6. **`verify_catalog`'s pin to `9354d36` is kept;** H1 derives the commit from `0057_s43_catalog.sql`'s file history.
+
+Also at the close-out: §44's Gate B step 5 reads "Back", the button's word, not "Cancel".
