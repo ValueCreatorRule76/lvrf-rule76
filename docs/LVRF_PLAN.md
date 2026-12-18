@@ -9192,3 +9192,204 @@ No page changes: no testid or whole-text search. The Gate A record says so.
 9. **Evidence:** the regression's folder sealed by `seal_evidence.sh`, its size and file count stated beside `f74497f`'s 841 MB and 71,570 files; no Chrome profile, cache, worktree or `node_modules` in it.
 10. **Scope:** `git diff main..h1-harness --name-only` lists only `scripts/`, `docs/` and `.md` files; the client builds, tsc passes, and lint reads exactly 1 line.
 11. **Test 12, as for §44:** for every file a verify script breaks, the branch is diffed against main, and each break that no longer finds its text is retargeted and named.
+
+## 46. D2, record and steward acts (planned 18 Dec 2026, from the 3.1 close-out, block D2, with the placement rulings of 17 Dec; **approved by Brad, 18 Dec 2026, with D1–D8 as recommended and three additions** (REC (b)'s writes listed before 0058; Gate B's act texts drafted for his review; c6ba3453's supersession added to Gate B's acts); branch `d2-acts`; target: Gate B about 29 Dec, and no gate is shortened to meet it)
+
+**Spine stages:** measure → verify → return (the sealed measurement date, the verified status line, the story print
+record); commit and attach (the facts, notes and dates runs rest on).
+
+**Read before planning (18 Dec 2026, prod read-only as `lvrf_app` inside `BEGIN READ ONLY … ROLLBACK`):** 27 runs, all
+locked, 0 verified, payload versions 1 and 5, 2 with a sealed case; 0 of 12 offerings with a second version; on REC
+(b)'s 15 tables no row with `deleted_at` and not `retired`, none `retired` without `deleted_at` (the only retired rows:
+2 engagements, `retired`); 0 evidence `attested_at` or `captured_at` after its row was recorded (of 58), 0
+`baseline_measured_at` after recorded (of 5), 0 future `granted_at` (`person_roles`, `customer_role_grants`,
+`access_grants`); 9 facts, 8 current, `f1e2385e` current (`draft`); 3 metrics with a pack basis, all with
+`pack_basis_evidence_id` NULL (set before 0052), `eed11e02` an `observation` ("Asserted at pack basis by Brad Piver");
+47 reviewed research results, all with notes; 3 stories, 1 current. The 14 Nov copy reads the same on REC (b) (26 runs,
+all locked); dev `lvrf` (27 of 58 migrations; clones migrate it forward) has 1 institution, 4 persons and 4 tenants
+retired, all `retired`.
+
+### 1. What changes
+
+**Commit 1, records and acts:**
+
+1. **Retire a fact.** Migration: `institution_facts` gains `retired_by_person_id` and `retirement_reason`, with
+   `institution_facts_retirement_is_complete` (`deleted_at`, `status = 'retired'`, who, why of at least 12 characters,
+   together or none). A steward-only route, `POST /api/institutions/:id/facts/:factId/retire`, writes a `withdraw` act;
+   the write is in `institutionFactWriter.ts`, still the only writer. The facts card gets "Retire…" with a full-text
+   confirmation; a retired fact shows under "Retired", folded, with who, when and why. New runs already read only
+   current facts (`deleted_at IS NULL`), so a retired fact leaves new runs' `institutionFacts`; sealed runs keep it.
+2. **The pack-basis note correction.** A new append-only table, `pack_basis_note_corrections`: the metric, the evidence
+   row holding the note, the correction it replaces (if any), the new note, the reason, who and when; steward act
+   `correct`. The original evidence row, its text and the metric are never touched. Refused when the note is identical
+   to the one it replaces, or repeats the entry's name or the capability's claim (section 37's rule). The page shows
+   the current note, with "recorded note" and its date beside it.
+3. **L54.** (a) A reviewed research result's `review_note`, `review_state`, `reviewed_at` and `reviewed_by_person_id`
+   become final: the database refuses any UPDATE of them once `review_state <> 'pending'`. (b) "Correct the reviewer's
+   note": an append-only `research_result_note_corrections` row (the result, the new note, a frozen copy of the note it
+   replaces, the reason, who, when) with its own `correct` act; the accept act untouched. The pack page shows the
+   current note with the accepted reading beside it.
+4. **REC (b).** One CHECK on each of the 14 tables without one, `<table>_retired_with_status`:
+   `(deleted_at IS NULL) = (status <> 'retired')`. Offerings has carried its own since §43, so 14 of the 15:
+   assessments, business_metrics, capabilities, engagements, heartbeats, institution_entities, institution_facts,
+   institutions, persons, reflections, stewardship_returns, tenants, value_outcomes, value_runs. Both terms are
+   definite under NULL (`status` is NOT NULL). On `institution_facts`, item 1's four-mark CHECK goes beside it.
+5. **No future evidence, baseline or role dates** (§31's rule: the date's UTC calendar date no later than today's UTC
+   date plus one day; checked only when the date is set or changed, never re-read):
+   - `evidence.attested_at`: the routes (`accountEvidence`, `outcomeEvidence`), the form's `max`, and the database;
+     "The attestation date can't be later than today."
+   - `evidence.captured_at`: the database (no route takes it); "The capture date can't be later than today."
+   - `value_outcomes.baseline_measured_at`: the routes (`valueOutcomes`, `validateMetric`), the forms, and the database
+     in `lvrf_block_simulated_attestor` beside §31's clauses; "The baseline date can't be later than today."
+   - `granted_at` on `person_roles` and `customer_role_grants`: the database (every one defaults to `now()`; no route
+     takes it); "A role can't be granted later than today."
+6. **The story print record.** An issued story's Print writes a `story_print_requests` row (new, append-only: the story
+   record, its `payload_hash`, who, when), create-only as the value case's print request is; the story's record line
+   names the request's id as the value case's does. Cmd+P still prints "not a recorded print…". Not in
+   `record_documents`, which requires an engagement and an outcome and is provisional.
+
+**Commit 2, what a new run seals (payloadVersion 6):**
+
+7. **The measurement date sealed:** `case.measurement = { measured_on, verified_on }`, UTC dates of the outcome's
+   `actual_measured_at` and `verified_at`, or null.
+8. **The forward walk:** every offering in `case.hypotheses[].lever.offerings`, `case.offerings` and
+   `case.solutioning[].offerings` reads from the current version of the offering its link names (`superseded_by_id`
+   followed to the head), and gains `offering_id` (the version read) and `linked_offering_id` (the row the link names).
+   A head that is retired reads `withdrawn: true`.
+9. **The verified case's status line on every printed page,** from the seal: "VERIFIED: measured result verified by
+   {name, role} on {verified_on} against {source system}". A run sealed before version 6 reads "…verified by {name,
+   role} against {system}; the date is not sealed in this run". It renders only when the realization is `verified`
+   (prod has none).
+10. **Compounding reads the date:** when both runs carry `measured_on`, they compound only if the dates differ **and**
+    the measurements differ (a row and its correction stay one measurement); when either lacks it, today's rule
+    unchanged.
+11. When commit 2 ships, the procedural rule "no offering gets a second version" is lifted, recorded in BUILD_STATUS.
+
+### 2. Decisions (Brad, 18 Dec 2026: D1–D8 as recommended)
+
+- **D1. Two commits,** as above. If commit 2 cannot pass Gate A by 27 Dec, it alone moves to January, and Gate A is
+  rerun in full on commit 1.
+- **D2. A second function.** `lvrf_case_chain` stays byte-identical (the same `md5(prosrc)`); version 6 is
+  `lvrf_case_chain_v6`. The lock guard calls the function for the run's own `payloadVersion` (v4 and v5 today's, v6
+  the new one), so the proof for older runs is an md5 equality.
+- **D3. The forward walk seals** the current version's fields and both ids (item 8).
+- **D4. Compounding with dates:** different dates and different measurements (item 10).
+- **D5. The pack-basis note for metrics with no `pack_basis_evidence_id`:** the steward names the evidence row; the
+  route requires an `observation` on the metric's account with provenance "Asserted at pack basis by …". For a metric
+  made after 0052 it must equal `pack_basis_evidence_id`.
+- **D6. Role dates:** `person_roles` and `customer_role_grants` only; `access_grants` is an access grant, not a role.
+- **D7. The status line on runs sealed before version 6:** "the date is not sealed in this run", never a date read live.
+- **D8. Two correction tables,** not one shared, so each has a real foreign key.
+
+No new heartbeat. Migration 0058 changes no existing row: it adds columns, CHECKs (validated against every row: 0
+violations on prod, the 14 Nov copy and dev) and three tables, and orphans nothing. The trigger count changes by the new
+tables' triggers, fixed at build and recorded.
+
+### 3. Brad's additions (18 Dec 2026)
+
+1. **REC (b)'s writes, searched before the build** (`server/` and `db/`, with `src/` too): every write that sets
+   `deleted_at` on one of the 14 tables, and whether it sets `status = 'retired'` in the same write.
+
+   | File, line | Table | The write |
+   |---|---|---|
+   | `server/routes/engagementRetire.ts:149–151` | engagements | `SET deleted_at = now(), status = 'retired'`, one UPDATE: sets the status |
+   | `db/prove_0005_constraints.sql:348` | capabilities | `SET deleted_at = now()` **alone**: FINDING 12 of the 0005 proof (Aug 2026, `1c3c1cb`), in a transaction that rolls back, run by no script |
+
+   No hardening function, migration, Drizzle `.set()` or plpgsql assignment sets `deleted_at` on the 14. The other
+   writes are on tables with their own retirement CHECK already (offerings, value_levers, value_hypotheses,
+   reference_example_markers, industry_measures), among them the same proof's offerings lines 288, 312 and 319, refused
+   since 0057. **Brad's ruling (18 Dec 2026): the proof file is left untouched,** the record of what was proved for 0005;
+   stale since 0057 (offerings) and 0058 (capabilities), run by nothing. In `scripts/` (outside the addition, found at
+   planning): `verify_drift.sh:117` sets a fact's `deleted_at` alone and gets `status = 'retired'` and its marks;
+   `verify_record_invariants.sh:73` (RI-R) sets it alone by design and is the check reused.
+2. **Gate B's acts: every field's exact text drafted for Brad's review** in the Gate B steps, with each row's short id:
+   the retirement reason for `f1e2385e`; `eed11e02`'s corrected pack-basis note and its reason; the CAIDI (`e9360c7a`)
+   and Net heat rate (`8cb6523a`) note corrections (L54's texts) and their reasons.
+3. **c6ba3453's supersession is one of Gate B's acts,** through the page, its rows named for Gate C. It is no longer
+   pending outside a gate. Corrected summary: "At metric validation on 25 Aug 2026, Curia's baseline was changed from
+   180 to 214 days. The 214 has no source on record: nothing from Curia's system of record exists in LVRF." Reason:
+   "The superseded row said 214 came from Curia's own system of record. Nothing on record supports that; see run 13's
+   erratum of 1 Nov 2026."
+
+### 4. What a new run seals, and the proof that older runs read as today
+
+**Changes (all payloadVersion 6):** `payloadVersion: 6`; `case.measurement` (item 7); the forward walk's reading of
+every offering entry, with `offering_id` and `linked_offering_id` (item 8); and, as data rather than code, a retired
+fact is absent from `institutionFacts` of a run produced after its retirement (item 1). The corrections (items 2, 3),
+the story print record and the date rules change no seal.
+
+**Proof, on the 18 Dec dump (`lvrf-pre-s44-20261218T120604Z.dump`, prod that morning) and the 14 Nov copy:**
+(a) `md5(prosrc)` of `lvrf_case_chain` and of every other function but the guard, before and after 0058: unchanged; the
+guard is the one stated change. (b) Every run's `md5(payload::text)` and `payload_hash` before and after migration:
+identical; `check_run_hashes.ts` recomputes every one. (c) The API answers for every run's value case, run page,
+snapshots, story and POV, main's server against the branch's: identical (`equivalence_gets.sh`). (d) The rendered
+value case, run page and story, main against branch, for every run on both copies: identical. (e) An unlocked v5 run
+produced on main's server, migrated, then locked on the branch: locks; and after an offering gets a second version, the
+branch answers as main does. (f) `lvrf_case_chain(outcome)` for every outcome on both copies: the same bytes before and
+after.
+
+### 5. Refusal register
+
+New rows, each with its proof: the fact retirement's four marks; the two correction tables (append-only, no delete,
+steward-only, the repeat refusals); L54's finality; the 14 REC (b) CHECKs; the five date refusals; the story print
+request (create-only); v6's lock guard. Rows whose proofs move are remapped as in H1.
+
+### 6. Walk search
+
+Run from the rendered pages before any code. First pass at planning: the story's record line (`NOT_RECORDED`) is read
+by `scripts/lib/l41_walk.mjs`, `scripts/lib/story_walk.mjs`, `scripts/verify_story.sh` and `scripts/verify_value_case.sh`;
+the record-line readers checked for whole-text reads are `case_errata_walk`, `catalog_walk`, `cleanup_dec_walk`,
+`l41_walk`, `plain_words_page`, `s3_walk`, `story_walk` and `wording_walk`. The containers that gain an element: the
+value case's banner area (the status line), the facts card ("Retire…", the "Retired" fold), the pack page's review note,
+the outside-in walk's basis note, the story's record line. Every walk reading their whole text is listed in the Gate A
+record, `scripts/*.sh` heredocs included.
+
+### 7. Tests (approved by Brad, 18 Dec 2026, with his additions; copied in full)
+
+1. **`verify_d2_records.sh` (new), on a 14 Nov restore:** each item's check, each break caught, each control passing,
+   every broken file restored byte-identical; all acts through the page by session (any by route named "not proven
+   through the page"):
+   - **RF:** a fact retired with three marks of four refused; a reason under 12 characters refused; the route without
+     a steward 403; a run produced after it does not seal the fact, one sealed before keeps it; break: the retire route
+     skips the status.
+   - **PB:** a correction appends, the original row unchanged; one identical to the note it replaces refused; one
+     repeating the entry's name or the claim refused; UPDATE and DELETE on the table refused; the evidence row named must
+     be the basis note (D5); break: the page shows the original as current.
+   - **L54:** an UPDATE of a reviewed note refused, also as the owner; a correction appends with its `correct` act, the
+     accept act unchanged; the pack page shows the current note and the accepted reading; break: the finality trigger
+     disabled.
+   - **RR (REC b):** RI-R on all 14 tables (`deleted_at` alone refused, `retired` alone refused); a NULL-input refusal
+     per new CHECK; break: one CHECK dropped, caught.
+   - **FD:** each of the five dates refused at today + 2 and admitted at today + 1, by route (422, the sentence) and by
+     SQL (the constraint name); a row already recorded not re-read; each form's `max` set; break: each clause removed.
+   - **SP:** the story's Print writes one `story_print_requests` row and the record line names it; Cmd+P prints "not a
+     recorded print"; a failed request prints nothing; break: the line names no request.
+2. **`verify_d2_seal.sh` (new):** section 4's proofs (a)–(f) on both dumps; a v6 run seals `case.measurement` and the
+   forward walk's ids; an offering given a second version after a v6 run is produced refuses that run's lock;
+   Compounding by D4 (two v6 runs, same date, different rows: not compounding; different dates and rows: compounding; a
+   v5 pair as today); the status line on every printed page of S3's verified fixture (US Letter and A4), a v5 verified
+   run reading "the date is not sealed in this run"; breaks: the guard calls `_v6` for a v5 run (caught by (e)), the
+   walk stops at the linked row, the status line drops a page, Compounding ignores the date.
+3. **The walk search** from the rendered pages, before any code; each term and walk changed with the page; listed in
+   the Gate A record.
+4. **`verify_story` on a fresh restore of the 26 Nov dump:** passes with every break caught; the story's words and
+   hashes unchanged, apart from the record line's new request id.
+5. **`verify_record_invariants` with RI-R over the 14 tables;** `verify_drift`'s fixture changed and named.
+6. **Test 12 as for §44:** for every file a verify script breaks, the branch diffed against main; each break that no
+   longer finds its text retargeted and named.
+7. **The full regression on a fresh 14 Nov restore under H1's runner:** every script passes, `verify_story` not run
+   (exit 3); the check count compared with H1's 8,143 and every change explained script by script; the tree checked by
+   the runner, and by hand.
+8. **Evidence** sealed by `seal_evidence.sh`, its size and file count stated.
+9. **Scope:** `git diff main..d2-acts` lists only `client/`, `server/`, `db/`, `scripts/` and docs; the client builds,
+   tsc passes, lint reads exactly 1 line.
+10. **Gate B (Brad, on the box):** backup, pull, migrate 0058, re-run `ownership.sql` then `hardening.sql`, deploy;
+    read the trigger count, `lvrf_case_chain`'s md5 unchanged and every run's `payload_hash`. **Brad's acts through the
+    page, each naming its rows, every field's exact text drafted in the steps for his review with each row's short id
+    (his addition 2):** retire `f1e2385e` (an `institution_facts` update, a `withdraw` act, audit rows); correct
+    `eed11e02`'s pack-basis note (a `pack_basis_note_corrections` row, a `correct` act, an audit row); correct CAIDI's
+    (`e9360c7a`) and Net heat rate's (`8cb6523a`) notes with L54's texts (2 `research_result_note_corrections` rows, 2
+    `correct` acts, audit rows); **supersede `c6ba3453` with the summary and reason in section 3 (his addition 3; a new
+    evidence row, the original's `superseded_by_id`, its links moved, a `supersede` act, audit rows, every row named in
+    the steps)**; print the current story by its Print button (one `story_print_requests` row); sign-in (one session).
+11. **Gate C:** the backup against prod, table by table, by count and md5; every difference is a row named in step 10.
