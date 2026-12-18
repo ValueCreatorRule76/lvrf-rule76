@@ -79,7 +79,7 @@ set +e; bash scripts/verify_port_stops.sh > "$W/ps_ctl.out" 2>&1; RC=$?; set -e
 
 step "SV: a client edit Vite never serves (item 3)"
 CF=client/src/lib/shortId.ts; save "$CF"
-(cd client && exec npx vite --port "$VITE_PORT" --strictPort > "$W/vite.log" 2>&1) &
+(cd client && exec npx vite --port "$VITE_PORT" --strictPort > "$W/vite.log" 2>&1) & disown $! 2>/dev/null || true
 for _ in $(seq 1 120); do port_answers "$VITE_PORT" && break; sleep 0.25; done
 curl -s -o /dev/null "http://localhost:$VITE_PORT/src/lib/shortId.ts" || true
 T0="$(served_token "$CF")"
@@ -87,7 +87,7 @@ edit "$CF" "id.slice(0, 8)" "id.slice(0, 9)"
 F0=$FAIL; S=$(date +%s); served_wait "$CF" "$T0" > "$W/sv_ctl.out" 2>&1 && R=0 || R=$?
 [ "$R" = 0 ] && [ "$FAIL" = "$F0" ] && ok "SV control: Vite serves the edit; served_wait returns in $(( $(date +%s) - S )) s" || bad "SV control: $(cat "$W/sv_ctl.out")"
 restore "$CF"
-node -e "require('http').createServer((q,r)=>r.end('stale module')).listen($STALE_PORT,'127.0.0.1')" > /dev/null 2>&1 & STALE=$!
+node -e "require('http').createServer((q,r)=>r.end('stale module')).listen($STALE_PORT,'127.0.0.1')" > /dev/null 2>&1 & STALE=$!; disown "$STALE" 2>/dev/null || true
 for _ in $(seq 1 40); do port_answers "$STALE_PORT" && break; sleep 0.25; done
 T1="$(SERVED_VITE_PORT=$STALE_PORT served_token "$CF")"
 edit "$CF" "id.slice(0, 8)" "id.slice(0, 9)"
@@ -98,7 +98,7 @@ restore "$CF"
 kill "$STALE" 2>/dev/null || true; stop_port "$VITE_PORT"
 
 step "SV2: a server edit with no new API process after it (item 3, D2)"
-listen() { node -e "require('http').createServer((q,r)=>r.end('ok')).listen($PORT,'127.0.0.1')" > /dev/null 2>&1 & echo $! > "$W/api.pid"; for _ in $(seq 1 40); do port_answers "$PORT" && return 0; sleep 0.25; done; return 1; }
+listen() { node -e "require('http').createServer((q,r)=>r.end('ok')).listen($PORT,'127.0.0.1')" > /dev/null 2>&1 & echo $! > "$W/api.pid"; disown 2>/dev/null || true; for _ in $(seq 1 40); do port_answers "$PORT" && return 0; sleep 0.25; done; return 1; }
 SVF=server/index.ts; save "$SVF"
 listen
 start_server() { kill "$(cat "$W/api.pid")" 2>/dev/null || true; for _ in $(seq 1 40); do port_answers "$PORT" || break; sleep 0.25; done; listen; }
@@ -119,7 +119,7 @@ big() { echo "MATCH on line 1"; head -c 100000 /dev/zero | tr '\0' 'x'; echo; }
 if big | has -F "MATCH"; then ok "PP positive: has() reads it as a match"; else bad "PP positive: has() misread it"; fi
 if ! big | has -F "MATCH"; then bad "PP negated: has() read no match"; else ok "PP negated: ! has() reads it as a match, so a negated check fails rightly"; fi
 N="$(printf '' | grep -c . || true)"; [ "$N" = 0 ] && ok "PP counts: a count of 0 under set -e with || true reads 0 and the script goes on" || bad "PP counts: $N"
-MIS=0; for _ in $(seq 1 10); do big | grep -qF "MATCH" || MIS=$((MIS + 1)); done
+MIS=0; for _ in $(seq 1 10); do big 2> /dev/null | grep -qF "MATCH" || MIS=$((MIS + 1)); done
 [ "$MIS" -gt 0 ] && ok "PP break: the grep -q form misreads the same pipe $MIS of 10 times (the defect has() removes)" || bad "PP break: grep -q never misread here: the case does not reproduce"
 
 step "DS: verify_deploy_steps' F with the stub up from the start (item 7)"

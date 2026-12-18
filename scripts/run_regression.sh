@@ -51,7 +51,8 @@ wrappers() {  # "pid command" for each npm exec vite|tsx, or node running vite o
 
 HEAD0="$(git rev-parse HEAD)"; TREE0="$(git status --porcelain)"
 if [ -n "$TREE0" ]; then
-  UNDECL="$(echo "$TREE0" | cut -c4- | while read -r f; do case " ${LVRF_DECLARED_DIRTY:-} " in *" $f "*) ;; *) echo "$f" ;; esac; done)"
+  declared() { case " ${LVRF_DECLARED_DIRTY:-} " in *" $1 "*) return 0 ;; esac; return 1; }
+  UNDECL="$(echo "$TREE0" | cut -c4- | while read -r f; do declared "$f" || echo "$f"; done)"
   if [ -n "$UNDECL" ]; then
     echo "REFUSING: the tree is not clean, and these changes are not declared in LVRF_DECLARED_DIRTY:"; echo "$UNDECL" | sed 's/^/  /'; exit 1
   fi
