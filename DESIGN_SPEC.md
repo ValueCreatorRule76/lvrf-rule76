@@ -146,7 +146,8 @@ GovernedForm     the form primitive: provenance block first, four result
 GovernedAction   a governed write with no input to collect
 ResultBlock      the four result states, shared by both
 Card, Badge      the container idiom, seven badge tones
-FOCUS_RING       the shared focus treatment, gold on ink
+FOCUS_RING       the shared focus treatment, gold-ink on white and on ink
+                 (5.04:1 and about 3.9:1; LVRF_PLAN §44, Brad 18 Dec 2026)
 ActorContext     useActor(); session-scoped, React state only
 postGoverned     the only write helper; returns a four-state union
 ```

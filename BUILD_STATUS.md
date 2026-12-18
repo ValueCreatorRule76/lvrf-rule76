@@ -19750,3 +19750,58 @@ differs only in `CLAUDE.md` and `docs/LVRF_3.0_CRITICAL_PATH.md`, from `953ac4b`
 6. **`verify_catalog`'s pin to `9354d36` is kept;** H1 derives the commit from `0057_s43_catalog.sql`'s file history.
 
 Also at the close-out: §44's Gate B step 5 reads "Back", the button's word, not "Cancel".
+
+### §44 closed: D1, pages and wording, deployed at `dbca3bd`; Gate C clean — 18 Dec 2026 (UTC)
+
+**Gate A** passed at `f74497f` (18 Dec, from the start), after two failed runs and Brad's two Gate A rulings recorded in
+LVRF_PLAN §44 (→ drawn as SVG, `7ddb67b`; printed dates kept whole, `809c282`, with `f74497f` un-exporting
+`keepDates` after the lint failure at `809c282`): Test 1 298/0; Test 5 10/0; Test 4 52/0, 113/0, 81/0; Test 2 64/0;
+Test 8 699/0; Test 9 218 of 219 GETs identical, the one difference `/api/runs`'s `errata_kinds` order in 19 rows (as
+Test 9 names); Tests 10/11 10/0, all 94 pages looked at; Test 7 71 passed, 0 failed, `verify_story` not run (as Test 7
+states), 8,101 checks; Test 13 exit 0; Test 14 as below. The story date's cause was proved on main (`3789ed1`): the
+same paragraph breaks there in all 12 prints. Tree checked by hand: 0 porcelain lines at start and end. Evidence:
+`~/lvrf-backups/regression-logs/f74497f/` (71,570 sums), `809c282/`, `7ddb67b/` (with `proof_story_date/`). The six held
+points were ruled the same day (above).
+
+**Gate B** (Brad, 18 Dec 2026), after `main` was merged (`--no-ff`) at `dbca3bd` and pushed:
+- **Backup** `/home/brad/lvrf-pre-s44-20261218T120604Z.dump`, TOC **1,004**; Gate C's window starts 12:06:04 UTC.
+- **Pull** `267f73f..dbca3bd`; 58 migrations, newest `0057_s43_catalog.sql`; no migration. Ownership and hardening
+  re-run: exit 0, 0 errors.
+- **Deploy OK** at `dbca3bd`, serving **`index-B0-MgPAC.js` / `index-BfN4od80.css`**; bundle 845,138 bytes, sha256
+  `20884ee7ae66861d…`; "Counts from the next run" ×1, "Source recorded before source types" ×1.
+- 237 triggers; health ok; the three story rows; the 11 changed functions' aggregate md5
+  `55b8d202f16583fb9b992a7ef1720495`; the guard `beb740bb…`.
+- **Brad's look:** the frame band (no line starts with "·"); Accounts home (run 13's sentences in its errata line's
+  order); W6 on run 1's locked outcome shows "Counts from the next run; the locked run's seal is unchanged", not
+  submitted; catalog shows "Source recorded before source types (1 Aug 2026)"; **run 13's run page by Cmd+P** in place
+  of the snapshots page (arrows drawn, "to" in the text layer in page order, dates whole); Curia run 1's value case by
+  the Print button, print request **`85fbb6ce`**, its footer date found by search. Step 5's line in Brad's message
+  reads "[free-text form confirmation, Back pressed / not looked at]", both options left in; either way it writes
+  nothing, and Gate C found no row from it. No other act.
+
+**Gate C** (read-only, as `lvrf_app`, LVRF key only, inside `BEGIN READ ONLY … ROLLBACK`): the backup copied to the
+Mac whole (sha256 `4c5b8630b98af861…` on both, TOC 1,004), restored into a scratch database, and every one of the 58
+tables (57 in `public` and `drizzle.__drizzle_migrations`, every one with a primary key) compared by count and md5.
+Four differ, each by a named row and nothing else:
+- `sessions` **+1** (`7060e599`, Brad Piver, created 12:47:49, Chrome; its `last_seen_at` moving is the session in
+  use); no older session changed;
+- `record_documents` **+1** (`85fbb6ce`, `print_request`, general lens, on `535387da`, by Brad Piver, 12:51:42);
+- `audit_log` **+1** (923, that row's insert); no older row changed;
+- `hardening_manifest` **237 → 237**, every row rewritten at 12:07:26 by the hardening re-run, the same 237
+  (table, trigger) entries as the backup's.
+
+No refusal in the window; no trigger disabled. **The deployed box:** HEAD `dbca3bd8bc2b05f7d651f5f9225613599b9db78c`;
+58 migrations; **237 triggers**; `lvrf_story_record_guard` `beb740bb189f4e503b6a23458abca548`; the 11 functions
+`55b8d202…`; the story rows `cf99dbf3` withdrawn, `fb473904` current, `78c1a025` withdrawn, each hash recomputing;
+health ok (`origin_check` configured, `actor_header` off, `ai_research` off); Postgres 16.16. Evidence, mode 600 in
+`SHA256SUMS`: `~/lvrf-backups/regression-logs/dbca3bd-gatec/`; the backup's copy in `~/lvrf-backups/`, mode 600.
+
+**Close-out fixes, by Brad's rulings of 18 Dec:** `DESIGN_SPEC.md`'s FOCUS_RING line reads gold-ink; LRF-DOC-57's
+proof and §44's sentence-order line name run 13; §44 item 9 reads 7 messages; §44's Gate B step 5 reads "Back".
+`verify_d1.sh:264`'s pass message still calls run 13 "a departure from "made by route", for Brad"; it is a script
+string, left for H1. **3.2** takes four items from Gate B (`docs/LVRF_3.0_CRITICAL_PATH.md`).
+
+**§44 is closed** (18 Dec 2026 UTC): on prod, printed dates and the record line keep whole without joiner characters,
+the arrow and legend markers are drawn, the remaining free-text forms confirm in full, and the steward-only messages
+read in plain words.
+

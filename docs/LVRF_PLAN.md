@@ -8849,7 +8849,7 @@ change what the build does and add to what Test 1 checks.
 
 The test-harness items and the access tests stay on 4–15 Jan, as tests only.
 
-## 44. D1, pages and wording (planned 17 Dec 2026, from the 3.1 close-out, block D1; **approved by Brad, 17 Dec 2026, with D1–D7 as recommended and three changes** (D1's footer check on US Letter and A4; D2's seal item moved to block D2 with a procedural rule; D7's full Gate A rerun if the wording commit moves); branch `d1-pages`; target: Gate B about 22 Dec, and no gate is shortened to meet it)
+## 44. D1, pages and wording (planned 17 Dec 2026, from the 3.1 close-out, block D1; **approved by Brad, 17 Dec 2026, with D1–D7 as recommended and three changes** (D1's footer check on US Letter and A4; D2's seal item moved to block D2 with a procedural rule; D7's full Gate A rerun if the wording commit moves); branch `d1-pages`; target: Gate B about 22 Dec, and no gate is shortened to meet it; **Gate A 18 Dec 2026 (UTC)** at `f74497f`, after Brad's two Gate A rulings (the arrow; printed dates); **closed 18 Dec 2026 (UTC)**, deployed at `dbca3bd`, Gate C clean (`BUILD_STATUS.md`, "§44 closed"))
 
 **Spine stage:** `verify` and `return`: how the record reads on screen and on paper, and the steward's confirmations before a record is written.
 
@@ -8879,7 +8879,7 @@ The test-harness items and the access tests stay on 4–15 Jan, as tests only.
    `outsideInWalk.ts` lists the catalog's current entries already. It is checked, and changed only if the build finds a link path in it. The run seal (`lvrf_case_chain`) moves to block D2 (D2 below).
 8. **Unreachable code on the account page** (`InstitutionPage.tsx`). Line 581 returns every customer account to the workspace, so the `!is_tenant_self` blocks below it (`:653`, `:687` `PovAuthoring`, `:691`, among others) never render. They are removed, and the own-company view stays unchanged: its rendered DOM is compared with main's.
 9. **Words a person should not have to read** (scope in D3):
-   - `hardening.sql`: "as themself" → "in their own name" (6 messages); the bracketed column names "(granted_by % is not the steward)", "(revoked_by …)", "(retired_by …)", "(proposed_by …)", "(linked_by …)", "(marked_by …)" dropped (8, at `:1064`–`:1764`), since the sentence already says it; "the account or industry is not a current one of your company" → "is not a current account or industry of your company" (`:4293`);
+   - `hardening.sql`: "as themself" → "in their own name" (6 messages); the bracketed column names "(granted_by % is not the steward)", "(revoked_by …)", "(retired_by …)", "(proposed_by …)", "(linked_by …)", "(marked_by …)" dropped (7 messages, at `:1064`–`:1764`; *corrected at close-out from 8, Brad's ruling, 18 Dec 2026:* the eighth match, `:1308`, is a comment and stays), since the sentence already says it; "the account or industry is not a current one of your company" → "is not a current account or industry of your company" (`:4293`);
    - `outcomeWalk.ts:468`: "…are refused by lvrf_block_ai_actual, so…" → "…are refused, so…";
    - request-field messages that a page can show: `classifyInstitution.ts:122` ("industry_slug unknown…"), `offeringAttachment.ts:112` ("offering_key not found…"), `accountPersonLinks.ts:84`/`:94` ("body.person_id …"), and every other message a page's form can produce (D3);
    - `CaseInputs.tsx:126`: "(checklist stage 10)" dropped, and `check_plain_words` refuses "stage" followed by a digit in any string a page can show;
@@ -8935,7 +8935,7 @@ The test-harness items and the access tests stay on 4–15 Jan, as tests only.
 It runs on a clone of the 14 Nov copy, and on the 26 Nov copy for the story and the catalog's source row.
 
 - **Frame band:** at 390, 768 and 1024 px on Curia's frame, every "·" sits on the same text line as the item before it (by bounding boxes), and no line starts with one.
-- **Sentence order:** a run whose errata were recorded out of key order, made by route on the clone and named "not proven through the page", shows its sentences in the line's order.
+- **Sentence order:** a run whose errata were recorded out of key order, made by route on the clone and named "not proven through the page", shows its sentences in the line's order. *Corrected at close-out (Brad's ruling, 18 Dec 2026):* the proof is run 13 (`0cb2bf96`), whose errata the 14 Nov copy already records out of key order, read through the page; no run is made.
 - **Footer dates, on US Letter and on A4:** in each printed PDF, every footer date reads whole in `pdftotext` with no U+2060, and every footer line lies inside the page.
 - **W6:**
   - on a locked run, the form shows with its label;
@@ -9099,7 +9099,7 @@ Gate A and fixed.
   2. Curia's frame band, at a narrow window: no "·" starts a line. Writes nothing.
   3. Accounts home: run 13's sentences follow its errata line's order. Writes nothing.
   4. Curia's workspace, W6, on run 1's locked outcome: the form shows with "Counts from the next run; the locked run's seal is unchanged". **Do not submit it.** Writes nothing.
-  5. One free-text form (for example "State the hypothesis"), filled and pressed once: the confirmation shows every field in full with its short id. Press Cancel. Writes nothing.
+  5. One free-text form (for example "State the hypothesis"), filled and pressed once: the confirmation shows every field in full with its short id. Press Back (*corrected at close-out from "Cancel": the button reads "Back"*). Writes nothing.
   6. The catalog: `fa6534f9`'s first source reads "Source recorded before source types (1 Aug 2026), read 2026-08-01". Writes nothing.
   7. Curia's snapshots page, printed by Cmd+P: the legend's markers drawn, footer dates whole. Writes nothing.
   8. Curia run 1's value case, Print by the button: writes one `print_request` and its audit row. In the PDF, search for today's date in the footer: it is found. Note the short id.

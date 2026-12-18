@@ -797,6 +797,7 @@ Recording a ruling (Brad, 16 Dec 2026): the 3.1 close-out sequence.
      and the War Room tile dash; gold-ink contrast with an app-wide AA check; the legend markers as SVG; older readers
      following a capability link forward; the unreachable account-page code; "words a person should not have to read";
      full-text confirmation on the remaining free-text forms. Gate B about 22 Dec.
+     **Done:** §44 closed 18 Dec 2026 (UTC), deployed at `dbca3bd`, Gate C clean.
    - **21–24 Dec, H1, harness (test-only, no deploy):** the tree check; `ports.sh` `pwd -P`; the served-module helper
      for every script that edits then waits; the zero-check section helper; the pipe-pattern findings from `65abbb7`
      (all of `FINDINGS.md`); the s4 stall; `verify_deploy_steps` made deterministic; **evidence folders keep logs,
@@ -877,6 +878,14 @@ Every open 3.1 item was checked against the blocks above; these place the ones n
   - **From §44's Gate A** (Brad, 18 Dec 2026): the gap after the drawn arrow (`Arrow.tsx`, §44's ruling of 17 Dec) is a
     little tight; the point of view's outcome block repeats once per hypothesis (`PovPage`, the same on main before
     §44).
+  - **From §44's Gate B** (Brad, 18 Dec 2026):
+    - W6's badge still reads "CLOSED" on a locked run while its evidence form is open below it;
+    - W6's guidance names source classes by their keys (`public_filing`, `vendor_publication`, `impact_basis`), not
+      their words;
+    - the drawn arrow's hidden "to" sits at the end of each page in stream order, so a screen reader hears it apart
+      from its line (the printed text layer is in page order);
+    - two catalog drafts, `codecademy_enterprise` and `skillsoft_leadership_development_program`, cite
+      compliance-leaders as a second source: check it before either is approved.
 - **Shipped, never marked DONE:** S1's hypothesis rule with the tenant's path, the case links and "one point"; §43's
   catalog page and G-REC-1 (deployed 17 Dec 2026); B4's steward safety; S4's and §37's full-text confirmations and the
   repeated-value refusal; §32's Measure by's earliest day; deps-dec's dependency change; S3's printed case and POV in
