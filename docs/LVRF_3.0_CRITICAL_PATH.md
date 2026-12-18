@@ -799,7 +799,10 @@ Recording a ruling (Brad, 16 Dec 2026): the 3.1 close-out sequence.
      full-text confirmation on the remaining free-text forms. Gate B about 22 Dec.
    - **21–24 Dec, H1, harness (test-only, no deploy):** the tree check; `ports.sh` `pwd -P`; the served-module helper
      for every script that edits then waits; the zero-check section helper; the pipe-pattern findings from `65abbb7`
-     (all of `FINDINGS.md`); the s4 stall; `verify_deploy_steps` made deterministic.
+     (all of `FINDINGS.md`); the s4 stall; `verify_deploy_steps` made deterministic; **evidence folders keep logs,
+     PDFs, checksums and diffs, not build trees** (Brad, 18 Dec 2026, from §44's Gate A: `f74497f`'s folder is 841 MB
+     and 71,570 files, of which 71,038 files and 798 MB are the regression scripts' `tmp/` work folders, mostly
+     headless Chrome profiles).
    - **26–29 Dec, D2, record and steward acts (deploy):** retire a fact; the pack-basis note correction; L54; the
      measurement date sealed in new runs; evidence dates not in the future; REC (b), retirement with its status change
      on the 15 tables; the story print record; the verified case's status line. Gate B about 29 Dec. The sealed
@@ -867,6 +870,9 @@ Every open 3.1 item was checked against the blocks above; these place the ones n
   - **Run source labels as a governed display label.** Trigger: more code-like labels appear.
   - **Focus and labels** beyond D1's small fixes.
   - **L48, L49, L51.**
+  - **From §44's Gate A** (Brad, 18 Dec 2026): the gap after the drawn arrow (`Arrow.tsx`, §44's ruling of 17 Dec) is a
+    little tight; the point of view's outcome block repeats once per hypothesis (`PovPage`, the same on main before
+    §44).
 - **Shipped, never marked DONE:** S1's hypothesis rule with the tenant's path, the case links and "one point"; §43's
   catalog page and G-REC-1 (deployed 17 Dec 2026); B4's steward safety; S4's and §37's full-text confirmations and the
   repeated-value refusal; §32's Measure by's earliest day; deps-dec's dependency change; S3's printed case and POV in
