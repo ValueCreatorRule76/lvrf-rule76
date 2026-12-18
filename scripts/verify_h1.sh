@@ -6,7 +6,7 @@
 #   TR  a tracked file left changed by a script mid-run fails the run, naming the file (run_regression.sh, item 1)
 #   ZR  a script that exits 0 with no PASS line fails in the runner (item 4)
 #   ZS  a section that prints no PASS or FAIL line fails the script in the runner (item 4, sections.sh)
-#   GQ  a `| grep -q` under pipefail stops the runner before it starts (item 5)
+#   GQ  a pipe ending in grep -q under pipefail stops the runner before it starts (item 5)
 #   PS  the trailing-slash work dir: without pwd -P, a listener started by cd into it is not owned (ports.sh, item 2)
 #   SV  a client edit Vite never serves is reported "not applied" (served.sh, item 3)
 #   SV2 a server edit with no new API process after it is reported "not applied" (served.sh, item 3, D2)
@@ -72,9 +72,9 @@ SH
 set +e; bash scripts/run_regression.sh "$W/emptysec_script.sh" > "$W/rr_zs.out" 2>&1; RC=$?; set -e
 [ "$RC" != 0 ] && has -F "EMPTY-SECTION: 2. A section that checks nothing" "$W/rr_zs.out" && ok "ZS: a section that prints no PASS or FAIL line fails the script, named (EMPTY-SECTION)" || bad "ZS: not caught: exit $RC: $(tail -4 "$W/rr_zs.out" | tr '\n' ' ')"
 GQF=scripts/verify_hygiene.sh; save "$GQF"
-printf '%s\n' '# verify_h1 GQ: true | grep -q x' >> "$GQF"
+BAR='|'; printf '%s\n' "true $BAR grep -q x   # verify_h1 GQ" >> "$GQF"
 set +e; bash scripts/run_regression.sh "$W/ok_script.sh" > "$W/rr_gq.out" 2>&1; RC=$?; set -e
-[ "$RC" != 0 ] && has -F "these pipes end in grep -q under pipefail" "$W/rr_gq.out" && has -F "$GQF:" "$W/rr_gq.out" && ok "GQ: a | grep -q under pipefail stops the runner before it starts, naming $GQF" || bad "GQ: not caught: exit $RC: $(head -3 "$W/rr_gq.out" | tr '\n' ' ')"
+[ "$RC" != 0 ] && has -F "these pipes end in grep -q under pipefail" "$W/rr_gq.out" && has -F "$GQF:" "$W/rr_gq.out" && ok "GQ: a pipe ending in grep -q under pipefail stops the runner before it starts, naming $GQF" || bad "GQ: not caught: exit $RC: $(head -3 "$W/rr_gq.out" | tr '\n' ' ')"
 restore "$GQF"
 DIRTY=docs/GATE_B_STEPS.md; save "$DIRTY"; echo "dirty (verify_h1)" >> "$DIRTY"
 set +e; bash scripts/run_regression.sh "$W/ok_script.sh" > "$W/rr_d.out" 2>&1; RC=$?; set -e
