@@ -19,6 +19,7 @@
 #   ./scripts/step0_act_presence.sh
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 DB=lvrf_step0
 PASS=0; FAIL=0
@@ -57,10 +58,10 @@ run() { psql -X -q -v ON_ERROR_STOP=1 -d "$DB" 2>&1 <<<"$1" || true; }
 ACT() { printf "INSERT INTO governance_acts (subject_table, subject_id) VALUES ('subjects', '%s');" "$1"; }
 UPD() { printf "UPDATE subjects SET state = 'accepted' WHERE id = '%s';" "$1"; }
 committed() {  # LABEL ID OUTPUT
-  [ "$(state "$2")" = "accepted" ] && ! printf '%s' "$3" | grep -q ERROR && ok "$1 → committed" || bad "$1: not committed: $3"
+  [ "$(state "$2")" = "accepted" ] && ! printf '%s' "$3" | has ERROR && ok "$1 → committed" || bad "$1: not committed: $3"
 }
 refused() {  # LABEL ID OUTPUT
-  [ "$(state "$2")" = "pending" ] && printf '%s' "$3" | grep -qF "accepted with no governance act recorded in this transaction" \
+  [ "$(state "$2")" = "pending" ] && printf '%s' "$3" | has -F "accepted with no governance act recorded in this transaction" \
     && ok "$1 → refused at COMMIT: \"$(printf '%s' "$3" | grep -o 'LVRF:.*' | head -1)\"" || bad "$1: not refused: state $(state "$2"); $3"
 }
 
@@ -73,7 +74,7 @@ refused "S4 the act committed in an earlier transaction, the change in a new one
 E="$(new)"; refused "S5 the act written in a savepoint that was rolled back" "$E" "$(run "BEGIN; SAVEPOINT s; $(ACT "$E") ROLLBACK TO SAVEPOINT s; $(UPD "$E") COMMIT;")"
 F="$(new)"; G="$(new)"; refused "S6 an act for another row, the change on this one" "$F" "$(run "BEGIN; $(ACT "$G") $(UPD "$F") COMMIT;")"
 H="$(new)"; O="$(run "BEGIN; UPDATE subjects SET note = 'not governed' WHERE id = '$H'; COMMIT;")"
-[ "$(psql -X -At -d "$DB" -c "SELECT note FROM subjects WHERE id = '$H'")" = "not governed" ] && ! printf '%s' "$O" | grep -q ERROR \
+[ "$(psql -X -At -d "$DB" -c "SELECT note FROM subjects WHERE id = '$H'")" = "not governed" ] && ! printf '%s' "$O" | has ERROR \
   && ok "S7 a change outside the governed transition → committed with no act" || bad "S7: $O"
 [ "$(psql -X -At -d "$DB" -c "SELECT bool_and(trigger_txid = ANY(act_txids)) FROM seen s WHERE trigger_txid IN (SELECT txid FROM governance_acts WHERE subject_id IN ('$A', '$B'))")" = "t" ] \
   && ok "S8 txid_current() inside the deferred trigger, at COMMIT, equals the act's txid (S1 and S2)" || bad "S8: $(psql -X -At -d "$DB" -c "SELECT * FROM seen")"

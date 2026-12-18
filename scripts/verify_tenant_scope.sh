@@ -29,6 +29,7 @@
 #     route and target id — and without the request body.
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 . scripts/lib/hypothesis.sh  # S1 (§20, D4): a hypothesis before every produce
@@ -175,7 +176,7 @@ step "4. Server: development, header OFF — sessions only"
 env -u LVRF_PUBLIC_ORIGIN NODE_ENV=development LVRF_ALLOW_ACTOR_HEADER=0 DATABASE_URL="$VERIFY_URL" PORT="$PORT" npx tsx server/index.ts > "$LOG" 2>&1 &
 SERVER_PID=$!
 for _ in $(seq 1 30); do curl -s -o /dev/null "http://127.0.0.1:$PORT/api/health" && break; sleep 0.5; done
-curl -s "http://127.0.0.1:$PORT/api/health" | grep -q '"actor_header":"off"' && ok "server up, actor_header off" || { bad "server did not start"; cat "$LOG"; exit 1; }
+curl -s "http://127.0.0.1:$PORT/api/health" | has '"actor_header":"off"' && ok "server up, actor_header off" || { bad "server did not start"; cat "$LOG"; exit 1; }
 
 step "4b. A hypothesis of tenant A's, through the real routes (no guard switched off)"
 # Signed in as A's staff (by session). The chain is built by the routes

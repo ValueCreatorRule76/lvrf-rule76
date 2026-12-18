@@ -63,12 +63,14 @@ trap finish EXIT
 . scripts/lib/frontend.sh
 preview_first "$W/preview.log"   # preview mode only: the bundle check, before any other check
 q() { psql -X -At -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -c "$1"; }
-edit() { python3 - "$1" "$2" "$3" <<'PY'
+edit() { local _tok; _tok="$(served_token "$1")"; python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) == 1, a; open(p, 'w').write(s.replace(a, b))
 PY
+  local _rc=$?; [ "$_rc" = 0 ] || return "$_rc"
+  served_wait "$1" "$_tok" || true
 }
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; sleep 3; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 walk() {  # SECTIONS TAG LOG
   VITE_PORT="$VITE_PORT" CDP_PORT="$CDP_PORT" OUT="$OUT" S_EMAIL="$S_EMAIL" PW="$PW" EXP="$W/exp.json" TAG="$2" node scripts/lib/s5_walk.mjs "$1" > "$3" 2>&1 \
     || echo "FAIL  $2: the walk crashed: $(tail -3 "$3" | tr '\n' ' ')" >> "$3"

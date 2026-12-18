@@ -192,12 +192,15 @@ expect POST "/api/institutions/$INST/reference-example" '{"kind":"outside_in_tes
 look locked '{"statuses":["done","done","done","done","done","now"],"now":6,"primary":"Open the point of view","summaries":[{"n":3,"text":"Open · due 30 Sep 2027 · via \"UX1 lever\""},{"n":4,"text":"Version 1, general reader · not AI-drafted"},{"n":5,"text":"Run 1 locked"}],"confidence":"/ 100 ·","banner":"OUTSIDE-IN TEST — built from published material, not a customer engagement · Source: UX1 published disclosures (fixture) https://example.com/ux1-long-citation/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-cccccccccccccccccccccccccccccc/report-2025-annual-disclosures.pdf","unfold":{"n":3,"has":"[data-testid=restate], [data-testid=hypotheses]"}}'
 
 step "6. Deliberate breaks"
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 edit() {  # FILE OLD NEW
+  local _tok; _tok="$(served_token "$1")"
   python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) == 1, a; open(p, 'w').write(s.replace(a, b))
 PY
+  local _rc=$?; [ "$_rc" = 0 ] || return "$_rc"
+  served_wait "$1" "$_tok" || true
 }
 # B1 — every step open by default: the path is a wall again.
 edit "$STEPFILE" "const isOpen = open ?? status === 'now';" "const isOpen = open ?? true;"

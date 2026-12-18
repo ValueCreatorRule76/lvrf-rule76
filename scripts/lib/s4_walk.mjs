@@ -52,7 +52,15 @@ ws.addEventListener('message', (e) => {
   if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); }
   if (m.method === 'Network.requestWillBeSent' && m.params.request.method === 'POST') requests.push(m.params.request.url);
 });
-const send = (method, params = {}) => new Promise((r) => { const id = ++n; pend.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
+// §45 item 6 (the s4 stall, 7 Dec 2026): every DevTools call has a limit. One that does not answer in SEND_MS fails a
+// check naming the call, and the walk goes on with an empty answer rather than waiting without end.
+const SEND_MS = Number(E.SEND_MS ?? 60000);
+const send = (method, params = {}) => new Promise((r) => {
+  const id = ++n;
+  const timer = setTimeout(() => { if (pend.has(id)) { pend.delete(id); bad(`DevTools ${method} did not answer within ${SEND_MS} ms (the call that stalled)`); r({ timeout: true }); } }, SEND_MS);
+  pend.set(id, (m) => { clearTimeout(timer); r(m); });
+  ws.send(JSON.stringify({ id, method, params }));
+});
 const ev = async (expr) => (await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true })).result?.result?.value;
 const waitFor = async (expr, ms = 15000) => { for (let i = 0; i < ms / 200; i++) { if (await ev(expr)) return true; await sleep(200); } return false; };
 // The form as the person sees it: scrolled into view, the screenshot clipped to it.
@@ -212,7 +220,10 @@ const fieldsOf = (c) => Object.fromEntries((c?.fields ?? []).map((f) => [f.label
 const sameFields = (c, want) => { const got = fieldsOf(c); return Object.entries(want).filter(([k, w]) => got[k]?.value !== (w === '' ? '—' : w)).map(([k]) => `${k}: ${JSON.stringify(got[k]?.value ?? null).slice(0, 60)}`); };
 const countsRight = (c, want) => { const got = fieldsOf(c); return Object.entries(want).filter(([k, w]) => got[k] && got[k].count !== (w === '' ? '(none)' : `(${[...w].length} characters)`)).map(([k]) => k); };
 
+const T0 = Date.now(); const PART_MS = Number(E.PART_MS ?? 120000);   // §45 item 6: no act over its limit
 for (const part of parts) {
+  const tp = Date.now();
+  console.log(`  time  ${part}: starts at +${((tp - T0) / 1000).toFixed(1)} s`);
   if (part === 'record') {
     check(await openAccount() && await openRecordSource(), 'record: "Record a source…" opens on the account page');
     const v = base('record');
@@ -411,6 +422,12 @@ for (const part of parts) {
     const said = await ev(`(()=>{const r=${ROW};const c=r&&r.querySelector('[data-testid=confirm-text]');return c?c.textContent:null})()`);
     check(said !== null && said.includes(E.LONG_SUMMARY) && [...E.LONG_SUMMARY].length > 500, `fullconfirm: the opening's confirmation quotes the ${[...E.LONG_SUMMARY].length}-character What it states in full`);
   }
+  const took = Date.now() - tp;
+  console.log(`  time  ${part}: ${(took / 1000).toFixed(1)} s`);
+  if (took > PART_MS) bad(`${part}: took ${(took / 1000).toFixed(1)} s, over its limit of ${PART_MS / 1000} s`);
 }
+// §45 item 6: the tab is closed, so one Chrome no longer holds a copy of the app per run on Vite's live updates.
 ws.close();
+await fetch(`http://127.0.0.1:${E.CDP_PORT}/json/close/${t.id}`).catch(() => {});
+console.log(`  time  all parts: ${((Date.now() - T0) / 1000).toFixed(1)} s`);
 process.exit(0);

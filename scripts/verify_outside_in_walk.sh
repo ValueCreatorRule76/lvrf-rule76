@@ -14,6 +14,7 @@
 # byte-identical (cmp); the EXIT trap restores them too.
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 . scripts/lib/customer_side.sh
@@ -69,7 +70,7 @@ said() { node -e "try{const b=require('$W/r.json');console.log(b.message!==undef
 expect() {  # METHOD PATH BODY STATUS LABEL [SUBSTRING] [ACTOR]
   req "$1" "$2" "$3" "${7:-$S}"
   local m; m="$(said)"
-  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | grep -qF -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 400)"; fi
+  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | has -F -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 400)"; fi
 }
 
 step "1. Typecheck"
@@ -177,11 +178,11 @@ expect POST "/api/value-outcomes/$OUT_W1/evidence" "$(EVB system_export 'TRIR ex
 expect POST "/api/value-outcomes/$OUT_W1/measure" '{"actual_value":1.1,"actual_measured_at":"2026-10-12T12:00:00Z"}' 200 "  ...(measured)"
 expect POST "/api/value-outcomes/$OUT_W1/verify" "{\"verified_by_person_id\":\"$S\",\"verified_at\":\"2026-10-12T13:00:00Z\",\"attestation_note\":\"Verification: the analyst verifying.\"}" 422 "and the analyst of record cannot VERIFY the actual (his own assertion)" "does not belong to institution"
 OUT="$(printf 'BEGIN;\nINSERT INTO account_person_links (tenant_id, institution_id, person_id, role, title, linked_by_person_id) VALUES (%s, %s, %s, %s, %s, %s);\nROLLBACK;\n' "'$TEN'" "'$A_W1'" "'$CUST_W1'" "'analyst_of_record'" "'A title'" "'$S'" | psql -X -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
-printf '%s' "$OUT" | grep -qF "only your company's own people are linked to an account" && ok "the database refuses to link a customer's person (the guard)" || bad "guard: $OUT"
+printf '%s' "$OUT" | has -F "only your company's own people are linked to an account" && ok "the database refuses to link a customer's person (the guard)" || bad "guard: $OUT"
 OUT="$(printf 'BEGIN;\nUPDATE account_person_links SET title = %s WHERE id = %s;\nROLLBACK;\n' "'A quietly changed title'" "'$LINK_W1'" | psql -X -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
-printf '%s' "$OUT" | grep -qF "only the withdrawal may be written" && ok "  ...and refuses an edited title (withdraw and link again)" || bad "edit: $OUT"
+printf '%s' "$OUT" | has -F "only the withdrawal may be written" && ok "  ...and refuses an edited title (withdraw and link again)" || bad "edit: $OUT"
 OUT="$(printf 'BEGIN;\nDELETE FROM account_person_links WHERE id = %s;\nROLLBACK;\n' "'$LINK_W1'" | psql -X -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
-printf '%s' "$OUT" | grep -qF "withdraw the link instead" && ok "  ...and refuses a DELETE" || bad "delete: $OUT"
+printf '%s' "$OUT" | has -F "withdraw the link instead" && ok "  ...and refuses a DELETE" || bad "delete: $OUT"
 expect POST "/api/account-person-links/$LINK_W1/retire" '{"retirement_reason":"Verification: the analyst steps back."}' 200 "the link withdrawn"
 expect POST "/api/institutions/$A_W1/offerings" "{\"offering_key\":\"skillsoft_percipio_platform\",\"capability_name\":\"W1 second capability\",\"owner_person_id\":\"$S\",\"is_primary\":false,\"basis\":\"Verification: after the link is withdrawn.\"}" 422 "  ...after which he no longer owns new things here" "nor its analyst of record"
 
@@ -201,12 +202,15 @@ walk steward-to-lock "$A_UI"
 walk nonsteward-retire "$A_UI"
 
 step "6. Deliberate breaks"
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 edit() {  # FILE OLD NEW
+  local _tok; _tok="$(served_token "$1")"
   python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) == 1, a; open(p, 'w').write(s.replace(a, b))
 PY
+  local _rc=$?; [ "$_rc" = 0 ] || return "$_rc"
+  served_wait "$1" "$_tok" || true
 }
 # §39 item 8 (D4): a run locked without the baseline's evidence closes W6. The fixture: the walk's locked account, its
 # baseline links withdrawn by the steward through the route (C2c), as a correction after the lock would leave it.
@@ -221,14 +225,14 @@ walk w6-closed "$A_UI"
 edit "$WSTATUS" "lockedRun ? 'closed' :" "lockedRun ? 'next' :"
 sleep 5; p0=$PASS; f0=$FAIL; walk w6-closed "$A_UI" > /dev/null; PASS=$p0; FAIL=$f0
 grep -q "^  FAIL  W6 closed" "$W/walk.w6-closed.log" && ok "W: caught — $(grep -m1 '^  FAIL  W6 closed' "$W/walk.w6-closed.log" | sed 's/^  FAIL  //' | cut -c1-160)" || bad "W: NOT caught ($(grep -c '^  FAIL' "$W/walk.w6-closed.log") failures)"
-restore "$WSTATUS"; sleep 3
+restore "$WSTATUS"
 # CD — Brad's condition: closed turned into done. Step 2 then reads Done and joins the done set.
 edit "$WSTATUS" ": i === closedStep ? 'closed' :" ": i === closedStep ? 'done' :"
 sleep 5; p0=$PASS; f0=$FAIL; walk w6-closed "$A_UI" > /dev/null; PASS=$p0; FAIL=$f0
 grep -q "^  FAIL    ...the workspace's step 2 is Closed, not Done" "$W/walk.w6-closed.log" && grep -q "^  FAIL    ...no done count includes step 2" "$W/walk.w6-closed.log" \
   && ok "CD: caught — closed turned into done: step 2 reads Done and joins the done set ($(grep -m1 '^  FAIL    ...no done count' "$W/walk.w6-closed.log" | sed 's/^  FAIL    //' | cut -c1-120))" \
   || bad "CD: NOT caught ($(grep -c '^  FAIL' "$W/walk.w6-closed.log") failures)"
-restore "$WSTATUS"; sleep 3
+restore "$WSTATUS"
 walk w6-closed "$A_UI"
 # Brad's condition, the rest: the step state is the page's alone. Nothing under server/ or db/ reads it, so it reaches
 # no stage, no score and no story (all three are composed by the server from the record).

@@ -19,6 +19,7 @@
 # runs inside a rolled-back transaction.
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 . scripts/lib/acts.sh
@@ -76,7 +77,7 @@ said() { node -e "try{const b=require('$W/r.json');console.log(b.message??JSON.s
 expect() {  # METHOD PATH BODY STATUS LABEL [SUBSTRING] [ACTOR]
   req "$1" "$2" "$3" "${7:-$S}"
   local m; m="$(said)"
-  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | grep -qF -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 300)"; fi
+  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | has -F -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 300)"; fi
 }
 
 step "1. Typecheck"
@@ -166,13 +167,13 @@ expect POST "/api/industry-measures/$E1/retire" "$RET" 409 "retiring it again" "
 step "5. The CHECK, by direct SQL"
 E5="$(eid 'Retire E5 browser')"; E6="$(eid 'Retire E6 break')"
 OUT="$(psql -X -d "$VERIFY_DB" -c "UPDATE industry_measures SET status = 'retired', deleted_at = now() WHERE id = '$E6'" 2>&1 || true)"
-printf '%s' "$OUT" | grep -qF "industry_measures_retirement_is_complete" && ok "retired with no person or reason: refused by industry_measures_retirement_is_complete" || bad "$OUT"
+printf '%s' "$OUT" | has -F "industry_measures_retirement_is_complete" && ok "retired with no person or reason: refused by industry_measures_retirement_is_complete" || bad "$OUT"
 OUT="$(psql -X -d "$VERIFY_DB" -c "UPDATE industry_measures SET deleted_at = now() WHERE id = '$E6'" 2>&1 || true)"
-printf '%s' "$OUT" | grep -qF "industry_measures_retirement_is_complete" && ok "deleted_at without status retired: refused" || bad "$OUT"
+printf '%s' "$OUT" | has -F "industry_measures_retirement_is_complete" && ok "deleted_at without status retired: refused" || bad "$OUT"
 OUT="$(psql -X -d "$VERIFY_DB" -c "UPDATE industry_measures SET status = 'retired', deleted_at = now(), retired_by_person_id = '$S', retirement_reason = 'short' WHERE id = '$E6'" 2>&1 || true)"
-printf '%s' "$OUT" | grep -qF "industry_measures_retirement_is_complete" && ok "a reason under 12 characters: refused by the CHECK too" || bad "$OUT"
+printf '%s' "$OUT" | has -F "industry_measures_retirement_is_complete" && ok "a reason under 12 characters: refused by the CHECK too" || bad "$OUT"
 OUT="$(psql -X -d "$VERIFY_DB" -c "UPDATE industry_measures SET retired_by_person_id = '$S', retirement_reason = 'A reason without the retirement.' WHERE id = '$E6'" 2>&1 || true)"
-printf '%s' "$OUT" | grep -qF "industry_measures_retirement_is_complete" && ok "who and why on a current entry: refused" || bad "$OUT"
+printf '%s' "$OUT" | has -F "industry_measures_retirement_is_complete" && ok "who and why on a current entry: refused" || bad "$OUT"
 
 step "6. The pack GET, exclusion, and return"
 req GET "/api/industries/$SLUG/pack"
@@ -219,7 +220,7 @@ walk nonsteward-retire "Retire E5 browser"
 walk retire "Retire E5 browser"
 
 step "8. Deliberate breaks"
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 # B1 — the dependency check removed: a claimed entry is retired.
 python3 - "$ROUTE" <<'PY'
 import sys; p = sys.argv[1]; s = open(p).read(); a = "if (claims.length > 0 || bases.length > 0) {"
@@ -230,7 +231,7 @@ expect POST "/api/industry-measures/$E2/retire" "$RET" 200 "B1: without the depe
 restore "$ROUTE"; stop_server; start_server
 # B2 — the CHECK dropped (rolled back): a retirement with no person or reason lands.
 OUT="$(printf 'BEGIN;\nALTER TABLE industry_measures DROP CONSTRAINT industry_measures_retirement_is_complete;\nUPDATE industry_measures SET status = %s, deleted_at = now() WHERE id = %s;\nROLLBACK;\n' "'retired'" "'$E6'" | psql -X -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
-printf '%s' "$OUT" | grep -qF "UPDATE 1" && ok "B2: without the CHECK, an entry is retired with no person and no reason — the CHECK is what holds it (rolled back)" || bad "B2: $OUT"
+printf '%s' "$OUT" | has -F "UPDATE 1" && ok "B2: without the CHECK, an entry is retired with no person and no reason — the CHECK is what holds it (rolled back)" || bad "B2: $OUT"
 [ "$(q "SELECT count(*) FROM pg_constraint WHERE conname = 'industry_measures_retirement_is_complete'")$(q "SELECT deleted_at IS NULL FROM industry_measures WHERE id = '$E6'")" = "1t" ] && ok "  ...after B2: the CHECK is in place, E6 still current" || bad "  ...B2 left state"
 # B3 — the client's tick gate removed: Accept is enabled without it.
 python3 - "$CARDS" <<'PY'

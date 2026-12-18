@@ -10,6 +10,7 @@
 # latest and hardened, dropped on exit. Placeholders throughout.
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 EXPECT_TRIGGERS="$(grep -oE '^--   Total: [0-9]+ distinct triggers' db/hardening.sql | grep -oE '[0-9]+')"
@@ -114,7 +115,7 @@ step "7. The lockout, and the way out: the steward's own grant"
 C="$(login "$W/s2.jar" "$S2_EMAIL" "$(pw S2)")"; [ "$C" = "401" ] && ok "S2, a steward with no grant -> 401 (locked out)" || bad "S2 -> $C"
 printf '%s\n' "$(pw S2)" > "$W/ans"
 OUT="$(DATABASE_URL="$VERIFY_URL" python3 scripts/lib/pty_answer.py "$W/ans" -- npx tsx scripts/grant_access.ts "$S2_EMAIL" --reason "Bootstrap: the steward's own grant" 2>&1)"
-echo "$OUT" | grep -q -- '--- exit 0 · secret echoed: False' && echo "$OUT" | grep -q 'the bootstrap' && ok "grant_access.ts, S2's own password: the bootstrap grant (over SSH, the stated trust root)" || bad "bootstrap: $OUT"
+echo "$OUT" | has -- '--- exit 0 · secret echoed: False' && echo "$OUT" | has 'the bootstrap' && ok "grant_access.ts, S2's own password: the bootstrap grant (over SSH, the stated trust root)" || bad "bootstrap: $OUT"
 [ "$(precheck)" = "0" ] && ok "precheck = 0 — the deploy may restart" || bad "precheck after bootstrap: $(precheck)"
 OUT="$(cd "$W/box" && bash step5b.sh 2>&1 || true)"
 case "$OUT" in *"steward-grant pre-check: 0 tenants locked out"*"WOULD RESTART"*) ok "the deploy's step 5b passes and goes on to restart" ;; *) bad "step 5b after: $OUT" ;; esac

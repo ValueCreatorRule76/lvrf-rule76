@@ -31,6 +31,7 @@
 #   B13 the errata note on a run's seal step removed (on the clone): the seal loses its erratum
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 . scripts/lib/customer_side.sh
@@ -77,7 +78,7 @@ trap finish EXIT
 q() { psql -X -At -d "$VERIFY_DB" -c "$1"; }
 sqlrefused() {  # LABEL SQL EXPECTED_SUBSTRING [ACTOR]
   local out; out="$(printf "BEGIN;\nSELECT set_config('lvrf.actor_person_id', '%s', true);\n%s;\nCOMMIT;\n" "${4:-$S}" "$2" | psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
-  printf '%s' "$out" | grep -qF -- "$3" && ok "$1 → refused: \"$3\"" || bad "$1: not refused as expected: $(printf '%s' "$out" | tail -2)"
+  printf '%s' "$out" | has -F -- "$3" && ok "$1 → refused: \"$3\"" || bad "$1: not refused as expected: $(printf '%s' "$out" | tail -2)"
 }
 req() {  # METHOD PATH [BODY] [ACTOR]
   if [ "$1" = GET ]; then CODE="$(curl -s -o "$W/r.json" -w '%{http_code}' -H "x-actor-person-id: ${4:-$S}" "$BASE$2")"
@@ -88,15 +89,18 @@ said() { node -e "try{const b=require('$W/r.json');console.log(b.message!==undef
 expect() {  # METHOD PATH BODY STATUS LABEL [SUBSTRING] [ACTOR]
   req "$1" "$2" "$3" "${7:-$S}"
   local m; m="$(said)"
-  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | grep -qF -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 400)"; fi
+  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | has -F -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 400)"; fi
 }
 edit() {  # FILE OLD NEW
+  local _tok; _tok="$(served_token "$1")"
   python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) == 1, a; open(p, 'w').write(s.replace(a, b))
 PY
+  local _rc=$?; [ "$_rc" = 0 ] || return "$_rc"
+  served_wait "$1" "$_tok" || true
 }
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 trig() { q "SELECT count(DISTINCT t.tgname) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND NOT t.tgisinternal"; }
 # The acts written since the last call, as "act:subject_table:result_table:by-S:route", sorted.
 # (Not in a $(...) subshell: the count of acts seen must survive the call.)
@@ -137,7 +141,7 @@ migrate_clone "$VERIFY_DB" > "$W/migrate.log" 2>&1 && ok "migrated (0041_acts_an
 psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/hardening.sql > "$W/hard.log" 2>&1 && ok "hardened" || { bad "hardening: $(grep -m2 ERROR "$W/hard.log")"; exit 1; }
 [ "$(trig)" = "237" ] && ok "237 triggers (§43 section 40: +4) (S7b section 39: +4) (§32 section 38: +2) (S4 section 37: +1) (S2 section 36: +16) (S1 section 35: +1) (B4 section 34: +5) (B3 section 33: +18) by pg_trigger (C3 section 28: +9; C3b section 29: +5; 141 + section 27's 26)" || bad "triggers: $(trig)"
 DRIFT="$(DATABASE_URL="$VERIFY_URL" node scripts/check_schema_drift.mjs 2>&1 | tail -1)"
-printf '%s' "$DRIFT" | grep -q "schema drift: none" && ok "drift: none after 0041 ($DRIFT)" || bad "drift: $DRIFT"
+printf '%s' "$DRIFT" | has "schema drift: none" && ok "drift: none after 0041 ($DRIFT)" || bad "drift: $DRIFT"
 RRI1="$(RRI)"
 if [ -z "${RRI0##*|}" ]; then
   [ "$(q "SELECT count(*) || '|' || count(*) FILTER (WHERE import_id IS NULL) FROM research_results")" = "$RR0|$RR0" ] \
@@ -400,7 +404,7 @@ SA="$(q "SELECT CASE WHEN EXISTS (SELECT 1 FROM governance_acts a JOIN instituti
   && ok "  ...the accept from the record, labelled \"recorded before governance acts (25 Oct 2026)\" — no act invented (P2-D2)" || bad "  ...accept label"
 O_S="$(q "SELECT payload->>'valueOutcomeId' FROM value_runs r JOIN engagements g ON g.id = r.engagement_id WHERE g.institution_id = '$SCOTTS' AND r.run_number = 2")"
 LB="$(LN value_outcomes "$O_S" baseline)"
-printf '%s' "$LB" | grep -qE '^baseline:record > evidence:record' && ! printf '%s' "$LB" | grep -qE 'prompt|import|result' && [ "$(printf '%s' "$LB" | grep -o 'seal:seal' | wc -l | tr -d ' ')" = "2" ] \
+printf '%s' "$LB" | has -E '^baseline:record > evidence:record' && ! printf '%s' "$LB" | has -E 'prompt|import|result' && [ "$(printf '%s' "$LB" | grep -o 'seal:seal' | wc -l | tr -d ' ')" = "2" ] \
   && ok "Scotts' TRIR baseline: recorded directly as outcome evidence — no research step; its two evidence rows and links; runs 1 and 2" || bad "Scotts baseline: $LB"
 CURIA="$(q "SELECT id FROM institutions WHERE name ILIKE 'Curia%' LIMIT 1")"
 # Curia has no facts on record; its outcome's baseline and one of its evidence rows trace.
@@ -423,7 +427,7 @@ grep -E '^  (PASS|FAIL)' "$W/walk.log" || true
 [ "$rc" = "0" ] || bad "the lineage walk exited $rc (see $W/walk.log)"
 if [ -f "$SHOTS/p2_lineage_fact.pdf" ]; then
   PT="$(pdftotext "$SHOTS/p2_lineage_fact.pdf" - 2>/dev/null | tr '\n' ' ' | tr -s ' ')"
-  printf '%s' "$PT" | grep -qF "Research import" && printf '%s' "$PT" | grep -qF "recorded as an act" && printf '%s' "$PT" | grep -qF "Lineage of institution_facts" \
+  printf '%s' "$PT" | has -F "Research import" && printf '%s' "$PT" | has -F "recorded as an act" && printf '%s' "$PT" | has -F "Lineage of institution_facts" \
     && ok "in print: the steps, their sources and the footer print" || bad "print: $(printf '%s' "$PT" | head -c 200)"
 else bad "no PDF printed"; fi
 CODE="$(curl -s -o "$W/r.json" -w '%{http_code}' "$BASE/api/lineage/institution_facts/$F_HC")"
@@ -487,7 +491,7 @@ PY
 psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f "$W/b10.sql" > /dev/null
 [ "$(LN institution_facts "$F_HC")" = "prompt:record > import:act > result:record > accept:act > evidence:record > open_citation:act > figure_check:record > fact:record > seal:seal" ] \
   && ok "B10: caught — without the supersession steps the chain loses \"superseded_by\"; the script names the missing step" || bad "B10: not caught: $(LN institution_facts "$F_HC")"
-psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/hardening.sql > /dev/null 2>&1 && [ "$(trig)" = "237" ] && printf '%s' "$(LN institution_facts "$F_HC")" | grep -qF "superseded_by:act" \
+psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/hardening.sql > /dev/null 2>&1 && [ "$(trig)" = "237" ] && printf '%s' "$(LN institution_facts "$F_HC")" | has -F "superseded_by:act" \
   && ok "  ...hardening.sql re-applied: the step back, 237 triggers" || bad "  ...B10 restore"
 # B13 (P2 review) — the errata note on a seal step removed (on the clone).
 python3 - "$W/b13.sql" <<'PY'
@@ -513,7 +517,7 @@ expect POST "/api/institutions/$INST/research-results" '{"prompt_id": oops not j
   && ok "  ...both recorded in refusals (source parser) with the paste's SHA-256 and byte length, never its text (D5)" || bad "  ...parser refusals: $(q "SELECT attempted_payload::text FROM refusals WHERE source = 'parser' ORDER BY refused_at DESC LIMIT 2" | head -c 300)"
 for f in "${EDITED[@]}"; do cmp -s "$W/$(basename "$f").orig" "$f" && ok "$f byte-identical to before the run" || bad "$f differs"; done
 HASH1="$(DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_run_hashes.ts 2>&1 | tail -1)"
-printf '%s' "$HASH1" | grep -qE "recompute matches ([0-9]+), differs 0; embedded payloadHash matches \1, differs 0" && ok "check_run_hashes after every act: $HASH1 (before: $HASH0)" || bad "hashes: $HASH1"
+printf '%s' "$HASH1" | has -E "recompute matches ([0-9]+), differs 0; embedded payloadHash matches \1, differs 0" && ok "check_run_hashes after every act: $HASH1 (before: $HASH0)" || bad "hashes: $HASH1"
 echo "  screenshots and the PDF: $SHOTS"
 
 echo

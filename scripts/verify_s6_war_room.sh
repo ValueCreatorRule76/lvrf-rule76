@@ -21,6 +21,7 @@
 #   B7 the band shows refuted alone
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 . scripts/lib/customer_side.sh
@@ -56,12 +57,14 @@ cleanup() {
 . scripts/lib/finish.sh
 trap finish EXIT
 q() { psql -X -At -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -c "$1"; }
-edit() { python3 - "$1" "$2" "$3" <<'PY'
+edit() { local _tok; _tok="$(served_token "$1")"; python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) == 1, a; open(p, 'w').write(s.replace(a, b))
 PY
+  local _rc=$?; [ "$_rc" = 0 ] || return "$_rc"
+  served_wait "$1" "$_tok" || true
 }
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; sleep 3; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 start_server() {
   LVRF_PUBLIC_ORIGIN="http://localhost:$VITE_PORT" NODE_ENV=development LVRF_ALLOW_ACTOR_HEADER=1 DATABASE_URL="$VERIFY_URL" PORT="$PORT" npx tsx server/index.ts > "$W/server.log" 2>&1 &
   for _ in $(seq 1 60); do curl -s -o /dev/null "$BASE/api/health" && return 0; sleep 0.5; done; return 1
@@ -88,7 +91,7 @@ broke() {  # SECTIONS TAG EXPECTED_FAILURE_TEXT LABEL
 # account's customer-side committer of record; a standing commitment is withdrawn by route first.
 withdraw_commitment() {  # OUTCOME
   curl -s -o "$W/cp.json" -w '%{http_code}' -X POST -H 'content-type: application/json' -H "x-actor-person-id: $S" \
-    -d '{"reason":"Verification: withdrawn to commit with a promised date (S6 fixture, §26)."}' "$BASE/api/value-outcomes/$1/commitment/withdraw" | grep -q '^200$'
+    -d '{"reason":"Verification: withdrawn to commit with a promised date (S6 fixture, §26)."}' "$BASE/api/value-outcomes/$1/commitment/withdraw" | has '^200$'
 }
 commit_promised() {  # OUTCOME DAYS_AGO
   local o="$1" ago="$2" who on by
@@ -100,7 +103,7 @@ commit_promised() {  # OUTCOME DAYS_AGO
   on="$(q "SELECT to_char((now() AT TIME ZONE 'UTC')::date - 60, 'YYYY-MM-DD')")"; by="$(q "SELECT to_char((now() AT TIME ZONE 'UTC')::date - $ago, 'YYYY-MM-DD')")"
   curl -s -o "$W/cp.json" -w '%{http_code}' -X POST -H 'content-type: application/json' -H "x-actor-person-id: $S" \
     -d "{\"target_value\":1.0,\"committed_by_person_id\":\"$who\",\"committed_at\":\"${on}T12:00:00Z\",\"promised_measured_on\":\"$by\",\"commitment_note\":\"Verification: S6 fixture commitment (§26).\",\"attribution_method\":\"contribution_only\",\"measure_class\":\"capability_performance\"}" \
-    "$BASE/api/value-outcomes/$o/commit" | grep -q '^201$'
+    "$BASE/api/value-outcomes/$o/commit" | has '^201$'
 }
 
 # What the War Room must show, from SQL alone (FOCUS: the account held in focus, or empty).

@@ -18,6 +18,7 @@
 # Nothing is written: every statement runs in a transaction that is rolled back.
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 psql -X -At -d lvrf_prodcopy -c "SELECT 1" > /dev/null 2>&1 || { echo "REFUSING: lvrf_prodcopy is missing (run scripts/restore_prod_copy.sh)"; exit 1; }
@@ -39,8 +40,8 @@ tx() {  # ROLE SQL [SETUP]
   printf 'BEGIN;\n%s\n%s\n%s\nSELECT %s;\nROLLBACK;\n' "${3:-}" "$([ "$1" = superuser ] || echo "SET LOCAL ROLE $1;")" "$2" "'TX-REACHED-END'" \
     | psql -X -At -d "$VERIFY_DB" 2>&1 || true
 }
-refused() { printf '%s' "$1" | grep -q ERROR && ! printf '%s' "$1" | grep -q TX-REACHED-END; }
-went() { printf '%s' "$1" | grep -q TX-REACHED-END && ! printf '%s' "$1" | grep -q ERROR; }
+refused() { printf '%s' "$1" | has ERROR && ! printf '%s' "$1" | has TX-REACHED-END; }
+went() { printf '%s' "$1" | has TX-REACHED-END && ! printf '%s' "$1" | has ERROR; }
 first() { printf '%s' "$1" | grep -m1 ERROR | cut -c1-170; }
 
 step "1. Clone the 14 Nov copy, migrate, harden"
@@ -54,7 +55,7 @@ ok "each table has a row to test on: $(for t in "${TABLES[@]}"; do printf '%s %s
 check_delete() {  # TABLE [SETUP] — prints the outcome as PASS/FAIL
   # The row by ctid (not every table has an id); refused by the no-delete trigger itself ("hard DELETE is prohibited").
   local out; out="$(tx lvrf_owner "DELETE FROM $1 WHERE ctid = (SELECT ctid FROM $1 LIMIT 1);" "${2:-}")"
-  refused "$out" && printf '%s' "$out" | grep -q 'hard DELETE is prohibited' && echo "PASS  RI-D $1: a delete as the owner (lvrf_owner) is refused: $(first "$out")" || echo "FAIL  RI-D $1: a delete as the owner went through"
+  refused "$out" && printf '%s' "$out" | has 'hard DELETE is prohibited' && echo "PASS  RI-D $1: a delete as the owner (lvrf_owner) is refused: $(first "$out")" || echo "FAIL  RI-D $1: a delete as the owner went through"
 }
 check_fks() {  # [SETUP]
   local sql="SELECT count(*) FILTER (WHERE confdeltype = 'r') || ' of ' || count(*) || '|' || coalesce(string_agg(conrelid::regclass || '.' || conname, ', ') FILTER (WHERE confdeltype <> 'r'), '') FROM pg_constraint WHERE contype = 'f';"

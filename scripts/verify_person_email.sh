@@ -26,6 +26,7 @@
 #   went with the assessment path, §44 item 11; its refusal is break AP in verify_d1.sh.)
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 . scripts/lib/hypothesis.sh
@@ -70,12 +71,12 @@ rj() { node -e "const b=require('$W/r.json'); console.log($1)"; }
 said() { node -e "try{const b=require('$W/r.json');console.log(b.message!==undefined?b.message:JSON.stringify(b))}catch{console.log('')}"; }
 expect() {  # METHOD PATH BODY STATUS LABEL [SUBSTRING]
   req "$1" "$2" "$3"; local m; m="$(said)"
-  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | grep -qF -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 300)"; fi
+  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | has -F -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 300)"; fi
 }
 # As lvrf_app, the actor set, in a transaction that is always rolled back.
 sqlrefused() {  # LABEL SQL NEEDLE
   local out; out="$(printf "BEGIN;\nSET LOCAL ROLE lvrf_app;\nSELECT set_config('lvrf.actor_person_id', '%s', true);\n%s;\nROLLBACK;\n" "$S" "$2" | psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
-  printf '%s' "$out" | grep -qF -- "$3" && ok "$1 → refused by the database: \"$3\"" || bad "$1: not refused as expected: $(printf '%s' "$out" | tail -2)"
+  printf '%s' "$out" | has -F -- "$3" && ok "$1 → refused by the database: \"$3\"" || bad "$1: not refused as expected: $(printf '%s' "$out" | tail -2)"
 }
 sqlaccepted() {  # SQL
   printf "BEGIN;\nSET LOCAL ROLE lvrf_app;\nSELECT set_config('lvrf.actor_person_id', '%s', true);\n%s;\nSELECT 'ACCEPTED';\nROLLBACK;\n" "$S" "$1" | psql -X -q -At -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 | grep -E 'ACCEPTED|ERROR' | head -1 || true
@@ -96,12 +97,14 @@ reharden() {
   psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/hardening.sql > "$W/hard2.log" 2>&1 && [ "$(trig)" = "237" ] \
     && ok "  ...hardening.sql re-applied: every function as declared, 237 triggers" || bad "  ...re-harden: $(grep -m2 ERROR "$W/hard2.log")"
 }
-edit() { python3 - "$1" "$2" "$3" <<'PY'
+edit() { local _tok; _tok="$(served_token "$1")"; python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) == 1, a; open(p, 'w').write(s.replace(a, b))
 PY
+  local _rc=$?; [ "$_rc" = 0 ] || return "$_rc"
+  served_wait "$1" "$_tok" || true
 }
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; sleep 3; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 start_server() {
   LVRF_PUBLIC_ORIGIN="http://localhost:$VITE_PORT" NODE_ENV=development LVRF_ALLOW_ACTOR_HEADER=1 DATABASE_URL="$VERIFY_URL" PORT="$PORT" npx tsx server/index.ts > "$W/server.log" 2>&1 &
   for _ in $(seq 1 60); do curl -s -o /dev/null "$BASE/api/health" && return 0; sleep 0.5; done; return 1
@@ -132,12 +135,12 @@ psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/ownership.sql > /dev/null 2>
   && ok "hardened (0 ERROR lines)" || { bad "hardening: $(grep -m2 ERROR "$W/hard.log")"; exit 1; }
 [ "$(trig)" = "237" ] && ok "237 triggers (§43 section 40: +4): §32 section 38 adds person_credentials_needs_email and persons_email_rules" || bad "triggers: $(trig)"
 DRIFT="$(DATABASE_URL="$VERIFY_URL" node scripts/check_schema_drift.mjs 2>&1 | tail -1)"
-printf '%s' "$DRIFT" | grep -q "schema drift: none (journal 58 migrations, newest 0057_s43_catalog" && ok "drift: none ($DRIFT)" || bad "drift: $DRIFT"
+printf '%s' "$DRIFT" | has "schema drift: none (journal 58 migrations, newest 0057_s43_catalog" && ok "drift: none ($DRIFT)" || bad "drift: $DRIFT"
 [ "$(q "SELECT md5(string_agg(md5(r::text), '' ORDER BY id)) FROM value_runs r")" = "$RUNS0" ] && ok "every run byte-identical" || bad "a run changed"
 [ "$(q "SELECT md5(string_agg(md5(concat_ws('|', id, tenant_id, institution_id, full_name, email, title, simulated, deleted_at, superseded_by_id)), '' ORDER BY id)) FROM persons p")" = "$PERS0" ] && [ "$(q "SELECT count(*) FROM persons WHERE confirmed_distinct_from IS NOT NULL")" = "0" ] \
   && ok "every person's own fields unchanged (name, email, title, scope, state); the new column null on every row" || bad "persons changed"
 [ "$(q "SELECT attnotnull FROM pg_attribute WHERE attrelid = 'persons'::regclass AND attname = 'email'")" = "f" ] && ok "persons.email is optional" || bad "email still NOT NULL"
-q "SELECT pg_get_indexdef('persons_email_key'::regclass)" | grep -q "UNIQUE INDEX persons_email_key ON public.persons USING btree (lower(email))" && ok "persons_email_key: unique on lower(email)" || bad "index: $(q "SELECT pg_get_indexdef('persons_email_key'::regclass)")"
+q "SELECT pg_get_indexdef('persons_email_key'::regclass)" | has "UNIQUE INDEX persons_email_key ON public.persons USING btree (lower(email))" && ok "persons_email_key: unique on lower(email)" || bad "index: $(q "SELECT pg_get_indexdef('persons_email_key'::regclass)")"
 [ "$(q "SELECT count(*) FROM pg_constraint WHERE conname = 'persons_email_normalized' AND convalidated")" = "1" ] && ok "persons_email_normalized: validated (every email on the copy is its own trimmed lower case)" || bad "normalized check"
 
 step "2. The routes (D2, addition 2)"
@@ -222,12 +225,11 @@ restore "$PIN"; restart_server
 # assessment there is refused in its sentence and nothing is written; break AP (assessments accepted) is verify_d1's.
 N_INST="$(q "SELECT count(*) FROM institutions")"
 req POST /api/account-inputs "$(J institution "$(J name "Rowan Mill three (§32 fixture, invented) $TS" industry_slug manufacturing classification_note 'Verification: classified for §32.')" persons "[$(J full_name 'K32 learner three (invented)' email "learner.three.$TS@k32.example" title Learner)]" assessments "[$(J person_email "learner.three.$TS@k32.example" capability_name 'K32 capability' score 3 ai_assisted false)]")"
-[ "$CODE" = "422" ] && said | grep -qF "Assessments are not taken when an account is created: an account starts with its people, and an assessment needs a capability the account already has." \
+[ "$CODE" = "422" ] && said | has -F "Assessments are not taken when an account is created: an account starts with its people, and an assessment needs a capability the account already has." \
   && ok "assessments: account inputs carrying one, even naming a submitted person's email, are refused in a sentence" || bad "assessments: $CODE $(said)"
 [ "$(q "SELECT count(*) FROM institutions")" = "$N_INST" ] && ok "  ...nothing written" || bad "  ...an institution was written"
 # B4 — Measure by's earliest day back to the commit day.
 edit "$SPINE" "value={v.by} min={v.on ? dayAfter(v.on) : undefined}" "value={v.by} min={v.on || undefined}"
-sleep 4
 walk measureby b4 "$W/b4.log" "${WENV[@]}"
 grep -q "^FAIL  b4: measureby: Measure by's earliest day is" "$W/b4.log" && ok "B4: Measure by's earliest day back to the commit day → caught" || bad "B4: not caught: $(grep -m3 -E 'PASS|FAIL' "$W/b4.log")"
 restore "$SPINE"

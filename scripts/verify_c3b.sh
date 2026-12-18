@@ -26,6 +26,7 @@
 #   B11 a finding present, its evidence's basis still system_of_record (the rule removed): the basis check catches it
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 . scripts/lib/customer_side.sh
@@ -80,20 +81,23 @@ said() { node -e "try{const b=require('$W/r.json');console.log(b.message!==undef
 expect() {  # METHOD PATH BODY STATUS LABEL [SUBSTRING] [ACTOR]
   req "$1" "$2" "$3" "${7:-$S}"
   local m; m="$(said)"
-  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | grep -qF -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 400)"; fi
+  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | has -F -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 400)"; fi
 }
 J() { node -e 'const a=process.argv.slice(1);const o={};for(let i=0;i<a.length;i+=2){let v=a[i+1];try{if(/^[\[{]|^-?\d+(\.\d+)?$|^(true|false|null)$/.test(v))v=JSON.parse(v)}catch{}o[a[i]]=v}console.log(JSON.stringify(o))' "$@"; }
 edit() {  # FILE OLD NEW
+  local _tok; _tok="$(served_token "$1")"
   python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) == 1, a; open(p, 'w').write(s.replace(a, b))
 PY
+  local _rc=$?; [ "$_rc" = 0 ] || return "$_rc"
+  served_wait "$1" "$_tok" || true
 }
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 trig() { q "SELECT count(DISTINCT t.tgname) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND NOT t.tgisinternal"; }
 sqlrefused() {  # LABEL SQL EXPECTED_SUBSTRING [ACTOR]
   local out; out="$(printf "BEGIN;\nSELECT set_config('lvrf.actor_person_id', '%s', true);\n%s;\nROLLBACK;\n" "${4:-$S}" "$2" | psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
-  printf '%s' "$out" | grep -qF -- "$3" && ok "$1 → refused: \"$3\"" || bad "$1: not refused as expected: $(printf '%s' "$out" | tail -2)"
+  printf '%s' "$out" | has -F -- "$3" && ok "$1 → refused: \"$3\"" || bad "$1: not refused as expected: $(printf '%s' "$out" | tail -2)"
 }
 sqlaccepted() {  # SQL [ACTOR]
   printf "BEGIN;\nSELECT set_config('lvrf.actor_person_id', '%s', true);\n%s;\nSELECT 'ACCEPTED';\nROLLBACK;\n" "${2:-$S}" "$1" | psql -X -q -At -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 | grep -E 'ACCEPTED|ERROR' | head -1 || true
@@ -178,9 +182,9 @@ psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/hardening.sql > "$W/hard.log
 [ "$(trig)" = "237" ] && ok "237 triggers (§43 section 40: +4) (S7b section 39: +4) (§32 section 38: +2) (S4 section 37: +1) (S2 section 36: +16) (S1 section 35: +1) (B4 section 34: +5) (B3 section 33: +18) (176 + section 29's five: figure_findings guard, immutable, audit, no_delete, act_present)" || bad "triggers: $(trig)"
 [ "$(q "SELECT count(*) FROM information_schema.triggers WHERE trigger_schema = 'public'")" = "368" ] && ok "  ...368 (§43 section 40: +8) (S7b section 39: +7) (§32 section 38: +3, before it 350) information_schema rows (S2: +20) (S1: +1) (B4: +8) (B3: +32) (274 + 7)" || bad "  ...rows: $(q "SELECT count(*) FROM information_schema.triggers WHERE trigger_schema = 'public'")"
 DRIFT="$(DATABASE_URL="$VERIFY_URL" node scripts/check_schema_drift.mjs 2>&1 | tail -1)"
-printf '%s' "$DRIFT" | grep -q "schema drift: none (journal 58 migrations, newest 0057_s43_catalog" && ok "drift: none ($DRIFT)" || bad "drift: $DRIFT"
+printf '%s' "$DRIFT" | has "schema drift: none (journal 58 migrations, newest 0057_s43_catalog" && ok "drift: none ($DRIFT)" || bad "drift: $DRIFT"
 PLAIN="$(DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_plain_refusals.ts 2>&1 | tail -1)"
-printf '%s' "$PLAIN" | grep -qE "^[0-9]+ CHECKs in the database: [0-9]+ with a plain sentence, 0 without; 0 stale" && ok "every CHECK has its plain sentence ($PLAIN)" || bad "plain: $PLAIN"
+printf '%s' "$PLAIN" | has -E "^[0-9]+ CHECKs in the database: [0-9]+ with a plain sentence, 0 without; 0 stale" && ok "every CHECK has its plain sentence ($PLAIN)" || bad "plain: $PLAIN"
 [ "$(q "SELECT count(*) || '|' || coalesce(string_agg(md5(e::text), '' ORDER BY id), '') FROM run_errata e")" = "$ERR0" ] && ok "0044 orphans nothing: all ${ERR0%%|*} errata kept, each unchanged" || bad "errata after 0044"
 [ "$(q "SELECT md5(string_agg(md5(r::text), '' ORDER BY id)) FROM value_runs r")" = "$RUNS0" ] && ok "  ...every run byte-identical" || bad "  ...a run changed"
 for c in figure_findings_never_invented run_errata_never_invented run_errata_kind_complete; do
@@ -256,9 +260,9 @@ code_now
 seal "$ENGV" "Verification: run 3, under 1.0.2."; RV3="$RUN"
 [ "$(q "SELECT string_agg(payload->'confidence'->>'modelVersion', ',' ORDER BY run_number) FROM value_runs WHERE id IN ('$RV1', '$RV2', '$RV3')")" = "1.0.0,1.0.1,1.0.2" ] && ok "three runs, sealed under 1.0.0, 1.0.1 and 1.0.2" || bad "models: $(q "SELECT string_agg(payload->'confidence'->>'modelVersion', ',' ORDER BY run_number) FROM value_runs WHERE id IN ('$RV1', '$RV2', '$RV3')")"
 F1="$(factors "$RV1")"; F2r="$(factors "$RV2")"; F3="$(factors "$RV3")"
-printf '%s' "$F1" | grep -q "metric_definition_confirmed=20" && printf '%s' "$F1" | grep -q "baseline_evidence_verified=0" && printf '%s' "$F1" | grep -q "human_commit_of_record=10" && ok "  ...1.0.0 credited the analyst: definition 20, committer 10 (the export unverified, L41) (Curia runs 13–21's shape)" || bad "  ...RV1: $F1"
-printf '%s' "$F2r" | grep -q "metric_definition_confirmed=20" && printf '%s' "$F2r" | grep -q "baseline_evidence_verified=0" && printf '%s' "$F2r" | grep -q "human_commit_of_record=0" && ok "  ...1.0.1 credited only the definition (20): C3's rule did not reach it" || bad "  ...RV2: $F2r"
-printf '%s' "$F3" | grep -q "metric_definition_confirmed=0" && printf '%s' "$F3" | grep -q "baseline_evidence_verified=0" && ok "  ...1.0.2 credits none of it" || bad "  ...RV3: $F3"
+printf '%s' "$F1" | has "metric_definition_confirmed=20" && printf '%s' "$F1" | has "baseline_evidence_verified=0" && printf '%s' "$F1" | has "human_commit_of_record=10" && ok "  ...1.0.0 credited the analyst: definition 20, committer 10 (the export unverified, L41) (Curia runs 13–21's shape)" || bad "  ...RV1: $F1"
+printf '%s' "$F2r" | has "metric_definition_confirmed=20" && printf '%s' "$F2r" | has "baseline_evidence_verified=0" && printf '%s' "$F2r" | has "human_commit_of_record=0" && ok "  ...1.0.1 credited only the definition (20): C3's rule did not reach it" || bad "  ...RV2: $F2r"
+printf '%s' "$F3" | has "metric_definition_confirmed=0" && printf '%s' "$F3" | has "baseline_evidence_verified=0" && ok "  ...1.0.2 credits none of it" || bad "  ...RV3: $F3"
 N3="$(q "SELECT f->>'note' FROM value_runs r, jsonb_array_elements(r.payload->'confidence'->'factors') f WHERE r.id = '$RV3' AND f->>'factor' = 'metric_definition_confirmed'")"
 [ "$N3" = "Calculation method documented and confirmed by $ANALYST_NAME, who is not customer-side (no customer-side role named from a source)." ] && ok "  ...its note: \"$N3\"" || bad "  ...note: $N3"
 [ "$(q "SELECT (payload->'businessMetric'->>'id' = '$METV') || '|' || (payload->'people'->'definition_confirmer'->>'name') || '|' || (payload->'people'->'definition_confirmer'->>'customer_side') FROM value_runs WHERE id = '$RV3'")" = "true|$ANALYST_NAME|false" ] \
@@ -400,9 +404,9 @@ CREDIT="$(rj b.count)"; UNSOURCED="$(rj b.unsourced_count)"
 TXT() { rj "b.errata.find(x=>x.run_id==='$1')?.text ?? ''"; }
 PTS() { rj "b.errata.find(x=>x.run_id==='$1')?.points ?? 'none'"; }
 Q_DEF='"Is the metric'"'"'s calculation method known and documented?"'
-[ "$(PTS "$RV1")" = "30" ] && printf '%s' "$(TXT "$RV1")" | grep -qF "From this run's seal: 20 of 20 in $Q_DEF rest on a confirmation by $ANALYST_NAME; 10 of 10" \
+[ "$(PTS "$RV1")" = "30" ] && printf '%s' "$(TXT "$RV1")" | has -F "From this run's seal: 20 of 20 in $Q_DEF rest on a confirmation by $ANALYST_NAME; 10 of 10" \
   && ok "the 1.0.0 run: 30 points (definition 20, committer 10), read from its seal and the metric version it sealed" || bad "RV1: $(PTS "$RV1") $(TXT "$RV1")"
-[ "$(PTS "$RV2")" = "20" ] && printf '%s' "$(TXT "$RV2")" | grep -qF "From this run's seal: 20 of 20 in $Q_DEF rest on a confirmation by $ANALYST_NAME. Under model 1.0.2, only a customer-side person earns credit, so none of these does" \
+[ "$(PTS "$RV2")" = "20" ] && printf '%s' "$(TXT "$RV2")" | has -F "From this run's seal: 20 of 20 in $Q_DEF rest on a confirmation by $ANALYST_NAME. Under model 1.0.2, only a customer-side person earns credit, so none of these does" \
   && ok "the 1.0.1 run: 20 points, the definition alone" || bad "RV2: $(PTS "$RV2") $(TXT "$RV2")"
 [ "$(PTS "$RV3")" = "none" ] && ok "the 1.0.2 run: not listed (1.0.2 credited none of it)" || bad "RV3 listed: $(PTS "$RV3")"
 [ "$(PTS "$RW1")" = "none" ] && ok "W run 1: not listed — the version it sealed was confirmed by the customer-side owner, not the analyst who confirmed the next (C3b-D1)" || bad "RW1 listed: $(PTS "$RW1") $(TXT "$RW1")"
@@ -452,12 +456,11 @@ step "9. The surfaces: the finding, the unopened reading, the unsourced line (sc
 INST="$INSTV" OUTCOME="$OV" RUN="$RV1" RUN_NUMBER="$(q "SELECT run_number FROM value_runs WHERE id = '$RV1'")" PDF=c3b_run.pdf LINE="$LINE" WOULD_SAY="$WANT" UNSOURCED_TEXT="$UWANT" cw surfaces
 N="$(pdfinfo "$SHOTS/c3b_run.pdf" 2>/dev/null | awk '/^Pages:/{print $2}')"; MISS=""
 for p in $(seq 1 "$N"); do flat="$(pdftotext -f "$p" -l "$p" "$SHOTS/c3b_run.pdf" - 2>/dev/null | tr -d '[:space:]')"
-  printf '%s' "$flat" | grep -qF "VALIDATEDBASELINE—asrecordedatsealing·erratum:itsbaseline,214,hasnosourceonrecord" || MISS="$MISS p$p"
-  printf '%s' "$flat" | grep -qF "UNVERIFIED—thisrun'soutcomehasnoverifiedactual" || MISS="$MISS p$p:disclosure"; done
+  printf '%s' "$flat" | has -F "VALIDATEDBASELINE—asrecordedatsealing·erratum:itsbaseline,214,hasnosourceonrecord" || MISS="$MISS p$p"
+  printf '%s' "$flat" | has -F "UNVERIFIED—thisrun'soutcomehasnoverifiedactual" || MISS="$MISS p$p:disclosure"; done
 [ -z "$MISS" ] && ok "the run printed ($N pages): every page's sealed banner reads \"VALIDATED BASELINE — as recorded at sealing · $LINE\", beside the disclosure" || bad "print: missing$MISS"
 # B8 — the run page's sealed banner without its unsourced line.
 edit "$BENCH" "          {unsourced && <span className=\"text-gold\" data-testid=\"banner-sealed-unsourced\"> · {unsourced}</span>}" ""
-sleep 3
 BREAK_SHOTS="$W" INST="$INSTV" OUTCOME="$OV" RUN="$RV1" RUN_NUMBER=1 PDF=c3b_run_b8.pdf LINE="$LINE" WOULD_SAY="$WANT" UNSOURCED_TEXT="$UWANT" cw surfaces b8
 grep -q "^  FAIL  @1280: the sealed banner" "$W/walk.b8.log" && ok "B8: the sealed banner without its unsourced line → caught" || bad "B8: not caught: $(grep -m2 'sealed banner' "$W/walk.b8.log")"
 restore "$BENCH"
@@ -468,7 +471,6 @@ grep -q "^  FAIL    ...its headline carries" "$W/walk.b9.log" && ok "B9: the err
 reharden
 # B10 — the POV's baseline without its finding line.
 edit "$POVP" "              {(o.figure_findings ?? []).filter((f) => f.field === 'baseline_value').map((f) => <NoSourceLine key={f.field} finding={f} className=\"mt-0.5\" />)}</td></tr>" "</td></tr>"
-sleep 3
 BREAK_SHOTS="$W" INST="$INSTV" OUTCOME="$OV" RUN="$RV1" RUN_NUMBER=1 PDF=c3b_run_b10.pdf LINE="$LINE" WOULD_SAY="$WANT" UNSOURCED_TEXT="$UWANT" cw surfaces b10
 grep -q "^  FAIL  the POV's baseline" "$W/walk.b10.log" && ok "B10: the POV's baseline without its finding line → caught" || bad "B10: not caught: $(grep -m2 "POV's baseline" "$W/walk.b10.log")"
 restore "$POVP"
@@ -494,19 +496,19 @@ console.log(r.ok ? 'ok:' + r.modelVersion + ':' + r.score : 'refused:' + r.reaso
 TS
 P2="$(q "SELECT payload FROM value_runs WHERE id = '$RV2'")"; M2="$(q "SELECT json_build_object('kind', x->>'kind', 'summary', x->>'summary', 'provenance', x->>'provenance', 'supports', x->>'supports') FROM value_runs r, jsonb_array_elements(r.payload->'evidence') x WHERE r.id = '$RV2' AND x->>'kind' = 'system_export'")"
 RC="$(npx tsx "$W/recompute.ts" "$P2" "$M2" impact_basis 2>&1 | tail -1)"
-printf '%s' "$RC" | grep -q "^ok:1.0.1:" && ok "the 1.0.1 run recomputes under 1.0.1, kept: $RC" || bad "1.0.1 recompute: $RC"
+printf '%s' "$RC" | has "^ok:1.0.1:" && ok "the 1.0.1 run recomputes under 1.0.1, kept: $RC" || bad "1.0.1 recompute: $RC"
 P3="$(q "SELECT payload FROM value_runs WHERE id = '$RV3'")"; M3="$(q "SELECT json_build_object('kind', x->>'kind', 'summary', x->>'summary', 'provenance', x->>'provenance', 'supports', x->>'supports') FROM value_runs r, jsonb_array_elements(r.payload->'evidence') x WHERE r.id = '$RV3' AND x->>'kind' = 'system_export'")"
 RC3="$(npx tsx "$W/recompute.ts" "$P3" "$M3" impact_basis 2>&1 | tail -1)"
-printf '%s' "$RC3" | grep -q "^ok:1.0.2:" && ok "the 1.0.2 run recomputes under 1.0.2, its seal carrying the definition's confirmer: $RC3" || bad "1.0.2 recompute: $RC3"
+printf '%s' "$RC3" | has "^ok:1.0.2:" && ok "the 1.0.2 run recomputes under 1.0.2, its seal carrying the definition's confirmer: $RC3" || bad "1.0.2 recompute: $RC3"
 # B3 — the 1.0.1 scorer dropped from the registry.
 edit "$SCORERS" "  [v101.MODEL_VERSION]: { version: v101.MODEL_VERSION, fingerprint: v101.MODEL_FINGERPRINT, computeConfidence: v101.computeConfidence as (i: ConfidenceInput) => ConfidenceResult },
 " ""
 RCB="$(npx tsx "$W/recompute.ts" "$P2" "$M2" impact_basis 2>&1 | tail -1)"
-printf '%s' "$RCB" | grep -q "^refused:This run was sealed under model 1.0.1" && ok "B3: the 1.0.1 scorer dropped → caught: the 1.0.1 run's recompute is refused" || bad "B3: $RCB"
+printf '%s' "$RCB" | has "^refused:This run was sealed under model 1.0.1" && ok "B3: the 1.0.1 scorer dropped → caught: the 1.0.1 run's recompute is refused" || bad "B3: $RCB"
 restore "$SCORERS"
 HASH1="$(DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_run_hashes.ts 2>&1 | tail -1)"
 RUNS1="$(q "SELECT count(*) FROM value_runs")"
-printf '%s' "$HASH1" | grep -qE "^$RUNS1 runs: recompute matches $RUNS1, differs 0; embedded payloadHash matches $RUNS1, differs 0" && ok "check_run_hashes: $HASH1" || bad "hashes: $HASH1"
+printf '%s' "$HASH1" | has -E "^$RUNS1 runs: recompute matches $RUNS1, differs 0; embedded payloadHash matches $RUNS1, differs 0" && ok "check_run_hashes: $HASH1" || bad "hashes: $HASH1"
 for f in "${EDITED[@]}"; do cmp -s "$W/$(basename "$f").orig" "$f" && ok "$f byte-identical to before the run" || bad "$f differs"; done
 echo "  screenshots and PDFs: $SHOTS"
 

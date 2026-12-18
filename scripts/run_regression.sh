@@ -17,9 +17,24 @@
 # Before the first script it refuses to start if a watched port is taken or a wrapper is running.
 # Ctrl-C: the running script's own trap stops its servers; the runner checks for leftovers, then stops with the summary.
 # Exit 0 only if every script passed or was NOT-RUN, with no leftover.
+#
+# LVRF_PLAN §45 (Brad, 18 Dec 2026):
+#   - the tree (item 1): HEAD and `git status --porcelain` are recorded before the first script. A dirty tree is refused
+#     unless every changed path is named in LVRF_DECLARED_DIRTY (space-separated, exact paths; D1). After each script
+#     and at the end, HEAD and the tree must still be as recorded: a script that leaves a file changed, or a change made
+#     by anything else while the run goes on, fails the run, naming each file (TREE). A change made and undone within
+#     one script's run is not seen; each script's own byte-identical restores cover its breaks.
+#   - pipes (item 5): the runner refuses to start while a script that sets pipefail, or a scripts/lib file sourced into
+#     one, ends a pipe in `grep -q` (a producer still writing makes it read "no match"; FINDINGS.md, 65abbb7).
+#   - zero checks (item 4): a script that exits 0 having printed no PASS line fails (NO-CHECKS), and so does one with a
+#     section ("==> …") that printed no PASS or FAIL line (EMPTY-SECTION; scripts/lib/sections.sh).
+#   - evidence (item 8): each script runs with LVRF_KEEP_DIR=<run>/NN/kept, where finish.sh copies its logs, PDFs,
+#     images, JSON, diffs and text before its cleanup; after the leftover check, <run>/NN/tmp (Chrome profiles, compile
+#     caches, worktrees) is removed.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 . scripts/lib/ports.sh
+. scripts/lib/sections.sh
 ROOT="$PORTS_ROOT"
 RUN="$(mktemp -d /tmp/lvrf_rr.XXXXXX)"   # short: each script's TMPDIR is under it, and unix-socket paths are limited
 if [ "$#" -gt 0 ]; then SCRIPTS=("$@"); else SCRIPTS=(scripts/verify_*.sh); fi
@@ -38,6 +53,36 @@ wrappers() {  # "pid command" for each npm exec vite|tsx, or node running vite o
     | sed 's/^ *//' | sort
 }
 
+GQ="$(for f in scripts/*.sh scripts/lib/*.sh; do
+  [[ "$f" == scripts/lib/* ]] || grep -q 'pipefail' "$f" || continue   # (no case inside $( ): bash 3.2 misparses it)
+  grep -nE '(^|[^|])\|[[:space:]]*grep([[:space:]]+-[A-Za-z]+)*[[:space:]]+-[A-Za-z]*q' "$f" | sed "s#^#$f:#"
+done)"
+if [ -n "$GQ" ]; then
+  echo "REFUSING: these pipes end in grep -q under pipefail (§45 item 5; use has() or grep > /dev/null):"
+  echo "$GQ" | sed 's/^/  /' | cut -c1-200
+  exit 1
+fi
+HEAD0="$(git rev-parse HEAD)"; TREE0="$(git status --porcelain)"
+if [ -n "$TREE0" ]; then
+  declared() { case " ${LVRF_DECLARED_DIRTY:-} " in *" $1 "*) return 0 ;; esac; return 1; }
+  UNDECL="$(echo "$TREE0" | cut -c4- | while read -r f; do declared "$f" || echo "$f"; done)"
+  if [ -n "$UNDECL" ]; then
+    echo "REFUSING: the tree is not clean, and these changes are not declared in LVRF_DECLARED_DIRTY:"; echo "$UNDECL" | sed 's/^/  /'; exit 1
+  fi
+fi
+echo "$HEAD0" > "$RUN/tree_head.txt"; printf '%s\n' "$TREE0" > "$RUN/tree_start.txt"
+TREE_BAD=""
+tree_check() {  # WHEN — HEAD and the tree as at the start, or the run fails naming each file
+  local now head d
+  head="$(git rev-parse HEAD)"; now="$(git status --porcelain)"
+  if [ "$head" != "$HEAD0" ]; then TREE_BAD="$TREE_BAD HEAD moved $HEAD0 -> $head ($1);"; fi
+  if [ "$now" != "$TREE0" ]; then
+    d="$(diff <(printf '%s\n' "$TREE0") <(printf '%s\n' "$now") | grep -E '^[<>]' | sed 's/^> /now: /; s/^< /was: /' | tr '\n' ' ')"
+    TREE_BAD="$TREE_BAD tree changed ($1): $d;"
+    return 1
+  fi
+  [ "$head" = "$HEAD0" ]
+}
 L0="$(listeners)"; W0="$(wrappers)"
 if [ -n "$L0" ] || [ -n "$W0" ]; then
   echo "REFUSING: before the first script, these are already running (stop them, then run again):"
@@ -58,18 +103,20 @@ for s in "${SCRIPTS[@]}"; do
   i=$((i + 1)); n="$(printf '%02d' "$i")"; name="$(basename "$s" .sh)"
   mkdir -p "$RUN/$n/tmp"; log="$RUN/${n}_$name.log"
   t=$(date +%s)
-  TMPDIR="$RUN/$n/tmp" bash "$s" > "$log" 2>&1 < /dev/null; rc=$?
+  TMPDIR="$RUN/$n/tmp" LVRF_KEEP_DIR="$RUN/$n/kept" bash "$s" > "$log" 2>&1 < /dev/null; rc=$?
   secs=$(( $(date +%s) - t ))
   tally="$(grep -E '^==> [0-9]+ passed, [0-9]+ failed' "$log" | tail -1 | sed -E 's/^==> ([0-9]+) passed, ([0-9]+) failed.*/\1\/\2/')"
   # A script with another final line (verify_tenant_scope: "==> setup N passed, M failed; cases passed"): its PASS and
   # FAIL lines counted, marked ~. The result is still its exit code.
   [ -n "$tally" ] || tally="~$(grep -cE '^ *PASS ' "$log")/$(grep -cE '^ *FAIL ' "$log")"
   [ "$tally" = "~0/0" ] && tally=""
-  if [ "$rc" = 0 ]; then res=PASS
+  note=""
+  if [ "$rc" = 0 ] && [ "$(grep -cE '^ *PASS ' "$log" || true)" = 0 ]; then res=FAIL; note="NO-CHECKS: exit 0 with no PASS line;"
+  elif [ "$rc" = 0 ] && [ -n "$(empty_sections "$log")" ]; then res=FAIL; note="EMPTY-SECTION: $(empty_sections "$log" | sed 's/^==> //' | tr '\n' ';')"
+  elif [ "$rc" = 0 ]; then res=PASS
   elif [ "$rc" = 3 ]; then res=NOT-RUN
   elif grep -q "is already taken (" "$log"; then res=REFUSED
   else res=FAIL; fi
-  note=""
   sleep 1
   L="$(listeners)"; NW="$(comm -13 <(echo "$W0") <(wrappers))"
   if [ -n "$L" ] || [ -n "$NW" ]; then
@@ -92,7 +139,10 @@ for s in "${SCRIPTS[@]}"; do
       echo "$NW" | sed 's/^/  wrapper, left running: /' >> "$RUN/${n}_leftovers.txt"
     fi
   fi
+  rm -rf "$RUN/$n/tmp"
+  if ! tree_check "after $name"; then res=FAIL; note="$note TREE: the tree differs from the start (below);"; HALT=1; fi
   row "$n" "$name" "$res" "$rc" "${tally:--}" "${secs}s" "${note# }"
+  [ -n "$TREE_BAD" ] && { echo "HALTED: the tree changed during the run:$TREE_BAD"; break; }
   [ -n "$HALT" ] && { echo "HALTED: a leftover after $name is not its own (above; $RUN/${n}_leftovers.txt). Nothing was stopped that was not its own."; break; }
   [ "$INTERRUPTED" = 1 ] && { echo "INTERRUPTED (Ctrl-C) during $name"; break; }
 done
@@ -102,7 +152,9 @@ CHECKS="$(awk 'NR > 1 { sub(/^~/, "", $5); split($5, t, "/"); s += t[1] } END { 
 echo
 echo "==> $i of ${#SCRIPTS[@]} run in $(( ($(date +%s) - T0) / 60 )) min: $(c PASS) passed, $(c FAIL) failed, $(c NOT-RUN) not run, $(c REFUSED) refused by the port guard, $(c LEFTOVER) left a server running; $CHECKS checks passed"
 echo "    after the run: $(listeners | wc -l | tr -d ' ') listeners on watched ports, $(wrappers | wc -l | tr -d ' ') npm exec/vite/tsx processes"
+tree_check "at the end" > /dev/null || true
+if [ -n "$TREE_BAD" ]; then echo "    TREE: FAIL:$TREE_BAD"; else echo "    tree: HEAD $(git rev-parse --short HEAD) and $(printf '%s' "$TREE0" | grep -c . || true) changed path(s), as at the start"; fi
 echo "    $RUN/summary.txt"
 [ "$INTERRUPTED" = 1 ] && exit 130
 [ -n "$HALT" ] && exit 2
-[ "$(c FAIL)$(c REFUSED)$(c LEFTOVER)" = "000" ] && [ "$i" = "${#SCRIPTS[@]}" ]
+[ -z "$TREE_BAD" ] && [ "$(c FAIL)$(c REFUSED)$(c LEFTOVER)" = "000" ] && [ "$i" = "${#SCRIPTS[@]}" ]

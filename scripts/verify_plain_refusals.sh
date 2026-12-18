@@ -18,6 +18,7 @@
 # transaction.
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 . scripts/lib/hypothesis.sh  # S1 (§20, D4): a hypothesis before every produce
@@ -75,18 +76,18 @@ said() { node -e "try{const b=require('$W/r.json');console.log(b.message!==undef
 expect() {  # METHOD PATH BODY STATUS LABEL [SUBSTRING] [ACTOR]
   req "$1" "$2" "$3" "${7:-$S}"
   local m; m="$(said)"
-  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | grep -qF -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 400)"; fi
+  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | has -F -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 400)"; fi
 }
 noraw() {  # LABEL — the last response carries no Postgres text and no constraint or relation name
   if grep -qiE 'violates|check constraint|foreign key|relation "|not-null|_key|_fk' "$W/r.json"; then bad "  ...$1: Postgres text in the response: $(head -c 300 "$W/r.json")"; else ok "  ...$1: no Postgres text, no constraint or relation name"; fi
 }
 sqlrefused() {  # LABEL SQL NEEDLE — in a rolled-back transaction
   local out; out="$(printf 'BEGIN;\n%s;\nROLLBACK;\n' "$2" | psql -X -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
-  printf '%s' "$out" | grep -qF -- "$3" && ok "$1: refused ($3)" || bad "$1: $out"
+  printf '%s' "$out" | has -F -- "$3" && ok "$1: refused ($3)" || bad "$1: $out"
 }
 sqllands() {  # LABEL SQL NEEDLE — a break: the statement lands (rolled back)
   local out; out="$(printf 'BEGIN;\n%s;\nROLLBACK;\n' "$2" | psql -X -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
-  printf '%s' "$out" | grep -qF -- "$3" && ok "$1" || bad "$1: $out"
+  printf '%s' "$out" | has -F -- "$3" && ok "$1" || bad "$1: $out"
 }
 coverage() { DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_plain_refusals.ts 2>&1 || true; }
 SENTENCE="AI-sourced evidence is verified after its citation is opened, not when it's recorded"
@@ -115,7 +116,7 @@ import('./server/lib/plainChecks.ts').then((m) => {
   const lv = m.plainCheckMessage({ message: 'LVRF: a rule written for people.', constraint: 'x' });
   console.log(bad + ' bad of ' + Object.keys(m.PLAIN_CHECK).length + '; LVRF passes: ' + (lv === 'LVRF: a rule written for people.'));
 });")"
-printf '%s' "$OUT" | grep -qE "^0 bad of ($N_CHECKS|$((N_CHECKS + 1))); LVRF passes: true$" && ok "every sentence: returned for its CHECK's raw text, naming no constraint; an 'LVRF:' message passes unchanged" || bad "sentences: $OUT"
+printf '%s' "$OUT" | has -E "^0 bad of ($N_CHECKS|$((N_CHECKS + 1))); LVRF passes: true$" && ok "every sentence: returned for its CHECK's raw text, naming no constraint; an 'LVRF:' message passes unchanged" || bad "sentences: $OUT"
 
 step "3. Fixtures, through the routes"
 TS="$(date +%s)"
@@ -175,7 +176,7 @@ q "ALTER TABLE evidence ADD CONSTRAINT verify_unmapped_probe CHECK (summary <> '
 expect POST "/api/value-outcomes/$OUT_API/evidence" "$(EVB public_filing 'PROBE-UNMAPPED' baseline false false)" 422 "a CHECK with no sentence: the neutral one" "That can't be recorded as entered; nothing was written."
 noraw "unmapped CHECK"
 [ "$(q "SELECT constraint_name FROM refusals ORDER BY refused_at DESC, id DESC LIMIT 1")" = "verify_unmapped_probe" ] && ok "  ...the constraint recorded in refusals, for the record" || bad "  ...refusal row"
-OUT="$(coverage)"; printf '%s' "$OUT" | grep -qF "NO SENTENCE evidence.verify_unmapped_probe" && ok "B3: the coverage check fails on a CHECK with no sentence, naming it" || bad "coverage with the probe: $OUT"
+OUT="$(coverage)"; printf '%s' "$OUT" | has -F "NO SENTENCE evidence.verify_unmapped_probe" && ok "B3: the coverage check fails on a CHECK with no sentence, naming it" || bad "coverage with the probe: $OUT"
 q "ALTER TABLE evidence DROP CONSTRAINT verify_unmapped_probe" > /dev/null
 OUT="$(coverage)"; case "$OUT" in *", 0 without; 0 stale"*) ok "  ...and passes again once it is gone" ;; *) bad "coverage after: $OUT" ;; esac
 # Postgres's other errors (a probe trigger raises them; no route reaches them today): plain, raw text in the server log only.
@@ -201,7 +202,7 @@ step "4b. Every RAISE in hardening.sql, as a person reads it (§40 item 12)"
 # Each raise's text through screenMessage: no table name and no UUID reaches the screen. Six raises name their row with
 # no colon after the id ("LVRF: value_run <id> is locked"); the server's map gives each its plain sentence.
 OUT="$(npx tsx scripts/check_raise_screen.ts 2>&1 || true)"; LAST="$(printf '%s' "$OUT" | tail -1)"
-printf '%s' "$LAST" | grep -qE '^([0-9]+) literal RAISE EXCEPTIONs read; \1 read clean on screen, 0 leak; 0 not a literal' && ok "every raise reads clean: $LAST" || bad "raises: $(printf '%s' "$OUT" | grep -m5 LEAKS) $LAST"
+printf '%s' "$LAST" | has -E '^([0-9]+) literal RAISE EXCEPTIONs read; \1 read clean on screen, 0 leak; 0 not a literal' && ok "every raise reads clean: $LAST" || bad "raises: $(printf '%s' "$OUT" | grep -m5 LEAKS) $LAST"
 restore_sm() { cp "$W/$(basename "$SM").orig" "$SM"; cmp -s "$W/$(basename "$SM").orig" "$SM" && ok "  ...$SM restored byte-identical" || bad "  ...$SM restore differs"; }
 python3 - "$SM" <<'PY'
 import sys, re; p = sys.argv[1]; s = open(p).read()
@@ -209,7 +210,7 @@ a = re.search(r"  \{ raise: new RegExp\(`\^LVRF: value_run \$\{UUID\} is locked[
 open(p, 'w').write(s[:a.start()] + s[a.end():])
 PY
 OUT="$(npx tsx scripts/check_raise_screen.ts 2>&1 || true)"
-printf '%s' "$OUT" | grep -qE '^LEAKS db/hardening.sql:[0-9]+: a UUID: value_run [0-9a-f-]{36} is locked' && ok "RF: the locked-run sentence removed from the map: the check fails on that raise: $(printf '%s' "$OUT" | grep -m1 LEAKS | cut -c1-110)" || bad "RF: not caught: $(printf '%s' "$OUT" | tail -2)"
+printf '%s' "$OUT" | has -E '^LEAKS db/hardening.sql:[0-9]+: a UUID: value_run [0-9a-f-]{36} is locked' && ok "RF: the locked-run sentence removed from the map: the check fails on that raise: $(printf '%s' "$OUT" | grep -m1 LEAKS | cut -c1-110)" || bad "RF: not caught: $(printf '%s' "$OUT" | tail -2)"
 restore_sm
 npx tsx scripts/check_raise_screen.ts > /dev/null 2>&1 && ok "  ...clean again" || bad "  ...not clean after RF"
 
@@ -248,7 +249,7 @@ sqlrefused "un-opening a citation" "UPDATE evidence SET citation_resolved = fals
 sqlrefused "un-marking AI origin (opened)" "UPDATE evidence SET ai_sourced = false WHERE id = '$EV_AI'" "what it records is final"
 sqlrefused "un-marking AI origin (before any opening, on the other tenant's row)" "UPDATE evidence SET ai_sourced = false WHERE id = '$EV_X'" "what it records is final"
 [ "$(q "SELECT payload_hash FROM value_runs WHERE id = '$R1'")" = "$H1" ] && [ "$(q "SELECT (e->>'citation_resolved') || '|' || (e->>'basis') FROM value_runs, jsonb_array_elements(payload->'evidence') e WHERE id = '$R1' AND e->>'summary' = 'Q4k AI baseline (fixture)'")" = "false|assumed" ] \
-  && ! (DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_run_hashes.ts 2>/dev/null || true) | grep -qF "MISMATCH $R1" \
+  && ! (DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_run_hashes.ts 2>/dev/null || true) | has -F "MISMATCH $R1" \
   && ok "the LOCKED run one is unchanged: same hash, still 'not opened, assumed', and it recomputes to its hash" || bad "run one changed"
 state_hypothesis "$ENG_API" || bad "S1: no hypothesis stated on $ENG_API"
 expect POST "/api/engagements/$ENG_API/produce-run" '{"note":"Verification: Q4k run two, after the opening.","source_fixture":"verify_q4k_2"}' 201 "run two, after the opening"
@@ -272,12 +273,15 @@ walk() {  # MODE
 walk form
 
 step "7. Deliberate breaks"
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 edit() {  # FILE OLD NEW
+  local _tok; _tok="$(served_token "$1")"
   python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) == 1, a; open(p, 'w').write(s.replace(a, b))
 PY
+  local _rc=$?; [ "$_rc" = 0 ] || return "$_rc"
+  served_wait "$1" "$_tok" || true
 }
 # B2 — the route's own refusal removed: the CHECK refuses, and the mapping says it in the same words.
 # L41: the route no longer writes source_verified, so this runs on the about field, the same two guards.

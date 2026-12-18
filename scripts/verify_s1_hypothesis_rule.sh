@@ -22,6 +22,7 @@
 # the rule and is still marked post hoc; the D1 path with screens, and the case under the CFO lens printed.
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 . scripts/lib/hypothesis.sh
@@ -72,16 +73,19 @@ said() { node -e "try{const b=require('$W/r.json');console.log(b.message!==undef
 expect() {  # METHOD PATH BODY STATUS LABEL [SUBSTRING]
   req "$1" "$2" "$3"
   local m; m="$(said)"
-  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | grep -qF -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 400)"; fi
+  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | has -F -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 400)"; fi
 }
 J() { node -e 'const a=process.argv.slice(1);const o={};for(let i=0;i<a.length;i+=2){let v=a[i+1];try{if(/^[\[{]|^-?\d+(\.\d+)?$|^(true|false|null)$/.test(v))v=JSON.parse(v)}catch{}o[a[i]]=v}console.log(JSON.stringify(o))' "$@"; }
 edit() {  # FILE OLD NEW
+  local _tok; _tok="$(served_token "$1")"
   python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) == 1, a; open(p, 'w').write(s.replace(a, b))
 PY
+  local _rc=$?; [ "$_rc" = 0 ] || return "$_rc"
+  served_wait "$1" "$_tok" || true
 }
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 fnbreak() {  # FUNCTION OLD NEW — a hardening.sql function with one piece replaced, on the clone only
   python3 - "$W/fnbreak.sql" "$1" "$2" "$3" <<'PY'
 import re, sys
@@ -109,7 +113,7 @@ runsql() {  # ENGAGEMENT PAYLOAD -> "LANDED" or the error line
   printf "BEGIN;\nINSERT INTO value_runs (tenant_id, engagement_id, run_number, terminal_value_stage, confidence_score, confidence_band, source_fixture, payload_hash, payload, walked_by_person_id) SELECT g.tenant_id, g.id, 9999, 'baseline', 0, 'low', 's1_sql', 'x', %s, '%s' FROM engagements g WHERE g.id = '%s';\nSELECT 'LANDED';\nROLLBACK;\n" "$2" "$S" "$1" \
     | psql -X -q -At -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 | grep -E 'LANDED|ERROR' | head -1 || true
 }
-walk() { SHOTS="$SHOTS" VITE_PORT="$VITE_PORT" CDP_PORT="$CDP_PORT" DB="$VERIFY_DB" S_EMAIL="$S_EMAIL" PW="$PW" node scripts/lib/s1_walk.mjs "$@" > "$W/walk.out" 2>&1 || true
+walk() { SHOTS="$SHOTS" VITE_PORT="$VITE_PORT" CDP_PORT="$CDP_PORT" DB="$VERIFY_DB" S_EMAIL="$S_EMAIL" PW="$PW" node scripts/lib/s1_walk.mjs "$@" > "$W/walk.out" 2>&1 || true; keep_log "$W/walk.out" "$*"
   cat "$W/walk.out"; PASS=$((PASS + $(grep -c '^  PASS' "$W/walk.out" || true))); FAIL=$((FAIL + $(grep -c '^  FAIL' "$W/walk.out" || true))); }
 produce() {  # ENGAGEMENT NOTE STATUS LABEL [SUBSTRING]
   expect POST "/api/engagements/$1/produce-run" "$(J banner_title 'OUTSIDE-IN HYPOTHESIS' note "$2" source_fixture s1_fixture)" "$3" "$4" "${5:-}"
@@ -135,13 +139,13 @@ psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/hardening.sql > "$W/hard.log
 [ "$(q "SELECT count(*) FROM hardening_manifest WHERE trigger_name = 'value_runs_hypothesis_current'")" = "1" ] && ok "  ...in the hardening manifest" || bad "  ...manifest"
 [ "$(runs_md5)" = "$RUNS0" ] && ok "every one of the $N_RUNS0 sealed runs byte-identical after section 35 installs" || bad "a sealed run changed"
 DRIFT="$(DATABASE_URL="$VERIFY_URL" node scripts/check_schema_drift.mjs 2>&1 | tail -1)"
-printf '%s' "$DRIFT" | grep -q "schema drift: none (journal 58 migrations, newest 0057_s43_catalog" && ok "drift: none, no migration ($DRIFT)" || bad "drift: $DRIFT"
+printf '%s' "$DRIFT" | has "schema drift: none (journal 58 migrations, newest 0057_s43_catalog" && ok "drift: none, no migration ($DRIFT)" || bad "drift: $DRIFT"
 PLAIN="$(DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_plain_refusals.ts 2>&1 | tail -1)"
-printf '%s' "$PLAIN" | grep -qE "^175 CHECKs in the database: 175 with a plain sentence, 0 without; 0 stale" && ok "$PLAIN (S1 adds no CHECK)" || bad "plain: $PLAIN"
+printf '%s' "$PLAIN" | has -E "^175 CHECKs in the database: 175 with a plain sentence, 0 without; 0 stale" && ok "$PLAIN (S1 adds no CHECK)" || bad "plain: $PLAIN"
 OWN="$(DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_ownership.ts 2>&1 | tail -1)"
-printf '%s' "$OWN" | grep -q "lvrf_app owns nothing" && ok "ownership: $OWN" || bad "ownership: $OWN"
+printf '%s' "$OWN" | has "lvrf_app owns nothing" && ok "ownership: $OWN" || bad "ownership: $OWN"
 HASHES() { DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_run_hashes.ts 2>&1 | tail -1; }
-H0="$(HASHES)"; printf '%s' "$H0" | grep -qE "differs 0; embedded payloadHash matches [0-9]+, differs 0" && ok "check_run_hashes, all: $H0" || bad "hashes: $H0"
+H0="$(HASHES)"; printf '%s' "$H0" | has -E "differs 0; embedded payloadHash matches [0-9]+, differs 0" && ok "check_run_hashes, all: $H0" || bad "hashes: $H0"
 
 step "3. Fixtures"
 TS="$(date +%s)"
@@ -174,10 +178,10 @@ produce "$E_CUR" "Verification: no hypothesis." 409 "Curia $C8 has no hypothesis
 [ "$(count_runs "$E_CUR")" = "$N" ] && ok "  ...nothing sealed" || bad "  ...a run was sealed"
 [ "$(q "SELECT source || '|' || endpoint || '|' || (value_outcome_id = '$O_CUR') || '|' || (constraint_name IS NULL) FROM refusals ORDER BY refused_at DESC LIMIT 1")" = "route|POST /api/engagements/:engagementId/produce-run|true|true" ] && ok "  ...and the refusal is recorded (source route, the outcome named)" || bad "  ...refusal row: $(q "SELECT source, endpoint, constraint_name FROM refusals ORDER BY refused_at DESC LIMIT 1")"
 P_CUR="jsonb_build_object('valueOutcomeId', '$O_CUR')"
-R="$(runsql "$E_CUR" "$P_CUR")"; printf '%s' "$R" | grep -qF "LVRF: value_runs: outcome $C8 has no current hypothesis; a run seals the hypothesis it tests." && ok "the trigger: a SQL insert for Curia is refused in its own sentence" || bad "trigger: $R"
-R="$(runsql "$E_CUR" "'{}'::jsonb")"; printf '%s' "$R" | grep -qF "a run names the outcome it seals; this one names none" && ok "  ...NULL input: a payload naming no outcome is refused" || bad "  ...no outcome: $R"
-R="$(runsql "$E_CUR" "jsonb_build_object('valueOutcomeId', NULL)")"; printf '%s' "$R" | grep -qF "names none" && ok "  ...NULL input: valueOutcomeId null is refused" || bad "  ...null: $R"
-R="$(runsql "$E_CUR" "jsonb_build_object('valueOutcomeId', 'not-an-id')")"; printf '%s' "$R" | grep -qF "names none" && ok "  ...valueOutcomeId not an id is refused (not a cast error)" || bad "  ...not an id: $R"
+R="$(runsql "$E_CUR" "$P_CUR")"; printf '%s' "$R" | has -F "LVRF: value_runs: outcome $C8 has no current hypothesis; a run seals the hypothesis it tests." && ok "the trigger: a SQL insert for Curia is refused in its own sentence" || bad "trigger: $R"
+R="$(runsql "$E_CUR" "'{}'::jsonb")"; printf '%s' "$R" | has -F "a run names the outcome it seals; this one names none" && ok "  ...NULL input: a payload naming no outcome is refused" || bad "  ...no outcome: $R"
+R="$(runsql "$E_CUR" "jsonb_build_object('valueOutcomeId', NULL)")"; printf '%s' "$R" | has -F "names none" && ok "  ...NULL input: valueOutcomeId null is refused" || bad "  ...null: $R"
+R="$(runsql "$E_CUR" "jsonb_build_object('valueOutcomeId', 'not-an-id')")"; printf '%s' "$R" | has -F "names none" && ok "  ...valueOutcomeId not an id is refused (not a cast error)" || bad "  ...not an id: $R"
 R="$(runsql "$E_SCO" "jsonb_build_object('valueOutcomeId', '$O_SCO')")"; [ "$R" = "LANDED" ] && ok "  ...positive control: Scotts' outcome, with its current hypothesis, lands (rolled back)" || bad "  ...Scotts control: $R"
 # Brad's ruling 1 (15 Nov 2026): in the customer workspace, W7 and W8 follow "State a hypothesis…"; with none current,
 # W7 says so and points to step 3 instead of offering a submit that would 409. Read here, while every run of the
@@ -188,9 +192,8 @@ expect GET "/api/institutions/$INST_CUR/walk" "" 200 "the walk read reports the 
 INST="$INST_CUR" walk w7gate
 # H7 — W7 rendered before the hypothesis step (the workspace's run target dropped: W7 falls back into the walk, step 2).
 edit "$INSTPAGE" "targets={{ run: runEl, retire: retireEl }}" "targets={{ run: null, retire: retireEl }}"
-sleep 3
 INST="$INST_CUR" walk w7order
-restore "$INSTPAGE"; sleep 3
+restore "$INSTPAGE"
 INST="$INST_CUR" walk w7gate
 state_hypothesis "$E_CUR" && H_A="$HYP_ID" && ok "the helper states a hypothesis on Curia (${H_A:0:8}), through the routes" || bad "helper on Curia"
 produce "$E_CUR" "Verification: under a hypothesis." 201 "positive control: with it, the run is produced"; R_A="$RUN"
@@ -209,7 +212,7 @@ produce "$E_CUR" "Verification: under the restated one." 201 "  ...positive cont
 expect POST "/api/value-hypotheses/$H_C/withdraw" "$(J retirement_reason 'Verification: the restated one withdrawn.')" 200 "  ...the restated version withdrawn"
 [ "$(q "SELECT string_agg(CASE WHEN deleted_at IS NOT NULL THEN 'withdrawn' WHEN superseded_by_id IS NOT NULL THEN 'superseded' ELSE 'current' END, ',' ORDER BY created_at) FROM value_hypotheses WHERE value_outcome_id = '$O_CUR'")" = "withdrawn,superseded,withdrawn" ] && ok "Curia now holds: withdrawn, superseded, withdrawn (none current)" || bad "state: $(q "SELECT string_agg(id::text, ',') FROM value_hypotheses WHERE value_outcome_id = '$O_CUR'")"
 produce "$E_CUR" "Verification: none current." 409 "  ...produce-run refuses" "has no current hypothesis"
-R="$(runsql "$E_CUR" "$P_CUR")"; printf '%s' "$R" | grep -qF "has no current hypothesis" && ok "  ...and so does the trigger" || bad "  ...trigger: $R"
+R="$(runsql "$E_CUR" "$P_CUR")"; printf '%s' "$R" | has -F "has no current hypothesis" && ok "  ...and so does the trigger" || bad "  ...trigger: $R"
 
 step "6. The breaks"
 # H1 — the route check removed: the trigger refuses.
@@ -228,7 +231,7 @@ q "DROP TRIGGER value_runs_hypothesis_current ON value_runs" > /dev/null
 produce "$E_CUR" "Verification: H2." 409 "H2: the trigger removed → caught by the route (409)" "has no current hypothesis"
 R="$(runsql "$E_CUR" "$P_CUR")"; [ "$R" = "LANDED" ] && ok "  ...and a SQL insert lands without it (rolled back): the trigger is the database's half" || bad "  ...H2 SQL: $R"
 reharden
-R="$(runsql "$E_CUR" "$P_CUR")"; printf '%s' "$R" | grep -qF "has no current hypothesis" && ok "  ...positive control: restored, the same insert is refused" || bad "  ...H2 restore: $R"
+R="$(runsql "$E_CUR" "$P_CUR")"; printf '%s' "$R" | has -F "has no current hypothesis" && ok "  ...positive control: restored, the same insert is refused" || bad "  ...H2 restore: $R"
 # H3 — a withdrawn hypothesis counted as current (both halves): the run lands.
 edit "$PRODUCE" "WHERE value_outcome_id = \$1 AND deleted_at IS NULL AND superseded_by_id IS NULL\`," "WHERE value_outcome_id = \$1 AND superseded_by_id IS NULL\`,"
 fnbreak lvrf_run_hypothesis_current "WHERE h.value_outcome_id = o AND h.deleted_at IS NULL AND h.superseded_by_id IS NULL" "WHERE h.value_outcome_id = o AND h.superseded_by_id IS NULL"
@@ -246,9 +249,8 @@ produce "$E_CUR" "Verification: H4 restored." 409 "  ...positive control: restor
 # H5 — the case links dropped from the run page's header.
 RUN="$R_A" TENANT_INST="$SK" walk links
 edit "$WB" '<CaseLinks runId={run.id} testid="run-case-link" />' '{null}'
-sleep 2
 RUN="$R_A" walk nolink
-restore "$WB"; sleep 2
+restore "$WB"
 RUN="$R_A" TENANT_INST="$SK" walk links
 # H6 — a percentage metric's ask reading "unit".
 WANT="one point of Dollar Retention Rate (trailing twelve months)"
@@ -344,22 +346,22 @@ PDF="$SHOTS/s1_d1_case_cfo.pdf"; HASH3="$(q "SELECT payload_hash FROM value_runs
 if [ -s "$PDF" ]; then
   PAGES="$(pdfinfo "$PDF" | awk '/^Pages:/{print $2}')"; GOOD=0
   for i in $(seq 1 "$PAGES"); do T="$(pdftotext -f "$i" -l "$i" "$PDF" - 2>/dev/null | tr '\n' ' ' | tr -s ' ')"
-    printf '%s' "$T" | grep -qF "$HASH3" && printf '%s' "$T" | grep -qiE "unverified|not verified" && GOOD=$((GOOD + 1)); done
+    printf '%s' "$T" | has -F "$HASH3" && printf '%s' "$T" | has -iE "unverified|not verified" && GOOD=$((GOOD + 1)); done
   [ "$GOOD" = "$PAGES" ] && ok "the case under the CFO lens printed: $PAGES page(s), every one with the disclosure banner and run 3's payload_hash" || bad "print: $GOOD of $PAGES pages carry both"
   # Stage 10 (S1): the entry's "why it pays" carries the research's own dollar-per-point arithmetic ($2.5M, $5.4M),
   # which must not print. The stored entry holds it (the control); the print, the case under both lenses and the seal do not.
   PT="$(pdftotext "$PDF" - | tr '\n' ' ')"
   [ "$(q "SELECT why_it_pays LIKE '%\$2.5M%' AND why_it_pays LIKE '%\$5.4M%' FROM industry_measures WHERE id = '$ENTRY'")" = "t" ] && ok "  ...control: the stored entry's why-it-pays holds \$2.5M and \$5.4M" || bad "  ...control: the fixture lacks the figures"
-  printf '%s' "$PT" | grep -qE '2\.5 ?M|5\.4 ?M|dollar-per-point|one point of net retention' && bad "  ...the print carries the entry's dollar-per-point figures" || ok "  ...the print carries neither \$2.5M nor \$5.4M, nor the why-it-pays sentence"
+  printf '%s' "$PT" | has -E '2\.5 ?M|5\.4 ?M|dollar-per-point|one point of net retention' && bad "  ...the print carries the entry's dollar-per-point figures" || ok "  ...the print carries neither \$2.5M nor \$5.4M, nor the why-it-pays sentence"
   for L in '' '?lens=cfo'; do expect GET "/api/value-runs/$R3/case$L" "" 200 "  ...the case read${L:+ under the CFO lens}"; grep -qE '2\.5M|5\.4M' "$W/r.json" && bad "  ...it carries the figures" || ok "  ...and carries neither figure"; done
   [ "$(q "SELECT payload::text ~ '2\.5M|5\.4M' FROM value_runs WHERE id = '$R3'")" = "f" ] && ok "  ...run 3's seal carries neither (the chain seals the entry's fields, why-it-pays only inside its fingerprint)" || bad "  ...the seal carries them"
   # The lever's mechanism and leading indicator print on the case's "Value hypotheses" section (ValueCasePage:
   # "Through: … Watch first: …"). A case the CFO lens refuses does not print that section (run 3's does not), so the
   # case read carries them under both lenses as drafted, and any "Through:" line printed reads as drafted.
   PTS="$(printf '%s' "$PT" | tr -s ' ')"
-  if printf '%s' "$PTS" | grep -qF "Through: "; then
-    printf '%s' "$PTS" | grep -qF "Through: $LEVER_NAME. $LEVER_NAME, not yet tested at Skillsoft: the hypothesis is that it raises" \
-      && printf '%s' "$PTS" | grep -qF "Watch first: Share of Skillsoft renewals entered with a verified value case (not yet measured)" \
+  if printf '%s' "$PTS" | has -F "Through: "; then
+    printf '%s' "$PTS" | has -F "Through: $LEVER_NAME. $LEVER_NAME, not yet tested at Skillsoft: the hypothesis is that it raises" \
+      && printf '%s' "$PTS" | has -F "Watch first: Share of Skillsoft renewals entered with a verified value case (not yet measured)" \
       && ok "  ...the print carries the lever as drafted: \"not yet tested\", its indicator \"(not yet measured)\"" \
       || bad "  ...lever line: $(printf '%s' "$PTS" | grep -oE 'Through: .{0,240}' | head -1)"
   else ok "  ...the CFO print, a refused case, carries no lever line (its \"Value hypotheses\" section is not printed)"; fi
@@ -367,7 +369,7 @@ if [ -s "$PDF" ]; then
     [ "$(rj "b.hypotheses.filter(h=>h.lever && h.lever.mechanism===process.env.LEVER_MECH && h.lever.leading_indicator===process.env.LEVER_IND).length")" = "1" ] \
       && ok "  ...it carries the lever's mechanism and indicator as drafted (\"not yet tested\", \"(not yet measured)\")" || bad "  ...lever in the case read: $(rj "JSON.stringify(b.hypotheses.map(h=>h.lever))" | head -c 300)"; done
   [ "$(q "SELECT payload::text LIKE '%not yet tested at Skillsoft: the hypothesis is that it raises dollar retention%' FROM value_runs WHERE id = '$R3'")" = "t" ] && ok "  ...run 3's seal carries the mechanism as drafted" || bad "  ...the seal lacks the mechanism"
-  pdftotext "$PDF" - | tr '\n' ' ' | grep -qF "one point of Dollar Retention Rate" && ok "  ...and its asks read \"one point of Dollar Retention Rate\"" || echo "  info  the printed case asks no rate (run 3's cost of delay names no no_rate)"
+  pdftotext "$PDF" - | tr '\n' ' ' | has -F "one point of Dollar Retention Rate" && ok "  ...and its asks read \"one point of Dollar Retention Rate\"" || echo "  info  the printed case asks no rate (run 3's cost of delay names no no_rate)"
 else bad "no PDF printed"; fi
 # The acts the D1 path writes, measured (for Gate C's count on prod). The rehearsal's own setup (the industry, the prompt,
 # the import, the accept: done on prod already) is set aside; what is left is what Brad's act session writes after R1–R3.
@@ -379,14 +381,13 @@ echo "  info  acts written by the D1 path after the setup: $D1_ACTS"
 # H8 — the pack-basis badge (D1): the tenant's own metric now rests on the DRR entry, so it reads "Pack basis".
 TENANT_INST="$SK" METRIC="$METRIC_SK" walk badge
 edit "$INSTPAGE" "  if (isTenantSelf && !industryMeasureId) {" "  if (isTenantSelf) {"
-sleep 3
 TENANT_INST="$SK" METRIC="$METRIC_SK" BREAK=1 walk badge
-restore "$INSTPAGE"; sleep 3
+restore "$INSTPAGE"
 TENANT_INST="$SK" METRIC="$METRIC_SK" walk badge
 
 step "9. Every sealed run as it was; hashes"
 [ "$(runs_md5)" = "$RUNS0" ] && ok "every one of the copy's $N_RUNS0 sealed runs byte-identical at the end: nothing re-ran, nothing changed" || bad "a sealed run changed"
-H1F="$(HASHES)"; printf '%s' "$H1F" | grep -qE "differs 0; embedded payloadHash matches [0-9]+, differs 0" && ok "check_run_hashes, all (the copy's and the new): $H1F" || bad "hashes: $H1F"
+H1F="$(HASHES)"; printf '%s' "$H1F" | has -E "differs 0; embedded payloadHash matches [0-9]+, differs 0" && ok "check_run_hashes, all (the copy's and the new): $H1F" || bad "hashes: $H1F"
 [ "$(trig)" = "237" ] && ok "237 triggers (§43 section 40: +4) at the end" || bad "triggers: $(trig)"
 
 echo

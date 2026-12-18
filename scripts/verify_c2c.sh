@@ -22,6 +22,7 @@
 #   B14  the database's repeat check removed too (on the clone): the repeating reason is accepted
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 . scripts/lib/hypothesis.sh  # S1 (§20, D4): a hypothesis before every produce
@@ -71,21 +72,24 @@ said() { node -e "try{const b=require('$W/r.json');console.log(b.message!==undef
 expect() {  # METHOD PATH BODY STATUS LABEL [SUBSTRING] [ACTOR]
   req "$1" "$2" "$3" "${7:-$S}"
   local m; m="$(said)"
-  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | grep -qF -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 400)"; fi
+  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | has -F -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 400)"; fi
 }
 J() { node -e 'const a=process.argv.slice(1);const o={};for(let i=0;i<a.length;i+=2){let v=a[i+1];try{if(/^[\[{]|^-?\d+(\.\d+)?$|^(true|false|null)$/.test(v))v=JSON.parse(v)}catch{}o[a[i]]=v}console.log(JSON.stringify(o))' "$@"; }
 edit() {  # FILE OLD NEW
+  local _tok; _tok="$(served_token "$1")"
   python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) == 1, a; open(p, 'w').write(s.replace(a, b))
 PY
+  local _rc=$?; [ "$_rc" = 0 ] || return "$_rc"
+  served_wait "$1" "$_tok" || true
 }
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 trig() { q "SELECT count(DISTINCT t.tgname) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND NOT t.tgisinternal"; }
 # A write the database must refuse / accept: in a transaction rolled back, as the actor named.
 sqlrefused() {  # LABEL SQL EXPECTED_SUBSTRING [ACTOR]
   local out; out="$(printf "BEGIN;\nSELECT set_config('lvrf.actor_person_id', '%s', true);\n%s;\nROLLBACK;\n" "${4:-$S}" "$2" | psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
-  printf '%s' "$out" | grep -qF -- "$3" && ok "$1 → refused: \"$3\"" || bad "$1: not refused as expected: $(printf '%s' "$out" | tail -2)"
+  printf '%s' "$out" | has -F -- "$3" && ok "$1 → refused: \"$3\"" || bad "$1: not refused as expected: $(printf '%s' "$out" | tail -2)"
 }
 sqlaccepted() {  # SQL [ACTOR]
   printf "BEGIN;\nSELECT set_config('lvrf.actor_person_id', '%s', true);\n%s;\nSELECT 'ACCEPTED';\nROLLBACK;\n" "${2:-$S}" "$1" | psql -X -q -At -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 | grep -E 'ACCEPTED|ERROR' | head -1 || true
@@ -119,7 +123,7 @@ migrate_clone "$VERIFY_DB" > "$W/migrate.log" 2>&1 && ok "migrated" || { bad "mi
 psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/hardening.sql > "$W/hard.log" 2>&1 && ok "hardened" || { bad "hardening: $(grep -m2 ERROR "$W/hard.log")"; exit 1; }
 [ "$(trig)" = "237" ] && ok "237 triggers (§43 section 40: +4) (S7b section 39: +4) (§32 section 38: +2) (S4 section 37: +1) (S2 section 36: +16) (S1 section 35: +1) (B4 section 34: +5) (B3 section 33: +18) (with C3 and C3b)" || bad "triggers: $(trig)"
 DRIFT="$(DATABASE_URL="$VERIFY_URL" node scripts/check_schema_drift.mjs 2>&1 | tail -1)"
-printf '%s' "$DRIFT" | grep -q "schema drift: none" && ok "drift: none ($DRIFT)" || bad "drift: $DRIFT"
+printf '%s' "$DRIFT" | has "schema drift: none" && ok "drift: none ($DRIFT)" || bad "drift: $DRIFT"
 
 step "3. Fixtures and the server: the Curia mistake, built through the routes"
 TS="$(date +%s)"
@@ -180,7 +184,7 @@ open(p, 'w').write(s.replace(a, ''))
 PY
 stop_server; start_server
 req POST "$(WD "$O" "$EV_T")" "$(J reason 'Verification: B9, no act recorded.')"
-[ "$CODE" != "200" ] && said | grep -q "a withdrawal with no governance act recorded in this transaction" && [ "$(link_of "$O" "$EV_T")" = "impact_basis:withdrawn,baseline:current" ] && ok "B9: the withdrawal with no act → refused ($CODE: \"a withdrawal with no governance act recorded in this transaction\"), nothing written" || bad "B9: $CODE $(said) $(link_of "$O" "$EV_T")"
+[ "$CODE" != "200" ] && said | has "a withdrawal with no governance act recorded in this transaction" && [ "$(link_of "$O" "$EV_T")" = "impact_basis:withdrawn,baseline:current" ] && ok "B9: the withdrawal with no act → refused ($CODE: \"a withdrawal with no governance act recorded in this transaction\"), nothing written" || bad "B9: $CODE $(said) $(link_of "$O" "$EV_T")"
 grep -q "COMMIT failed; the write was not saved. POST /api/value-outcomes/:outcomeId/evidence/:evidenceId/withdraw · sqlstate 23514 · rule governance_act_present" "$W/server.log" && ok "  ...the journal names it, without values: \"COMMIT failed … rule governance_act_present\"; the response: \"a withdrawal with no governance act recorded in this transaction\"" || bad "  ...$(grep -m1 'COMMIT\|governance' "$W/server.log")"
 restore "$CORR"; stop_server; start_server
 
@@ -248,7 +252,7 @@ cw withdraw "$R2"
 cw shared "$R1"
 expect GET "/api/lineage/value_outcomes/$O?figure=baseline" "" 200 "the outcome's baseline lineage"
 LIN="$(rj "b.steps.filter(s=>s.row_table==='value_outcome_evidence').map(s=>s.kind+':'+s.source+':'+(s.detail.supports||'')).join(',')")"
-printf '%s' "$LIN" | grep -q "correct:act:baseline" && printf '%s' "$LIN" | grep -q "withdrawn:act:baseline" \
+printf '%s' "$LIN" | has "correct:act:baseline" && printf '%s' "$LIN" | has "withdrawn:act:baseline" \
   && ok "  ...it reads the correction to the baseline, and its withdrawal, each from its own act (matched by evidence and moment): $LIN" || bad "  ...lineage: $LIN"
 
 step "8. B10: the run page's withdraw form without its confirmation (the last, as it writes)"

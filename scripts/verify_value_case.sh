@@ -24,6 +24,7 @@
 # roadmap milestone edited in place refused; screens at 1280 and 390; every printed page of the case and the POV.
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 . scripts/lib/customer_side.sh
@@ -81,30 +82,33 @@ said() { node -e "try{const b=require('$W/r.json');console.log(b.message!==undef
 expect() {  # METHOD PATH BODY STATUS LABEL [SUBSTRING] [ACTOR]
   req "$1" "$2" "$3" "${7:-$S}"
   local m; m="$(said)"
-  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | grep -qF -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 400)"; fi
+  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | has -F -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 400)"; fi
 }
 sqlrefused() {  # LABEL SQL NEEDLE — in a rolled-back transaction
   local out; out="$(printf 'BEGIN;\n%s;\nROLLBACK;\n' "$2" | psql -X -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
-  printf '%s' "$out" | grep -qF -- "$3" && ok "$1: refused ($3)" || bad "$1: $out"
+  printf '%s' "$out" | has -F -- "$3" && ok "$1: refused ($3)" || bad "$1: $out"
 }
 sqllands() {  # LABEL SQL NEEDLE — a break: the statement lands (rolled back)
   local out; out="$(printf 'BEGIN;\n%s;\nROLLBACK;\n' "$2" | psql -X -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
-  printf '%s' "$out" | grep -qF -- "$3" && ok "$1" || bad "$1: $out"
+  printf '%s' "$out" | has -F -- "$3" && ok "$1" || bad "$1: $out"
 }
 verdict() { q "SELECT lvrf_hypothesis_verdict(h) FROM value_hypotheses h WHERE id = '$1'"; }
 
 J() { node -e 'const a=process.argv.slice(1);const o={};for(let i=0;i<a.length;i+=2){let v=a[i+1];try{if(/^[\[{]|^-?\d+(\.\d+)?$|^(true|false|null)$/.test(v))v=JSON.parse(v)}catch{}o[a[i]]=v}console.log(JSON.stringify(o))' "$@"; }
 edit() {  # FILE OLD NEW
+  local _tok; _tok="$(served_token "$1")"
   python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) == 1, a; open(p, 'w').write(s.replace(a, b))
 PY
+  local _rc=$?; [ "$_rc" = 0 ] || return "$_rc"
+  served_wait "$1" "$_tok" || true
 }
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 trig() { q "SELECT count(DISTINCT t.tgname) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND NOT t.tgisinternal"; }
 sqlrefused() {  # LABEL SQL EXPECTED_SUBSTRING [ACTOR]
   local out; out="$(printf "BEGIN;\nSELECT set_config('lvrf.actor_person_id', '%s', true);\n%s;\nROLLBACK;\n" "${4:-$S}" "$2" | psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
-  printf '%s' "$out" | grep -qF -- "$3" && ok "$1 → refused: \"$3\"" || bad "$1: not refused as expected: $(printf '%s' "$out" | tail -2)"
+  printf '%s' "$out" | has -F -- "$3" && ok "$1 → refused: \"$3\"" || bad "$1: not refused as expected: $(printf '%s' "$out" | tail -2)"
 }
 sqlcommit() {  # SQL — kept on the clone, under the steward
   printf "BEGIN;\nSELECT set_config('lvrf.actor_person_id', '%s', true);\n%s;\nSELECT 'ACCEPTED';\nCOMMIT;\n" "$S" "$1" | psql -X -q -At -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 | grep -E 'ACCEPTED|ERROR' | head -1
@@ -148,11 +152,11 @@ psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/hardening.sql > "$W/hard.log
   && [ "$(q "SELECT count(*) FROM record_documents WHERE kind NOT IN ('rendering', 'print_request', 'share_for_review')")" = "0" ] \
   && ok "  ...every existing record document keeps its kind (${RD0%|*}): the migrations change none" || bad "  ...kinds: $RD0 -> $(q "SELECT string_agg(DISTINCT kind, ',') FROM record_documents")"
 DRIFT="$(DATABASE_URL="$VERIFY_URL" node scripts/check_schema_drift.mjs 2>&1 | tail -1)"
-printf '%s' "$DRIFT" | grep -q "schema drift: none (journal 58 migrations, newest 0057_s43_catalog" && ok "drift: none ($DRIFT)" || bad "drift: $DRIFT"
+printf '%s' "$DRIFT" | has "schema drift: none (journal 58 migrations, newest 0057_s43_catalog" && ok "drift: none ($DRIFT)" || bad "drift: $DRIFT"
 PLAIN="$(DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_plain_refusals.ts 2>&1 | tail -1)"
-printf '%s' "$PLAIN" | grep -qE "^175 CHECKs in the database: 175 with a plain sentence, 0 without; 0 stale" && ok "$PLAIN" || bad "plain: $PLAIN"
+printf '%s' "$PLAIN" | has -E "^175 CHECKs in the database: 175 with a plain sentence, 0 without; 0 stale" && ok "$PLAIN" || bad "plain: $PLAIN"
 OWN="$(DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_ownership.ts 2>&1 | tail -1)"
-printf '%s' "$OWN" | grep -q "lvrf_app owns nothing" && ok "ownership: $OWN" || bad "ownership: $OWN"
+printf '%s' "$OWN" | has "lvrf_app owns nothing" && ok "ownership: $OWN" || bad "ownership: $OWN"
 
 step "3. Fixtures, through the routes"
 TS="$(date +%s)"
@@ -304,9 +308,9 @@ expect POST "/api/value-outcomes/$OA/evidence" "$(with_class "$(EVB vendor_publi
 expect POST "/api/value-outcomes/$OA/evidence" "$(EVB attestation 'Owner states a rate, no role named (fixture)' impact_basis "$OWNA")" 201 "an attestation by a person with no customer-side role"; RN="$(rj b.evidence_id)"
 CORR() { printf "INSERT INTO monetization_rates (tenant_id, institution_id, business_metric_id, rate, currency, per_unit, rate_kind, how_read, evidence_id, reason, recorded_by_person_id, supersedes_id) VALUES ('%s', '%s', '%s', 250000, 'USD', '%s', 'performance', 'Verification: a correction.', '%s', 'Verification: the evidence changes.', '%s', '%s')" "$TEN" "$INSTA" "$META" "$UNIT" "$1" "$S" "$RT"; }
 V="$(in_txn "$(CORR "$RV")" "SELECT jsonb_path_query_array(lvrf_cost_of_delay('$OA')->'reasons', '\$[*].code')::text")"
-printf '%s' "$V" | grep -q '"rate_basis"' && printf '%s' "$V" | grep -q '"rate_not_attested"' && ok "C2: a rate on a vendor's publication → refused: its evidence is inferred, and no customer-side person attests it" || bad "C2 vendor: $V"
+printf '%s' "$V" | has '"rate_basis"' && printf '%s' "$V" | has '"rate_not_attested"' && ok "C2: a rate on a vendor's publication → refused: its evidence is inferred, and no customer-side person attests it" || bad "C2 vendor: $V"
 V="$(in_txn "$(CORR "$RN")" "SELECT jsonb_path_query_array(lvrf_cost_of_delay('$OA')->'reasons', '\$[*].code')::text")"
-printf '%s' "$V" | grep -q '"rate_not_attested"' && ok "C2: a rate attested by a person with no customer-side role → refused" || bad "C2 attester: $V"
+printf '%s' "$V" | has '"rate_not_attested"' && ok "C2: a rate attested by a person with no customer-side role → refused" || bad "C2 attester: $V"
 
 step "7. Commit, the seal, and the \$50,000 (C1)"
 s29_restart() { stop_server; start_server; }
@@ -409,7 +413,7 @@ codes() { { grep -oE "'code', '[a-z_]+'" db/hardening.sql | grep -oE "'[a-z_]+'$
 ALL="$(codes | tr '\n' ' ')"
 MISSING="$(for c in $ALL; do grep -q "^  $c: {" "$ASKS" || echo "$c"; done)"
 [ -z "$MISSING" ] && [ "$(printf '%s' "$ALL" | wc -w | tr -d ' ')" -ge 15 ] && ok "every reason code the database and the case can give has its ask and converting question ($(printf '%s' "$ALL" | wc -w | tr -d ' ') codes)" || bad "codes without a question: $MISSING"
-printf ' %s ' "$ALL" | grep -q ' current_errata ' && grep -q "^  current_errata: {" "$ASKS" && ok "  ...current_errata among them, with its ask (§41, D2/D4)" || bad "  ...current_errata: not among the codes, or without its ask"
+printf ' %s ' "$ALL" | has ' current_errata ' && grep -q "^  current_errata: {" "$ASKS" && ok "  ...current_errata among them, with its ask (§41, D2/D4)" || bad "  ...current_errata: not among the codes, or without its ask"
 edit "$ASKS" "  no_rate: {" "  no_rate_removed: {"
 MISSING="$(for c in $ALL; do grep -q "^  $c: {" "$ASKS" || echo "$c"; done)"
 [ "$MISSING" = "no_rate" ] && ok "C10: a converting question removed → caught: no_rate" || bad "C10: $MISSING"
@@ -431,11 +435,10 @@ RUN="$RB" LENS=general TAG=outside_in EXPECT_ASKS="baseline_not_system_of_record
   EXPECT_COD_QUESTION="no_commitment+q,no_rate+q,no_measure_class+q" EXPECT_PACK_LABEL="proposed, sourced at 0 of 2 institutions" EXPECT_SOLUTIONING="true:1" FORBID="$NOTE_PART" HASH="$HASHB" EXPECT_OUTSIDE_IN=1 cw valuecase
 INST="$INSTB" cw povletter
 edit "$PAGE" 'data-testid="pack-entry-label"' 'data-testid="pack-entry-label-dropped"'
-sleep 5
 RUN="$RA" LENS=general TAG=break EXPECT_ASKS="baseline_not_system_of_record+q,no_actual+q,committer_not_customer_side+q,no_verifier+q" EXPECT_PACK_LABEL="proposed, sourced at 0 of 2 institutions" HASH="$HASHA" cw valuecase > "$W/c11.out" 2>&1 || true
 grep -q 'FAIL    ...the pack entry reads' "$W/c11.out" && ok "C11: the \"sourced at x of N\" label dropped → caught" || bad "C11: $(grep -c FAIL "$W/c11.out")"
 FAIL=$((FAIL - $(grep -c '^  FAIL' "$W/c11.out" || true))); PASS=$((PASS - $(grep -c '^  PASS' "$W/c11.out" || true)))
-restore "$PAGE"; sleep 3
+restore "$PAGE"
 
 step "12b. §39: Print, its record line and its notes (D1, D3)"
 PRQ_N() { q "SELECT count(*) FROM record_documents WHERE value_run_id = '$RA' AND kind = 'print_request'"; }
@@ -449,29 +452,29 @@ printwalk print
 [ -n "$SHOWN" ] && [ "$N1" = "$((N0 + 1))" ] && [ "$SHOWN" = "$(PRQ_NEW)" ] \
   && ok "  ...Print recorded one print request ($N0 -> $N1), and the record line named it: $SHOWN" || bad "  ...print request: shown '$SHOWN', newest '$(PRQ_NEW)', $N0 -> $N1"
 brk() {  # LABEL NEEDLE — run the print walk under a break; caught when the walk FAILs on NEEDLE; its tallies taken back out
-  local p0=$PASS f0=$FAIL; printwalk "$1" > "$W/brk.out" 2>&1
+  local p0=$PASS f0=$FAIL; printwalk "$1" > "$W/brk.out" 2>&1; keep_log "$W/brk.out" "$1"
   PASS=$p0; FAIL=$f0
   grep -q "FAIL .*$2" "$LASTLOG" && ok "$1: caught — $(grep -m1 "FAIL .*$2" "$LASTLOG" | sed 's/^ *//' | cut -c1-200)" || bad "$1: NOT caught ($(grep -c FAIL "$LASTLOG") failures)"
 }
 echo "  M: the Margins note taken off"
-edit "$PAGE" 'records a print. {MARGINS_NOTE}</span>' 'records a print. </span>'; sleep 5
+edit "$PAGE" 'records a print. {MARGINS_NOTE}</span>' 'records a print. </span>'
 brk M "beside Print"; restore "$PAGE"; sleep 3
 echo "  P1: the record line keeps its print request after the print (the afterprint reset removed)"
-edit "$PAGE" "    window.addEventListener('afterprint', done);" "    void done;"; sleep 5
+edit "$PAGE" "    window.addEventListener('afterprint', done);" "    void done;"
 brk P1 "back to \"not a recorded print\""; restore "$PAGE"; sleep 3
 echo "  P2: an id shown with no print request recorded"
-edit "$PAGE" "const r = await postGoverned<{ record_document_id: string }>(\`/api/value-runs/\${d.run.id}/print-request\`, { lens: d.lens });" "const r = { status: 'ok' as const, data: { record_document_id: crypto.randomUUID() } };"; sleep 5
+edit "$PAGE" "const r = await postGoverned<{ record_document_id: string }>(\`/api/value-runs/\${d.run.id}/print-request\`, { lens: d.lens });" "const r = { status: 'ok' as const, data: { record_document_id: crypto.randomUUID() } };"
 p0=$PASS; f0=$FAIL; printwalk P2 > "$W/brk.out" 2>&1; PASS=$p0; FAIL=$f0
 [ -n "$SHOWN" ] && { [ "$N1" != "$((N0 + 1))" ] || [ "$SHOWN" != "$(PRQ_NEW)" ]; } \
   && ok "P2: caught — the record line named $SHOWN, but the newest print request is $(PRQ_NEW) and the count stayed $N0 -> $N1" || bad "P2: NOT caught (shown '$SHOWN', newest '$(PRQ_NEW)', $N0 -> $N1)"
-restore "$PAGE"; sleep 3
+restore "$PAGE"
 
 step "13. What held"
 HASHES() { DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_run_hashes.ts 2>&1 | tail -1; }
-printf '%s' "$(HASHES)" | grep -qE "differs 0; embedded payloadHash matches [0-9]+, differs 0" && ok "check_run_hashes: $(HASHES)" || bad "hashes: $(HASHES)"
+printf '%s' "$(HASHES)" | has -E "differs 0; embedded payloadHash matches [0-9]+, differs 0" && ok "check_run_hashes: $(HASHES)" || bad "hashes: $(HASHES)"
 [ "$(q "SELECT md5(string_agg(md5(r::text), '' ORDER BY id)) FROM value_runs r WHERE r.source_fixture IS DISTINCT FROM 'value_case_fixture'")" = "$RUNS0" ] && ok "every run on the copy byte-identical after all of this" || bad "an older run changed"
 PLAIN="$(DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_plain_refusals.ts 2>&1 | tail -1)"
-printf '%s' "$PLAIN" | grep -qE "^175 CHECKs in the database: 175 with a plain sentence, 0 without; 0 stale" && ok "$PLAIN" || bad "plain: $PLAIN"
+printf '%s' "$PLAIN" | has -E "^175 CHECKs in the database: 175 with a plain sentence, 0 without; 0 stale" && ok "$PLAIN" || bad "plain: $PLAIN"
 for f in "${EDITED[@]}"; do cmp -s "$W/$(basename "$f").orig" "$f" && ok "$f byte-identical to before the run" || bad "$f differs"; done
 echo "  screenshots: $SHOTS"
 

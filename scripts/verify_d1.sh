@@ -32,6 +32,7 @@
 #        breaks there, on US Letter and A4, and the coverage check names every page (both modes: the story's in copy mode)
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 LOCAL_URL="$(grep '^DATABASE_URL=' .env | cut -d= -f2-)"
@@ -72,12 +73,14 @@ cleanup() {
 . scripts/lib/finish.sh
 trap finish EXIT
 q() { psql -X -At -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -c "$1"; }
-edit() { python3 - "$1" "$2" "$3" <<'PY'
+edit() { local _tok; _tok="$(served_token "$1")"; python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) == 1, (p, a, s.count(a)); open(p, 'w').write(s.replace(a, b))
 PY
+  local _rc=$?; [ "$_rc" = 0 ] || return "$_rc"
+  served_wait "$1" "$_tok" || true
 }
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; sleep 3; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 start_server() {
   LVRF_PUBLIC_ORIGIN="http://localhost:$VITE_PORT" NODE_ENV=development LVRF_ALLOW_ACTOR_HEADER=1 DATABASE_URL="$VERIFY_URL" PORT="$PORT" npx tsx server/index.ts > "$W/server.log" 2>&1 &
   for _ in $(seq 1 60); do curl -s -o /dev/null "$BASE/api/health" && return 0; sleep 0.5; done; return 1
@@ -141,7 +144,7 @@ aa() {  # TAG PATHS_FILE [WIDTHS] — the AA sweep into $W/<tag>.log
 raised() {  # LABEL SQL NEEDLE [ACTOR] — as lvrf_app, rolled back; the raw message must contain NEEDLE
   local out raw; out="$(printf "BEGIN;\nSET LOCAL ROLE lvrf_app;\nSELECT set_config('lvrf.actor_person_id', '%s', true);\n%s;\nROLLBACK;\n" "${4:-$S}" "$2" | psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
   raw="$(printf '%s' "$out" | grep -m1 -o 'ERROR:  .*' | sed 's/^ERROR:  //')"
-  printf '%s' "$raw" | grep -qF -- "$3" && ok "$1: \"$raw\"" || bad "$1: raised \"$raw\", wanted \"$3\""
+  printf '%s' "$raw" | has -F -- "$3" && ok "$1: \"$raw\"" || bad "$1: raised \"$raw\", wanted \"$3\""
 }
 
 step "1. Typecheck; plain words"
@@ -196,7 +199,7 @@ X="$(q "INSERT INTO persons (tenant_id, full_name, email) VALUES ('$TEN', 'Staff
 SRC_OK=1
 while IFS='|' read -r fn new old; do
   body="$(q "SELECT prosrc FROM pg_proc WHERE proname = '$fn'")"
-  if printf '%s' "$body" | grep -qF -- "$new" && ! printf '%s' "$body" | grep -qF -- "$old"; then :; else SRC_OK=0; bad "$fn: its message is not the new text (\"$new\")"; fi
+  if printf '%s' "$body" | has -F -- "$new" && ! printf '%s' "$body" | has -F -- "$old"; then :; else SRC_OK=0; bad "$fn: its message is not the new text (\"$new\")"; fi
 done <<'LIST'
 lvrf_access_grant_steward_only|may grant access.'|(granted_by % is not the steward)
 lvrf_access_grant_steward_only|may revoke access.'|(revoked_by % is not the steward)
@@ -236,7 +239,7 @@ echo "  (access_grants' two messages and monetization_rates' are read in their f
 edit "$HARD" "only the steward may propose a lever.'" "only the steward may propose a lever (proposed_by % is not the steward).', NEW.proposed_by_person_id"
 psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/hardening.sql > /dev/null 2>&1
 out="$(printf "BEGIN;\nSET LOCAL ROLE lvrf_app;\nSELECT set_config('lvrf.actor_person_id', '%s', true);\nINSERT INTO value_levers (tenant_id, industry_measure_id, name, mechanism, leading_indicator, citation, proposed_by_person_id) VALUES ('%s', '%s', 'y', 'A mechanism long enough.', 'x', 'Verification citation.', '%s');\nROLLBACK;\n" "$X" "$TEN" "$ENTRY" "$X" | psql -X -q -d "$VERIFY_DB" 2>&1 || true)"
-printf '%s' "$out" | grep -qF "only the steward may propose a lever." && bad "WD: the bracketed name back, not caught: $out" || ok "WD: a bracketed column name back → caught: \"$(printf '%s' "$out" | grep -m1 -o 'ERROR:  .*' | cut -c9-150)\""
+printf '%s' "$out" | has -F "only the steward may propose a lever." && bad "WD: the bracketed name back, not caught: $out" || ok "WD: a bracketed column name back → caught: \"$(printf '%s' "$out" | grep -m1 -o 'ERROR:  .*' | cut -c9-150)\""
 restore "$HARD"
 psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/hardening.sql > "$W/hardening2.log" 2>&1 && ok "  ...hardening re-run with the file restored" || bad "  ...hardening re-run: $(tail -3 "$W/hardening2.log")"
 raised "  ...control: a lever proposed by X" "INSERT INTO value_levers (tenant_id, industry_measure_id, name, mechanism, leading_indicator, citation, proposed_by_person_id) VALUES ('$TEN', '$ENTRY', 'y', 'A mechanism long enough.', 'x', 'Verification citation.', '$X')" "LVRF: value_levers: only the steward may propose a lever." "$X"
@@ -261,7 +264,7 @@ RUN13="$(q "SELECT r.id FROM value_runs r JOIN engagements e ON e.id = r.engagem
 KINDS="$(q "SELECT json_agg(k ORDER BY f, k) FROM (SELECT x.kind::text AS k, min(x.recorded_at) AS f FROM run_errata x WHERE x.value_run_id = '$RUN13' AND NOT EXISTS (SELECT 1 FROM run_errata s WHERE s.supersedes_id = x.id) GROUP BY x.kind) t")"
 ORDER="$(node -e "const src=require('fs').readFileSync('$MEAN','utf8');const m={};for(const x of src.matchAll(/^\s*(\w+): (['\"])(.*)\2,$/gm))m[x[1]]=x[3].replace(/\\\\'/g,\"'\");const k=JSON.parse(process.argv[1]);console.log(JSON.stringify(k.filter(x=>m[x]).map(x=>m[x])))" "$KINDS")"
 KEYORD="$(node -e "const k=JSON.parse(process.argv[1]);const key=['non_customer_credit','unsourced_figure','misstated_finding','link_correction'];console.log(JSON.stringify([...k].sort((a,b)=>key.indexOf(a)-key.indexOf(b))))" "$KINDS")"
-[ "$KINDS" != "$KEYORD" ] && ok "run 13 (${RUN13:0:8}) on this copy: its errata first recorded $KINDS, not key order $KEYORD (the copy's own record, not a fixture: a departure from \"made by route\", for Brad)" || bad "run 13's errata are in key order: $KINDS"
+[ "$KINDS" != "$KEYORD" ] && ok "run 13 (${RUN13:0:8}) on this copy: its errata first recorded $KINDS, not key order $KEYORD (the copy's own record, not a fixture: run 13 is the proof, Brad's ruling, 18 Dec 2026)" || bad "run 13's errata are in key order: $KINDS"
 walk order order RUN13="$RUN13" ORDER="$ORDER"; tally "$W/order.log"
 edit "$MEAN" "return [...new Set(kinds)].filter((k) => k in ERRATUM_MEANING).map((k) => ERRATUM_MEANING[k]);" "return Object.keys(ERRATUM_MEANING).filter((k) => kinds.includes(k)).map((k) => ERRATUM_MEANING[k]);"
 sleep 4; walk order order_ord RUN13="$RUN13" ORDER="$ORDER"; caught "$W/order_ord.log" "in the order its errata were first recorded" "ORD: the sentences in key order" "row shows its [0-9]+ sentences"
@@ -308,7 +311,7 @@ done
 [ "$(q "$WRITES")" = "$W0" ] && ok "nothing written by the six confirmations and their Backs (claims/openings/hypotheses/summaries/errata/facts: $W0)" || bad "a row was written: $W0 -> $(q "$WRITES")"
 # CF: each form's confirm removed, one at a time; the walk must fail on its confirmation.
 cf_break() {  # FORM FILE OLD NEW
-  edit "$2" "$3" "$4"; sleep 4
+  edit "$2" "$3" "$4"
   case "$1" in claim) SID="$FX_CAP" ;; citation) SID="$CITE_EV" ;; erratum) SID="$ERR_RUN" ;; *) SID="$CURIA" ;; esac
   walk "confirm-$1" "cf_${1}_b" FX_INST="$FX_INST" FX_CAP="$FX_CAP" SCOTTS="$SCOTTS" CITE_SUMMARY="$CITE_SUMMARY" ERR_RUN="$ERR_RUN" SID="$SID"
   caught "$W/cf_${1}_b.log" "a confirmation with every field" "CF-$1: the form recording without its confirmation" "every field typed"
@@ -455,7 +458,7 @@ req POST "/api/institutions/$CURIA/offerings" "$(J offering_key skillsoft_compli
 LINKV="$(q "SELECT id FROM lever_offerings WHERE offering_id = '$FA' AND retired_at IS NULL ORDER BY linked_at LIMIT 1")"
 req POST "/api/lever-offerings/$LINKV/retire" "$(J retirement_reason 'Verification: withdrawn to read the second answer (§44 item 7).')"; C5=$CODE
 req POST "/api/lever-offerings/$LINKV/retire" "$(J retirement_reason 'Verification: withdrawn again (§44 item 7).')"
-[ "$C5" = "200" ] && [ "$CODE" = "409" ] && said | grep -qF '"Skillsoft Compliance Suite (D1 verification version)"' && ok "a link withdrawn twice (by route): the second answer names the current version: $(said | cut -c1-120)" || bad "lever retire: $C5 $CODE $(said)"
+[ "$C5" = "200" ] && [ "$CODE" = "409" ] && said | has -F '"Skillsoft Compliance Suite (D1 verification version)"' && ok "a link withdrawn twice (by route): the second answer names the current version: $(said | cut -c1-120)" || bad "lever retire: $C5 $CODE $(said)"
 edit "$VHYP" "FROM offerings o WHERE o.id IN (SELECT \${CURRENT_OFFERING('oc.offering_id')} FROM offering_capabilities oc WHERE oc.capability_id = c.id)" "FROM offerings o WHERE o.id IN (SELECT oc.offering_id FROM offering_capabilities oc WHERE oc.capability_id = c.id)"
 restart_server; V2="$(fwd b)"
 node -e "const v=JSON.parse(process.argv[1]);process.exit(v.outcomes.some(l=>l.includes('Skillsoft Compliance Suite (D1 verification version)'))?0:1)" "$V2" && bad "FWD: not caught: $V2" || ok "FWD: the outcome's offerings back on the original row → caught: $(echo "$V2" | cut -c1-160)"
@@ -463,9 +466,13 @@ restore "$VHYP"; restart_server
 
 step "11. Item 8: the own-company view's DOM equals main's"
 SELF="$(q "SELECT id FROM institutions WHERE tenant_id = '$TEN' AND is_tenant_self AND deleted_at IS NULL")"
-git worktree add -q "$W/main" main 2> /dev/null && ln -s "$PWD/client/node_modules" "$W/main/client/node_modules" \
+# "main" here is main before D1 (§45's trial regression: once D1 merged, main itself held D1). Derived as verify_catalog's
+# state before 0057 is: the first parent of the commit that brought KeepDates.tsx into main (953ac4b, 3789ed1's code).
+PRE_D1="$(c="$(git log --first-parent --diff-merges=first-parent --diff-filter=A --format=%H --name-only main -- client/src/components/print/KeepDates.tsx | grep -E '^[0-9a-f]{40}$' | tail -1)"; [ -n "$c" ] && git rev-parse --short "$c^1" || echo main)"
+git cat-file -e "$PRE_D1:client/src/components/print/KeepDates.tsx" 2> /dev/null && bad "the commit before D1 ($PRE_D1) already holds KeepDates.tsx"
+git worktree add -q --detach "$W/main" "$PRE_D1" 2> /dev/null && ln -s "$PWD/client/node_modules" "$W/main/client/node_modules" \
   && (cd "$W/main/client" && LVRF_API_PROXY="$BASE" npx vite --port "$MAIN_PORT" --strictPort > "$W/vite_main.log" 2>&1 < /dev/null &) \
-  && ok "main's client ($(git rev-parse --short main)) from a worktree, on $MAIN_PORT" || bad "main worktree"
+  && ok "main's client before D1 ($PRE_D1, derived from KeepDates.tsx's history on main) from a worktree, on $MAIN_PORT" || bad "main worktree"
 for _ in $(seq 1 80); do curl -s -o /dev/null "http://localhost:$MAIN_PORT/" && break; sleep 0.5; done
 walk dom dom_branch DOM_APP="http://localhost:$VITE_PORT" DOM_PATH="/accounts/$SELF" DOM_OUT="$OUT/self_branch.dom"; tally "$W/dom_branch.log"
 walk dom dom_main DOM_APP="http://localhost:$MAIN_PORT" DOM_PATH="/accounts/$SELF" DOM_OUT="$OUT/self_main.dom"; tally "$W/dom_main.log"
@@ -502,7 +509,7 @@ restore "$ADDP"
 N_INST="$(q "SELECT count(*) FROM institutions")"
 AP_BODY="$(J institution "$(J name "D1 Assessments (§44 fixture, invented) $TS")" persons "[$(J full_name 'K44 learner (invented)' email "learner.$TS@k44.example")]" assessments "[$(J person_email "learner.$TS@k44.example" capability_name 'K44 capability' score 3 ai_assisted false)]")"
 req POST /api/account-inputs "$AP_BODY"
-[ "$CODE" = "422" ] && said | grep -qF "Assessments are not taken when an account is created: an account starts with its people, and an assessment needs a capability the account already has." \
+[ "$CODE" = "422" ] && said | has -F "Assessments are not taken when an account is created: an account starts with its people, and an assessment needs a capability the account already has." \
   && [ "$(q "SELECT count(*) FROM institutions")" = "$N_INST" ] && ok "account inputs carrying assessments: refused in its sentence (422), nothing written" || bad "assessments: $CODE $(said)"
 edit "$ACIN" "      if ('assessments' in body) {" "      if (false) {"
 restart_server; req POST /api/account-inputs "$AP_BODY"

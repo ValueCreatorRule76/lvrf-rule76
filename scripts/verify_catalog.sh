@@ -38,6 +38,7 @@
 #   CT   the claim-text freeze off (the CT clause taken out of the claim guard): a claim's words changed database
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 LOCAL_URL="$(grep '^DATABASE_URL=' .env | cut -d= -f2-)"
@@ -89,29 +90,31 @@ app_tx() {  # SQL [SETUP]
 # Expect a refusal: the transaction raises (by name when given). Prints a PASS/FAIL line.
 refused_sql() {  # LABEL SQL [CONSTRAINT_OR_TEXT] [SETUP]
   local out; out="$(app_tx "$2" "${4:-}")"
-  if printf '%s' "$out" | grep -q 'ERROR' && ! printf '%s' "$out" | grep -q 'TX-REACHED-END' && { [ -z "${3:-}" ] || printf '%s' "$out" | grep -qF -- "$3"; }; then
+  if printf '%s' "$out" | has 'ERROR' && ! printf '%s' "$out" | has 'TX-REACHED-END' && { [ -z "${3:-}" ] || printf '%s' "$out" | has -F -- "$3"; }; then
     echo "PASS  $1 (by SQL: $(printf '%s' "$out" | grep -m1 ERROR | cut -c1-170))"
   else echo "FAIL  $1 (by SQL) — $(printf '%s' "$out" | tr '\n' ' ' | cut -c1-300)"; fi
 }
 allowed_sql() {  # LABEL SQL [SETUP]
   local out; out="$(app_tx "$2" "${3:-}")"
-  if printf '%s' "$out" | grep -q 'TX-REACHED-END' && ! printf '%s' "$out" | grep -q 'ERROR'; then echo "PASS  $1 (by SQL, rolled back)"
+  if printf '%s' "$out" | has 'TX-REACHED-END' && ! printf '%s' "$out" | has 'ERROR'; then echo "PASS  $1 (by SQL, rolled back)"
   else echo "FAIL  $1 (by SQL) — $(printf '%s' "$out" | grep -m1 ERROR | cut -c1-300)"; fi
 }
 # NULL input: as the superuser with triggers off (session_replication_role = replica, inside a rolled-back transaction),
 # so the CHECK is the only thing that can refuse; it must, by name.
 null_refused() {  # LABEL SQL CONSTRAINT
   local out; out="$(printf 'BEGIN;\nSET LOCAL session_replication_role = replica;\n%s\nSELECT %s;\nROLLBACK;\n' "$2" "'TX-REACHED-END'" | psql -X -At -d "$VERIFY_DB" 2>&1 || true)"
-  if printf '%s' "$out" | grep -qF "\"$3\"" && ! printf '%s' "$out" | grep -q 'TX-REACHED-END'; then echo "PASS  NULL input refused by $3: $1"
+  if printf '%s' "$out" | has -F "\"$3\"" && ! printf '%s' "$out" | has 'TX-REACHED-END'; then echo "PASS  NULL input refused by $3: $1"
   else echo "FAIL  NULL input not refused by $3: $1 — $(printf '%s' "$out" | tr '\n' ' ' | cut -c1-300)"; fi
 }
 lines_of() { while IFS= read -r line; do case "$line" in PASS*) ok "${line#PASS  }" ;; FAIL*) bad "${line#FAIL  }" ;; *) echo "$line" ;; esac; done; }
-edit() { python3 - "$1" "$2" "$3" <<'PY'
+edit() { local _tok; _tok="$(served_token "$1")"; python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) >= 1, a; open(p, 'w').write(s.replace(a, b))
 PY
+  local _rc=$?; [ "$_rc" = 0 ] || return "$_rc"
+  served_wait "$1" "$_tok" || true
 }
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; sleep 3; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 start_server() {  # [DIR] [PORT]
   local dir="${1:-.}" port="${2:-$PORT}"
   (cd "$dir" && LVRF_PUBLIC_ORIGIN="http://localhost:$VITE_PORT" NODE_ENV=development LVRF_ALLOW_ACTOR_HEADER=1 DATABASE_URL="$VERIFY_URL" PORT="$port" npx tsx server/index.ts > "$W/server_$port.log" 2>&1 &)
@@ -144,7 +147,14 @@ npx tsc --noEmit -p tsconfig.json > "$W/tsc_s.log" 2>&1 && ok "server tsc" || ba
 step "2. The 14 Nov copy at 0056, as prod is before Gate B, by main's restore (a worktree); cloned; main's server"
 # The deployed state before 0057 is 9354d36, the commit deployed before §43, pinned since §43 merged (main then carried
 # 0057, and a worktree of main restored the copy at 0057: §44's Gate A regression).
-PRE_0057=9354d36
+# §45 item 9 (Brad, 18 Dec 2026): derived, not pinned: the first parent of the commit that brought 0057 into main
+# (411b50f, whose code is 9354d36's). It must hold 0056 and not 0057, or the script stops.
+pre_0057() { local c; c="$(git log --first-parent --diff-merges=first-parent --diff-filter=A --format=%H --name-only main -- db/drizzle/0057_s43_catalog.sql | grep -E '^[0-9a-f]{40}$' | tail -1)"; [ -n "$c" ] && git rev-parse --short "$c^1"; }
+PRE_0057="$(pre_0057 || true)"
+if [ -n "$PRE_0057" ] && git cat-file -e "$PRE_0057:db/drizzle/0056_s7b2_one_current_story.sql" 2> /dev/null \
+  && ! git cat-file -e "$PRE_0057:db/drizzle/0057_s43_catalog.sql" 2> /dev/null; then
+  ok "the commit before 0057, derived from 0057's history on main: $PRE_0057 (0056 present, 0057 absent)"
+else bad "the derived commit before 0057 (${PRE_0057:-none}) does not hold 0056 without 0057: refused"; exit 1; fi
 git worktree add -q --detach "$W/main" "$PRE_0057" 2> /dev/null && ln -s "$PWD/node_modules" "$W/main/node_modules" && ln -s "$PWD/.env" "$W/main/.env" \
   && ln -s "$PWD/.env.migrate" "$W/main/.env.migrate" \
   && ok "the deployed state before 0057 ($PRE_0057, called main below) in a worktree" || { bad "main worktree"; exit 1; }
@@ -496,7 +506,7 @@ pdfcheck() {  # PDF LABEL
   local t; t="$(pdftotext -layout "$1" - | tr -s ' \n' ' ')"
   local found=""
   for w in "offerings claimed to move" "claim, not a result" "CLAIM, NOT A RESULT" "OFFERINGS CLAIMED TO MOVE" "Skillsoft's published catalog" "skillsoft.com/compliance-leaders" "Skillsoft compliance training for life sciences"; do
-    printf '%s' "$t" | grep -qiF -- "$w" && found="$found [$w]"
+    printf '%s' "$t" | has -iF -- "$w" && found="$found [$w]"
   done
   [ -z "$found" ] && echo "PASS  $2: no offering panel, heading, label, citation or approval on any page ($(pdfinfo "$1" 2>/dev/null | awk '/^Pages/{print $2}') pages)" || echo "FAIL  $2: on the printed pages:$found"
 }

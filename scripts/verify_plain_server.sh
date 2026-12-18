@@ -15,6 +15,7 @@
 #      keeps the raw text; the gap register's line on that refusal prints without it. B10: the strip removed, caught.
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 . scripts/lib/hypothesis.sh
@@ -59,12 +60,12 @@ rj() { node -e "const b=require('$W/r.json'); console.log($1)"; }
 said() { node -e "try{const b=require('$W/r.json');console.log(b.message!==undefined?b.message:JSON.stringify(b))}catch{console.log('')}"; }
 expect() {  # METHOD PATH BODY STATUS LABEL [SUBSTRING]
   req "$1" "$2" "$3"; local m; m="$(said)"
-  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | grep -qF -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 300)"; fi
+  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | has -F -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 300)"; fi
 }
 # As lvrf_app, the actor set, in a transaction that is always rolled back.
 sqlrefused() {  # LABEL SQL NEEDLE
   local out; out="$(printf "BEGIN;\nSET LOCAL ROLE lvrf_app;\nSELECT set_config('lvrf.actor_person_id', '%s', true);\n%s;\nROLLBACK;\n" "$S" "$2" | psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
-  printf '%s' "$out" | grep -qF -- "$3" && ok "$1 → refused by the database: \"$3\"" || bad "$1: not refused as expected: $(printf '%s' "$out" | tail -2)"
+  printf '%s' "$out" | has -F -- "$3" && ok "$1 → refused by the database: \"$3\"" || bad "$1: not refused as expected: $(printf '%s' "$out" | tail -2)"
 }
 sqlaccepted() {  # SQL
   printf "BEGIN;\nSET LOCAL ROLE lvrf_app;\nSELECT set_config('lvrf.actor_person_id', '%s', true);\n%s;\nSELECT 'ACCEPTED';\nROLLBACK;\n" "$S" "$1" | psql -X -q -At -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 | grep -E 'ACCEPTED|ERROR' | head -1 || true
@@ -85,12 +86,14 @@ reharden() {
   psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/hardening.sql > "$W/hard2.log" 2>&1 && [ "$(trig)" = "237" ] \
     && ok "  ...hardening.sql re-applied: every function as declared, 237 triggers" || bad "  ...re-harden: $(grep -m2 ERROR "$W/hard2.log")"
 }
-edit() { python3 - "$1" "$2" "$3" <<'PY'
+edit() { local _tok; _tok="$(served_token "$1")"; python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) == 1, a; open(p, 'w').write(s.replace(a, b))
 PY
+  local _rc=$?; [ "$_rc" = 0 ] || return "$_rc"
+  served_wait "$1" "$_tok" || true
 }
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; sleep 3; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 start_server() {
   LVRF_PUBLIC_ORIGIN="http://localhost:$VITE_PORT" NODE_ENV=development LVRF_ALLOW_ACTOR_HEADER=1 DATABASE_URL="$VERIFY_URL" PORT="$PORT" npx tsx server/index.ts > "$W/server.log" 2>&1 &
   for _ in $(seq 1 60); do curl -s -o /dev/null "$BASE/api/health" && return 0; sleep 0.5; done; return 1
@@ -154,7 +157,7 @@ psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/ownership.sql > /dev/null 2>
   && ok "hardened (0 ERROR lines)" || { bad "hardening: $(grep -m2 ERROR "$W/hard.log")"; exit 1; }
 [ "$(trig)" = "237" ] && ok "237 triggers (§43 section 40: +4) (§30 adds none; §32 section 38: +2)" || bad "triggers: $(trig)"
 DRIFT="$(DATABASE_URL="$VERIFY_URL" node scripts/check_schema_drift.mjs 2>&1 | tail -1)"
-printf '%s' "$DRIFT" | grep -q "schema drift: none (journal 58 migrations, newest 0057_s43_catalog" && ok "drift: none" || bad "drift: $DRIFT"
+printf '%s' "$DRIFT" | has "schema drift: none (journal 58 migrations, newest 0057_s43_catalog" && ok "drift: none" || bad "drift: $DRIFT"
 [ "$(q "SELECT md5(string_agg(md5(r::text), '' ORDER BY id)) FROM value_runs r")" = "$RUNS0" ] && ok "every run byte-identical after hardening" || bad "a run changed"
 git show 467f888:db/hardening.sql > "$W/hard_old.sql"
 python3 - "$W/hard_old.sql" db/hardening.sql > "$W/changed.txt" <<'PY'
@@ -167,7 +170,7 @@ a, b = fns(sys.argv[1]), fns(sys.argv[2])
 for k in sorted(b):
     if a.get(k) != b[k]: print(k, a.get(k, '-'), b[k])
 PY
-NCH="$(grep -c . "$W/changed.txt")"
+NCH="$(grep -c . "$W/changed.txt" || true)"
 MISM=0; while read -r fn old new; do [ "$(q "SELECT md5(prosrc) FROM pg_proc WHERE proname = '$fn'")" = "$new" ] || MISM=$((MISM + 1)); done < "$W/changed.txt"
 [ "$NCH" -gt 0 ] && [ "$MISM" = "0" ] && ok "$NCH functions change, each md5(prosrc) on the clone as computed (listed in $OUT/changed_functions.txt)" || bad "changed functions: $NCH, mismatched $MISM"
 cp "$W/changed.txt" "$OUT/changed_functions.txt"
@@ -189,11 +192,11 @@ expect POST "/api/value-outcomes/$O/evidence" "$(J kind system_export provenance
 screen_checks() {  # TAG -> passes when both responses and the gap line are free of the prefix
   local tag="$1"
   req POST "/api/value-outcomes/$O/measure" "$(J actual_value 1.1 actual_measured_at 2026-11-01T12:00:00Z)"; M1="$(said)"
-  [ "$CODE" = "422" ] && [ "${M1#LVRF:}" = "$M1" ] && printf '%s' "$M1" | grep -q "^No attribution method was stated at commit" && ok "$tag: a refused measurement reads \"${M1:0:70}…\" (422, no prefix)" || bad "$tag: measurement: $CODE $M1"
+  [ "$CODE" = "422" ] && [ "${M1#LVRF:}" = "$M1" ] && printf '%s' "$M1" | has "^No attribution method was stated at commit" && ok "$tag: a refused measurement reads \"${M1:0:70}…\" (422, no prefix)" || bad "$tag: measurement: $CODE $M1"
   LVRF_RAW_CURL=1 req POST "/api/value-outcomes/$O2/evidence" "$(J about account kind system_export provenance 'Fixture source for: K30 AI extract (not a source)' summary 'K30 TRIR by an AI tool (fixture)' supports actual confidence medium ai_sourced true research_query 'K30 TRIR' query_as_executed 'K30 TRIR FY26' research_tool 'Verification tool' simulated false evidence_form quote quote_text 'Verification fixture quote, not a source.' how_read 'Verification fixture: read from the fixture quote as written.')"; M2="$(said)"
-  [ "$CODE" = "422" ] && [ "${M2#LVRF:}" = "$M2" ] && printf '%s' "$M2" | grep -q "^AI-sourced evidence may not support a measured actual" && ok "$tag: a refused AI-sourced actual reads \"${M2:0:60}…\" (422, no prefix)" || bad "$tag: AI actual: $CODE $M2"
+  [ "$CODE" = "422" ] && [ "${M2#LVRF:}" = "$M2" ] && printf '%s' "$M2" | has "^AI-sourced evidence may not support a measured actual" && ok "$tag: a refused AI-sourced actual reads \"${M2:0:60}…\" (422, no prefix)" || bad "$tag: AI actual: $CODE $M2"
   req GET "/api/value-outcomes/$O2/gaps"; G="$(rj "JSON.stringify((b.gaps ?? b).filter?.(g => g.refusal_message).map(g => g.refusal_message) ?? [])")"
-  printf '%s' "$G" | grep -q "AI-sourced evidence may not support a measured actual" && ! printf '%s' "$G" | grep -q '"LVRF:' && ok "$tag: the gap register's line on that refusal prints without the prefix" || bad "$tag: gaps: $(head -c 300 "$W/r.json")"
+  printf '%s' "$G" | has "AI-sourced evidence may not support a measured actual" && ! printf '%s' "$G" | has '"LVRF:' && ok "$tag: the gap register's line on that refusal prints without the prefix" || bad "$tag: gaps: $(head -c 300 "$W/r.json")"
 }
 screen_checks D4
 [ "$(q "SELECT count(*) FROM refusals WHERE value_outcome_id = '$O2' AND message LIKE 'LVRF: AI-sourced evidence may not support a measured actual.%'")" -ge 1 ] && ok "  ...refusals keeps the raw text, prefix and all (D4: the record unchanged)" || bad "  ...refusals: $(q "SELECT message FROM refusals WHERE value_outcome_id = '$O' ORDER BY refused_at DESC LIMIT 1")"
@@ -219,9 +222,9 @@ BM="$(q "SELECT business_metric_id FROM value_outcomes WHERE id = '$O'")"; EV0="
 raised() {  # LABEL SQL NEEDLE(raw, after the prefix) [ACTOR] -> the raw message and its on-screen form both checked
   local out; out="$(printf "BEGIN;\nSET LOCAL ROLE lvrf_app;\nSELECT set_config('lvrf.actor_person_id', '%s', true);\n%s;\nROLLBACK;\n" "${4:-$S}" "$2" | psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
   local raw; raw="$(printf '%s' "$out" | grep -m1 -o 'ERROR:  .*' | sed 's/^ERROR:  //')"
-  if printf '%s' "$raw" | grep -qF -- "$3"; then
+  if printf '%s' "$raw" | has -F -- "$3"; then
     local scr; scr="$(SM "$raw")"
-    if [ "${scr#LVRF:}" = "$scr" ] && ! printf '%s' "$scr" | grep -qiE '\btenants?\b'; then ok "$1: \"$scr\""; else bad "$1: on screen \"$scr\""; fi
+    if [ "${scr#LVRF:}" = "$scr" ] && ! printf '%s' "$scr" | has -iE '\btenants?\b'; then ok "$1: \"$scr\""; else bad "$1: on screen \"$scr\""; fi
   else bad "$1: raised \"$raw\", wanted \"$3\""; fi
 }
 raised "the account (executive_summaries)" "INSERT INTO executive_summaries (tenant_id, institution_id, lens, body, author_person_id, drafted_with_ai) VALUES ('$TEN', '$IX', 'cfo', 'A summary for another company''s account, long enough.', '$S', false)" "the account $IX is not one of your company's accounts."
@@ -260,7 +263,7 @@ gone_shape() {  # LABEL CONSTRAINT ROW_JSON UPDATE_SET NEEDLE
   local id=aaaaaaaa-0000-4000-8000-000000000030 out raw
   out="$(printf "BEGIN;\nALTER TABLE evidence DROP CONSTRAINT %s;\nSET LOCAL session_replication_role = replica;\nINSERT INTO evidence SELECT (jsonb_populate_record(NULL::evidence, to_jsonb(e) || jsonb_build_object('id', '%s') || '%s'::jsonb)).* FROM evidence e WHERE e.id = '%s';\nSET LOCAL session_replication_role = origin;\nSET LOCAL ROLE lvrf_app;\nSELECT set_config('lvrf.actor_person_id', '%s', true);\nUPDATE evidence SET %s WHERE id = '%s';\nROLLBACK;\n" "$2" "$id" "$3" "$EV0" "$X" "$4" "$id" | psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
   raw="$(printf '%s' "$out" | grep -m1 -o 'ERROR:  .*' | sed 's/^ERROR:  //')"
-  printf '%s' "$raw" | grep -qF -- "$5" && ok "$1: \"$(SM "$raw")\"" || bad "$1: raised \"$raw\""
+  printf '%s' "$raw" | has -F -- "$5" && ok "$1: \"$(SM "$raw")\"" || bad "$1: raised \"$raw\""
   [ "$(q "SELECT count(*) FROM pg_constraint WHERE conname = '$2' AND convalidated")" = "1" ] && ok "  ...$2 is back, validated (the drop rolled back with the rest)" || bad "  ...$2 is not back"
 }
 gone_shape "what a row from before is about, by X (evidence)" evidence_about_stated '{"about_institution_id": null, "about_other_party": null}' "about_institution_id = institution_id" "only the steward states what a row from before this field is about."

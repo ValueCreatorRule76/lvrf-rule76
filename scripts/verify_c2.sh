@@ -27,6 +27,7 @@
 #   B7  (C2b) the run-page correction re-offering a corrected link: the shared run's check catches it
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 . scripts/lib/customer_side.sh
@@ -79,16 +80,19 @@ said() { node -e "try{const b=require('$W/r.json');console.log(b.message!==undef
 expect() {  # METHOD PATH BODY STATUS LABEL [SUBSTRING] [ACTOR]
   req "$1" "$2" "$3" "${7:-$S}"
   local m; m="$(said)"
-  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | grep -qF -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 400)"; fi
+  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | has -F -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 400)"; fi
 }
 J() { node -e 'const a=process.argv.slice(1);const o={};for(let i=0;i<a.length;i+=2){let v=a[i+1];try{if(/^[\[{]|^-?\d+(\.\d+)?$|^(true|false|null)$/.test(v))v=JSON.parse(v)}catch{}o[a[i]]=v}console.log(JSON.stringify(o))' "$@"; }
 edit() {  # FILE OLD NEW
+  local _tok; _tok="$(served_token "$1")"
   python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) == 1, a; open(p, 'w').write(s.replace(a, b))
 PY
+  local _rc=$?; [ "$_rc" = 0 ] || return "$_rc"
+  served_wait "$1" "$_tok" || true
 }
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 trig() { q "SELECT count(DISTINCT t.tgname) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND NOT t.tgisinternal"; }
 pre_c3() {  # the pre-C3 code itself, for sealing runs under model 1.0.0
   git show "$PRE_C3:$PRODUCE" > "$PRODUCE"; git show "$PRE_C3:$MODELF" > "$MODELF"; stop_server; start_server
@@ -118,16 +122,16 @@ migrate_clone "$VERIFY_DB" > "$W/migrate.log" 2>&1 && ok "migrated (0042_c2_supp
 psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/hardening.sql > "$W/hard.log" 2>&1 && ok "hardened" || { bad "hardening: $(grep -m2 ERROR "$W/hard.log")"; exit 1; }
 [ "$(trig)" = "237" ] && ok "237 triggers (§43 section 40: +4) (S7b section 39: +4) (§32 section 38: +2) (S4 section 37: +1) (S2 section 36: +16) (S1 section 35: +1) (B4 section 34: +5) (B3 section 33: +18) by pg_trigger (C3 section 28: +9; C3b section 29: +5; 0042 adds none)" || bad "triggers: $(trig)"
 DRIFT="$(DATABASE_URL="$VERIFY_URL" node scripts/check_schema_drift.mjs 2>&1 | tail -1)"
-printf '%s' "$DRIFT" | grep -q "schema drift: none" && ok "drift: none after 0042 ($DRIFT)" || bad "drift: $DRIFT"
+printf '%s' "$DRIFT" | has "schema drift: none" && ok "drift: none after 0042 ($DRIFT)" || bad "drift: $DRIFT"
 PLAIN="$(DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_plain_refusals.ts 2>&1 | tail -1)"
-printf '%s' "$PLAIN" | grep -qE "^[0-9]+ CHECKs in the database: [0-9]+ with a plain sentence, 0 without; 0 stale" && ok "every CHECK has its plain sentence ($PLAIN)" || bad "plain sentences: $PLAIN"
+printf '%s' "$PLAIN" | has -E "^[0-9]+ CHECKs in the database: [0-9]+ with a plain sentence, 0 without; 0 stale" && ok "every CHECK has its plain sentence ($PLAIN)" || bad "plain sentences: $PLAIN"
 [ "$(q "SELECT count(*) || '|' || coalesce(string_agg(supports || ':' || n, ',' ORDER BY supports), '') FROM (SELECT supports, count(*) n FROM value_outcome_evidence GROUP BY 1) x")" = "$LINKS0" ] \
   && ok "0042 orphans nothing: every link kept, with its supports ($LINKS0)" || bad "links after 0042"
 [ "$(q "SELECT count(*) || '|' || coalesce(string_agg(md5((to_jsonb(e) - 'kind' - 'points_not_credited' - 'figure_finding_id')::text), '' ORDER BY id), '') FROM run_errata e")" = "$ERR0" ] && ok "  ...every erratum unchanged (${ERR0%%|*}; compared without the new columns of 0043 and 0044), each passing run_errata_recompute_complete" || bad "  ...errata changed"
 [ "$(q "SELECT count(*) FILTER (WHERE kind = 'link_correction' AND points_not_credited IS NOT NULL) FROM run_errata")" = "0" ] && ok "  ...and 0043 reads each one as a link correction, with no points" || bad "  ...0043 kind/points: $(q "SELECT kind, points_not_credited FROM run_errata")"
 [ "$(q "SELECT md5(string_agg(md5(r::text), '' ORDER BY id)) FROM value_runs r")" = "$RUNS0" ] && ok "  ...every run byte-identical" || bad "  ...a run changed"
 for c in run_errata_scores_in_range run_errata_bands_known run_errata_recompute_complete; do
-  printf '%s' "$(q "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = '$c'")" | grep -q "IS NULL" && ok "$c names NULL explicitly (every term definite)" || bad "$c: $(q "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = '$c'")"
+  printf '%s' "$(q "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = '$c'")" | has "IS NULL" && ok "$c names NULL explicitly (every term definite)" || bad "$c: $(q "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = '$c'")"
 done
 
 step "4. Fixtures and the server"
@@ -236,7 +240,7 @@ seal "$ENG_C" "C run 1"; R_C1="$RUN"
 [ "$(q "SELECT string_agg(x->>'supports', ',' ORDER BY x->>'supports') FROM value_runs r, jsonb_array_elements(r.payload->'evidence') x WHERE r.id = '$R_C1' AND x->>'kind' = 'attestation'")" = "target_commitment,verification" ] \
   && ok "the run seals them as target_commitment and verification" || bad "C sealed: $(q "SELECT payload->'evidence' FROM value_runs WHERE id = '$R_C1'")"
 FAC_C="$(q "SELECT string_agg(f->>'factor' || '=' || (f->>'earned'), ',' ORDER BY f->>'factor') FROM value_runs r, jsonb_array_elements(r.payload->'confidence'->'factors') f WHERE r.id = '$R_C1'")"
-printf '%s' "$FAC_C" | grep -q "actual_evidence_verified=0" && printf '%s' "$FAC_C" | grep -q "impact_basis_evidenced=10" \
+printf '%s' "$FAC_C" | has "actual_evidence_verified=0" && printf '%s' "$FAC_C" | has "impact_basis_evidenced=10" \
   && ok "  ...and neither earns credit here: the actual factor 0 (its only actual evidence unverified), the impact basis 10 (no currency claimed); step 7 shows it with verified attestations" || bad "  ...factors: $FAC_C"
 INST="$INST_AB"; OWNER="$OWNER_AB"; VERIFIER="$VERIFIER_AB"
 
@@ -263,7 +267,7 @@ MOD="$(npx tsx "$W/model.ts" 2>&1 | tail -1)"
 # B3 — factor 4 grading target_commitment.
 edit "$MODELF" "    const basisEvidence = input.evidence.filter((e) => e.supports === 'impact_basis');" "    const basisEvidence = input.evidence.filter((e) => e.supports === 'impact_basis' || e.supports === 'target_commitment');"
 MOD3="$(npx tsx "$W/model.ts" 2>&1 | tail -1)"
-printf '%s' "$MOD3" | grep -q '"same_250000":false' && ok "B3: factor 4 grading target_commitment → caught: with a currency figure claimed, the commitment's attestation changes factor 4" || bad "B3: not caught: $MOD3"
+printf '%s' "$MOD3" | has '"same_250000":false' && ok "B3: factor 4 grading target_commitment → caught: with a currency figure claimed, the commitment's attestation changes factor 4" || bad "B3: not caught: $MOD3"
 restore "$MODELF"
 
 step "8. The dry run: read-only, its count and recomputes against the script's own"
@@ -279,10 +283,10 @@ for r in "$R_A1" "$R_A2"; do
     // The independent computation: the attestation fed only factor 4, which was full with no currency claimed, so moving it changes nothing.
     const p = JSON.parse(require("fs").readFileSync(0, "utf8")); const f4 = p.confidence.factors.find((f) => f.factor === "impact_basis_evidenced");
     console.log(p.claimedCurrencyImpact == null && Number(f4.earned) === Number(f4.weight) ? `sealed ${p.confidence.score} / 100 · ${p.confidence.band} (model ${p.confidence.modelVersion}) · recomputed ${p.confidence.score} / 100 · ${p.confidence.band}` : "cannot");')"
-  printf '%s' "$LINE" | grep -qF "$WANT" && ok "the dry run lists $(q "SELECT 'run ' || run_number FROM value_runs WHERE id = '$r'") of A: \"$WANT\", as the script computes it" || bad "dry run, A: $LINE (want $WANT)"
+  printf '%s' "$LINE" | has -F "$WANT" && ok "the dry run lists $(q "SELECT 'run ' || run_number FROM value_runs WHERE id = '$r'") of A: \"$WANT\", as the script computes it" || bad "dry run, A: $LINE (want $WANT)"
 done
 LINE_B="$(grep -F " · $R_B1 · " "$W/dry.txt" || true)"
-printf '%s' "$LINE_B" | grep -qF "NOT RECOMPUTED: this run's seal does not carry who attested its attested evidence" \
+printf '%s' "$LINE_B" | has -F "NOT RECOMPUTED: this run's seal does not carry who attested its attested evidence" \
   && ok "the dry run lists B's run as not recomputed: its seal does not carry the attester (as Curia runs 17–21)" || bad "dry run, B: $LINE_B"
 [ "$(grep -c "^  RUN C2 engagement" "$W/dry.txt")" = "5" ] && ok "  ...five fixture runs listed (A's two, B's, and E's two, for C2b), and not C's (sealed as the commitment and the verification)" || bad "  ...fixture runs listed: $(grep -c "^  RUN C2 engagement" "$W/dry.txt")"
 grep -q "Nothing written.$" "$W/dry.txt" && ok "  ...it ends \"Nothing written.\"" || bad "  ...$(tail -1 "$W/dry.txt")"
@@ -290,7 +294,7 @@ grep -q "Nothing written.$" "$W/dry.txt" && ok "  ...it ends \"Nothing written.\
 edit "$REPORT" "await client.query('BEGIN READ ONLY');" "await client.query('BEGIN READ ONLY');
 await client.query('UPDATE value_runs SET payload = payload WHERE false');"
 SNAP2="$(SNAP)"; B4OUT="$(DRY || true)"; SNAP3="$(SNAP)"
-printf '%s' "$B4OUT" | grep -q "read-only transaction" && [ "$SNAP2" = "$SNAP3" ] && ok "B4: the dry run writing → refused (\"cannot execute UPDATE in a read-only transaction\"), nothing written" || bad "B4: $(printf '%s' "$B4OUT" | grep -m1 -i error) ($SNAP2 → $SNAP3)"
+printf '%s' "$B4OUT" | has "read-only transaction" && [ "$SNAP2" = "$SNAP3" ] && ok "B4: the dry run writing → refused (\"cannot execute UPDATE in a read-only transaction\"), nothing written" || bad "B4: $(printf '%s' "$B4OUT" | grep -m1 -i error) ($SNAP2 → $SNAP3)"
 restore "$REPORT"
 
 step "9. The correction, through the route, with its act (C2 ruling 3)"
@@ -321,9 +325,9 @@ SEALED_B="$(q "SELECT confidence_score::numeric::int FROM value_runs WHERE id = 
 [ "$(q "SELECT (recomputed_score IS NULL) || '|' || (recomputed_band IS NULL) || '|' || model_version || '|' || sealed_score::numeric::int FROM run_errata WHERE id = '$E_B1'")" = "true|true|1.0.0|$SEALED_B" ] \
   && ok "  ...not recomputed: no score and no band, the model it was sealed under kept (1.0.0), the sealed $SEALED_B" || bad "  ...B1: $(q "SELECT recomputed_score, recomputed_band, model_version FROM run_errata WHERE id = '$E_B1'")"
 M_B="$(q "SELECT recompute_method FROM run_errata WHERE id = '$E_B1'")"
-printf '%s' "$M_B" | grep -qF "Not recomputed: this run's seal does not carry who attested its attested evidence, so \"Is the baseline" \
+printf '%s' "$M_B" | has -F "Not recomputed: this run's seal does not carry who attested its attested evidence, so \"Is the baseline" \
   && ok "  ...the method says why, for this run: the seal does not carry the attester, naming the factor it cannot reproduce" || bad "  ...method: $M_B"
-printf '%s' "$M_B" | grep -qF "it could feed only the sealed factor asking \"Is the currency figure's derivation stated and supported?\", sealed at 10 of 10: \"No currency figure claimed — nothing to substantiate.\"" \
+printf '%s' "$M_B" | has -F "it could feed only the sealed factor asking \"Is the currency figure's derivation stated and supported?\", sealed at 10 of 10: \"No currency figure claimed — nothing to substantiate.\"" \
   && ok "  ...and quotes from the seal the one factor the item could feed and its sealed value (Brad's condition 1)" || bad "  ...factor line: $M_B"
 # The other reason, specific: a run that sealed no model version (A run 2's own payload, without it).
 cat > "$W/nomodel.ts" <<TS
@@ -334,12 +338,12 @@ const r = recomputeWithCorrection(p, m, 'target_commitment');
 console.log(JSON.stringify(r.ok ? 'ok' : [Boolean(r.notRecomputed), r.modelVersion, r.method]));
 TS
 NM="$(npx tsx "$W/nomodel.ts" "$(q "SELECT payload FROM value_runs WHERE id = '$R_A2'")" "$(q "SELECT json_build_object('kind', kind, 'summary', summary, 'provenance', provenance) FROM evidence WHERE id = '$ATT_A'")" 2>&1 | tail -1)"
-printf '%s' "$NM" | grep -qF '[true,null,"Not recomputed: this run sealed no model version, so the model it was sealed with cannot be named' && printf '%s' "$NM" | grep -qF 'it could feed only the sealed factor asking' \
+printf '%s' "$NM" | has -F '[true,null,"Not recomputed: this run sealed no model version, so the model it was sealed with cannot be named' && printf '%s' "$NM" | has -F 'it could feed only the sealed factor asking' \
   && ok "a run that sealed no model version (as Curia runs 13–16): not recomputed, saying so, the model left empty, the seal's factor quoted" || bad "no model: $NM"
 # B6 — the not-recomputed erratum without the seal's factor line.
 edit "$RECOMP" "    method: \`Not recomputed: \${why}\${fedLine} The sealed run is unchanged.\`," "    method: \`Not recomputed: \${why} The sealed run is unchanged.\`,"
 NM6="$(npx tsx "$W/nomodel.ts" "$(q "SELECT payload FROM value_runs WHERE id = '$R_A2'")" "$(q "SELECT json_build_object('kind', kind, 'summary', summary, 'provenance', provenance) FROM evidence WHERE id = '$ATT_A'")" 2>&1 | tail -1)"
-printf '%s' "$NM6" | grep -qF 'it could feed only the sealed factor asking' && bad "B6: not caught" || ok "B6: the factor line dropped → caught: the method no longer quotes the seal's factor"
+printf '%s' "$NM6" | has -F 'it could feed only the sealed factor asking' && bad "B6: not caught" || ok "B6: the factor line dropped → caught: the method no longer quotes the seal's factor"
 restore "$RECOMP"
 expect GET "/api/runs/$R_B1" "" 200 "GET B's run"
 [ "$(rj "String(b.errata.find(x=>x.id==='$E_B1').recomputed_score)+'|'+String(b.errata.find(x=>x.id==='$E_B1').recomputed_band)+'|'+b.errata.find(x=>x.id==='$E_B1').recompute_method.startsWith('Not recomputed: ')")" = "null|null|true" ] && ok "  ...it carries the erratum, not recomputed" || bad "  ...$(rj "JSON.stringify(b.errata)")"
@@ -353,13 +357,13 @@ expect POST "/api/value-outcomes/$O_D/commit" "$(COMMIT D)" 422 "B1: the CHECK w
 q "ALTER TABLE value_outcome_evidence DROP CONSTRAINT value_outcome_evidence_supports_known" > /dev/null
 q "ALTER TABLE value_outcome_evidence ADD CONSTRAINT value_outcome_evidence_supports_known CHECK (supports IN ('baseline', 'actual', 'impact_basis', 'target_commitment', 'verification'))" > /dev/null
 DRIFT2="$(DATABASE_URL="$VERIFY_URL" node scripts/check_schema_drift.mjs 2>&1 | tail -1)"
-printf '%s' "$DRIFT2" | grep -q "schema drift: none" && ok "  ...the CHECK restored: drift none" || bad "  ...drift after B1: $DRIFT2"
+printf '%s' "$DRIFT2" | has "schema drift: none" && ok "  ...the CHECK restored: drift none" || bad "  ...drift after B1: $DRIFT2"
 expect POST "/api/value-outcomes/$O_D/commit" "$(COMMIT D)" 201 "  ...and commit succeeds again"
 
 step "11. The seals: every run hashes; the fixture runs byte-identical after the corrections and errata"
 HASH1="$(DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_run_hashes.ts 2>&1 | tail -1)"
 RUNS1="$(q "SELECT count(*) FROM value_runs")"
-printf '%s' "$HASH1" | grep -qE "^$RUNS1 runs: recompute matches $RUNS1, differs 0; embedded payloadHash matches $RUNS1, differs 0" && ok "check_run_hashes: $HASH1" || bad "hashes: $HASH1"
+printf '%s' "$HASH1" | has -E "^$RUNS1 runs: recompute matches $RUNS1, differs 0; embedded payloadHash matches $RUNS1, differs 0" && ok "check_run_hashes: $HASH1" || bad "hashes: $HASH1"
 
 step "12. The display: the walk, the POV and the run page; the erratum not recomputed, on screen and in print"
 (cd client && LVRF_API_PROXY="$BASE" npx vite --port "$VITE_PORT" --strictPort > "$W/vite.log" 2>&1) & VITE_PID=$!
@@ -379,10 +383,10 @@ if [ -f "$SHOTS/c2_run_b1.pdf" ]; then
   NP="$(pdfinfo "$SHOTS/c2_run_b1.pdf" | awk '/^Pages:/{print $2}')"; MISS=""
   for p in $(seq 1 "$NP"); do
     flat="$(pdftotext -f "$p" -l "$p" "$SHOTS/c2_run_b1.pdf" - 2>/dev/null | tr -d '[:space:]')"
-    printf '%s' "$flat" | grep -qF "ERRATUM:notrecomputed(sealed$SEALED_B/100).Fulltextonpage1." || MISS="$MISS p$p"
-    printf '%s' "$flat" | grep -qF "UNVERIFIED—thisrun'soutcomehasnoverifiedactual" || MISS="$MISS p$p:disclosure"
+    printf '%s' "$flat" | has -F "ERRATUM:notrecomputed(sealed$SEALED_B/100).Fulltextonpage1." || MISS="$MISS p$p"
+    printf '%s' "$flat" | has -F "UNVERIFIED—thisrun'soutcomehasnoverifiedactual" || MISS="$MISS p$p:disclosure"
   done
-  printf '%s' "$(pdftotext -f 1 -l 1 "$SHOTS/c2_run_b1.pdf" - | tr -d '[:space:]')" | grep -qF "Notrecomputed:thisrun'ssealdoesnotcarrywhoattesteditsattestedevidence" || MISS="$MISS p1:full"
+  printf '%s' "$(pdftotext -f 1 -l 1 "$SHOTS/c2_run_b1.pdf" - | tr -d '[:space:]')" | has -F "Notrecomputed:thisrun'ssealdoesnotcarrywhoattesteditsattestedevidence" || MISS="$MISS p1:full"
   [ -z "$MISS" ] && ok "B's run printed ($NP pages): every page's header reads \"ERRATUM: not recomputed (sealed $SEALED_B / 100). Full text on page 1.\" beside the disclosure; page 1 the full reason" || bad "B's run printed: missing$MISS"
 else bad "B's run: no PDF printed"; fi
 

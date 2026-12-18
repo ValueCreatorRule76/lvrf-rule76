@@ -21,6 +21,7 @@
 #   B6   the frozen move's guard loosened: a withdrawn link from long ago could come back, so its "now" is what stops it
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 . scripts/lib/hypothesis.sh  # S1 (§20, D4): a hypothesis before every produce
@@ -73,20 +74,23 @@ said() { node -e "try{const b=require('$W/r.json');console.log(b.message!==undef
 expect() {  # METHOD PATH BODY STATUS LABEL [SUBSTRING] [ACTOR]
   req "$1" "$2" "$3" "${7:-$S}"
   local m; m="$(said)"
-  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | grep -qF -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 400)"; fi
+  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | has -F -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 400)"; fi
 }
 J() { node -e 'const a=process.argv.slice(1);const o={};for(let i=0;i<a.length;i+=2){let v=a[i+1];try{if(/^[\[{]|^-?\d+(\.\d+)?$|^(true|false|null)$/.test(v))v=JSON.parse(v)}catch{}o[a[i]]=v}console.log(JSON.stringify(o))' "$@"; }
 edit() {  # FILE OLD NEW
+  local _tok; _tok="$(served_token "$1")"
   python3 - "$1" "$2" "$3" <<'PY'
 import sys; p, a, b = sys.argv[1:4]; s = open(p).read()
 assert s.count(a) == 1, a; open(p, 'w').write(s.replace(a, b))
 PY
+  local _rc=$?; [ "$_rc" = 0 ] || return "$_rc"
+  served_wait "$1" "$_tok" || true
 }
-restore() { cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; }
+restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").orig" "$1"; cmp -s "$W/$(basename "$1").orig" "$1" && ok "  ...$1 restored byte-identical" || bad "  ...$1 restore differs"; served_wait "$1" "$_tok" || true; }
 trig() { q "SELECT count(DISTINCT t.tgname) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND NOT t.tgisinternal"; }
 sqlrefused() {  # LABEL SQL EXPECTED_SUBSTRING [ACTOR]
   local out; out="$(printf "BEGIN;\nSELECT set_config('lvrf.actor_person_id', '%s', true);\n%s;\nROLLBACK;\n" "${4:-$S}" "$2" | psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
-  printf '%s' "$out" | grep -qF -- "$3" && ok "$1 → refused: \"$3\"" || bad "$1: not refused as expected: $(printf '%s' "$out" | tail -2)"
+  printf '%s' "$out" | has -F -- "$3" && ok "$1 → refused: \"$3\"" || bad "$1: not refused as expected: $(printf '%s' "$out" | tail -2)"
 }
 sqlcommit() {  # SQL — kept on the clone, under the steward
   printf "BEGIN;\nSELECT set_config('lvrf.actor_person_id', '%s', true);\n%s;\nSELECT 'ACCEPTED';\nCOMMIT;\n" "$S" "$1" | psql -X -q -At -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 | grep -E 'ACCEPTED|ERROR' | head -1
@@ -113,7 +117,7 @@ reharden() {
 appq() { PGOPTIONS="-c default_transaction_read_only=off" psql "$VERIFY_URL" -X -q -v ON_ERROR_STOP=1 "$@"; }
 sqlapp() {  # LABEL SQL EXPECTED_SUBSTRING — as lvrf_app, the role the API runs as
   local out; out="$(printf "BEGIN;\nSELECT set_config('lvrf.actor_person_id', '%s', true);\n%s;\nROLLBACK;\n" "$S" "$2" | appq 2>&1 || true)"
-  printf '%s' "$out" | grep -qF -- "$3" && ok "$1 → refused" || bad "$1: not refused: $(printf '%s' "$out" | tail -1)"
+  printf '%s' "$out" | has -F -- "$3" && ok "$1 → refused" || bad "$1: not refused: $(printf '%s' "$out" | tail -1)"
 }
 raw() { LVRF_RAW_CURL=1 expect "$@"; }
 
@@ -240,7 +244,7 @@ edit "$ABOUT" "  const [choice, setChoice] = useState('');
   const other"
 sleep 5
 cw aboutprefilled
-restore "$ABOUT"; sleep 5
+restore "$ABOUT"
 
 step "7. The dry run (L52, 3): writes nothing, and says what happens"
 DR=/api/evidence/supersession-batch/dry-run; SB=/api/evidence/supersession-batch
@@ -273,7 +277,7 @@ expect POST "$DR" "$BODY" 403 "X runs the dry run" "steward" "$X"
 expect POST "$DR" '{"items":[]}' 422 "no rows" "at least one row"
 expect POST "$DR" "{\"items\":[$(IT "$RC" "$SK"),$(IT "$RC" "$SK")]}" 422 "a row twice" "each row once"
 expect POST "$DR" "{\"items\":[$(IT "$LEGR" "$SK" noreading)]}" 200 "a legacy row with no reading"
-[ "$(rj "b.can_submit")" = "false" ] && printf '%s' "$(ROW "$LEGR" ".blockers[0]")" | grep -q "records no reading" && ok "  ...stopped: a new row must record its reading (L52-D5)" || bad "  ...$(ROW "$RC" ".blockers")"
+[ "$(rj "b.can_submit")" = "false" ] && printf '%s' "$(ROW "$LEGR" ".blockers[0]")" | has "records no reading" && ok "  ...stopped: a new row must record its reading (L52-D5)" || bad "  ...$(ROW "$RC" ".blockers")"
 expect POST "$DR" "$BODY" 200 "the dry run"
 [ "$(rj b.can_submit)|$(rj b.count)" = "true|6" ] && ok "  ...4 rows and 2 errata to write, nothing stopping them" || bad "  ...$(rj "JSON.stringify(b.rows.map(r=>r.blockers))")"
 HASH="$(rj b.plan_hash)"
@@ -311,17 +315,17 @@ fi
 FACTED="$(q "SELECT e.id FROM evidence e JOIN institution_facts f ON f.evidence_id = e.id WHERE f.deleted_at IS NULL AND f.superseded_by_id IS NULL AND e.superseded_by_id IS NULL AND NOT e.ai_sourced LIMIT 1")"
 FI="$(q "SELECT institution_id FROM evidence WHERE id = '$FACTED'")"
 expect POST "$DR" "{\"items\":[$(IT "$FACTED" "$PARTY")]}" 200 "a row a current fact rests on"
-printf '%s' "$(rj "b.rows[0].blockers.join()")" | grep -q "fact or entity rests" && ok "  ...stopped, saying why (L52-D9)" || bad "  ...$(rj "JSON.stringify(b.rows[0].blockers)")"
+printf '%s' "$(rj "b.rows[0].blockers.join()")" | has "fact or entity rests" && ok "  ...stopped, saying why (L52-D9)" || bad "  ...$(rj "JSON.stringify(b.rows[0].blockers)")"
 AI="$(q "SELECT e.id FROM evidence e JOIN research_results r ON r.evidence_id = e.id WHERE e.superseded_by_id IS NULL LIMIT 1")"
 expect POST "$DR" "{\"items\":[$(IT "$AI" "$PARTY")]}" 200 "a row from a research result"
-printf '%s' "$(rj "b.rows[0].blockers.join()")" | grep -q "corrected in research" && ok "  ...stopped: research is its path" || bad "  ...$(rj "JSON.stringify(b.rows[0].blockers)")"
+printf '%s' "$(rj "b.rows[0].blockers.join()")" | has "corrected in research" && ok "  ...stopped: research is its path" || bad "  ...$(rj "JSON.stringify(b.rows[0].blockers)")"
 expect POST "$DR" "{\"items\":[$(IT "$R9" "$PARTY")]}" 200 "a live baseline moved to a row about another company"
-printf '%s' "$(rj "b.rows[0].blockers.join()")" | grep -q "needs evidence about that account" && ok "  ...stopped before any guard: the move could not stand" || bad "  ...$(rj "JSON.stringify(b.rows[0].blockers)")"
+printf '%s' "$(rj "b.rows[0].blockers.join()")" | has "needs evidence about that account" && ok "  ...stopped before any guard: the move could not stand" || bad "  ...$(rj "JSON.stringify(b.rows[0].blockers)")"
 fixture "L52 row with a form"; F3="$FX"
 expect POST "$DR" "{\"items\":[$(IT "$F3" '"account"' noreading)]}" 200 "a row with a form, restated as it stands"
-printf '%s' "$(rj "b.rows[0].blockers.join()")" | grep -q "This changes nothing" && ok "  ...stopped: it changes nothing (L52-D6)" || bad "  ...$(rj "JSON.stringify(b.rows[0].blockers)")"
+printf '%s' "$(rj "b.rows[0].blockers.join()")" | has "This changes nothing" && ok "  ...stopped: it changes nothing (L52-D6)" || bad "  ...$(rj "JSON.stringify(b.rows[0].blockers)")"
 expect POST "$DR" "{\"errata\":[{\"erratum_id\":\"$E1\",\"supersession_reason\":\"Verification: nothing new here.\"}]}" 200 "an erratum restated as it stands"
-printf '%s' "$(rj "b.errata[0].blockers.join()")" | grep -q "This changes nothing" && ok "  ...stopped" || bad "  ...$(rj "JSON.stringify(b.errata[0].blockers)")"
+printf '%s' "$(rj "b.errata[0].blockers.join()")" | has "This changes nothing" && ok "  ...stopped" || bad "  ...$(rj "JSON.stringify(b.errata[0].blockers)")"
 expect POST "$DR" "{\"items\":[$(IT "$LEGR9" '"account"')]}" 200 "a legacy row, its about unchanged, with a reading"
 [ "$(rj b.can_submit)" = "true" ] && ok "  ...allowed: the reading is the change" || bad "  ...$(rj "JSON.stringify(b.rows[0].blockers)")"
 S0="$(SNAP)"
@@ -389,7 +393,7 @@ H2="$(rj b.plan_hash)"; [ "$(rj b.can_submit)" = "true" ] && ok "  ...nothing st
 # B9 — the guard reading only one step.
 fnbreak lvrf_evidence_chain "    SELECT e.superseded_by_id FROM evidence e JOIN chain c ON e.id = c.id WHERE e.superseded_by_id IS NOT NULL" "    SELECT e.superseded_by_id FROM evidence e JOIN chain c ON e.id = c.id WHERE e.superseded_by_id IS NOT NULL AND c.id = p_evidence"
 expect POST "$DR" "$ER2" 200 "B9: the chain cut to one step"
-printf '%s' "$(rj "b.errata[0].blockers.join()")" | grep -q "no longer current" && ok "  ...caught: two steps on, the erratum is stopped, so the walk is what carries it" || bad "  ...B9: $(rj "JSON.stringify(b.errata)")"
+printf '%s' "$(rj "b.errata[0].blockers.join()")" | has "no longer current" && ok "  ...caught: two steps on, the erratum is stopped, so the walk is what carries it" || bad "  ...B9: $(rj "JSON.stringify(b.errata)")"
 reharden
 expect POST "$DR" "$ER2" 200 "  ...restored"; H2="$(rj b.plan_hash)"
 expect POST "$SB" "$(node -e 'const b=JSON.parse(process.argv[1]);console.log(JSON.stringify({...b,expected_count:1,plan_hash:process.argv[2],reason:"Verification: an erratum, two steps down the chain."}))' "$ER2" "$H2")" 201 "the erratum superseded, its link two steps on"
@@ -515,10 +519,10 @@ expect POST "/api/industries/$UT/research-prompts" '{}' 201 "  ...and a pack res
 
 step "11. What held"
 DRIFT3="$(DATABASE_URL="$VERIFY_URL" node scripts/check_schema_drift.mjs 2>&1 | tail -1)"
-printf '%s' "$DRIFT3" | grep -q "schema drift: none (journal 58 migrations" && ok "drift: none" || bad "drift: $DRIFT3"
+printf '%s' "$DRIFT3" | has "schema drift: none (journal 58 migrations" && ok "drift: none" || bad "drift: $DRIFT3"
 HASH1="$(DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_run_hashes.ts 2>&1 | tail -1)"
 RUNS1="$(q "SELECT count(*) FROM value_runs")"
-printf '%s' "$HASH1" | grep -qE "^$RUNS1 runs: recompute matches $RUNS1, differs 0; embedded payloadHash matches $RUNS1, differs 0" && ok "check_run_hashes: $HASH1" || bad "hashes: $HASH1"
+printf '%s' "$HASH1" | has -E "^$RUNS1 runs: recompute matches $RUNS1, differs 0; embedded payloadHash matches $RUNS1, differs 0" && ok "check_run_hashes: $HASH1" || bad "hashes: $HASH1"
 [ "$(q "SELECT md5(string_agg(md5(r::text), '' ORDER BY id)) FROM value_runs r WHERE r.source_fixture IS DISTINCT FROM 'l52_fixture'")" = "$RUNS0" ] && ok "every older run byte-identical after all of this" || bad "an older run changed"
 for f in "${EDITED[@]}"; do cmp -s "$W/$(basename "$f").orig" "$f" && ok "$f byte-identical to before the run" || bad "$f differs"; done
 echo "  screenshots: $SHOTS"
