@@ -9104,3 +9104,91 @@ Gate A and fixed.
   7. Curia's snapshots page, printed by Cmd+P: the legend's markers drawn, footer dates whole. Writes nothing.
   8. Curia run 1's value case, Print by the button: writes one `print_request` and its audit row. In the PDF, search for today's date in the footer: it is found. Note the short id.
 - **Gate C** counts exactly those writes (a session, a print request, and an audit row), plus the hardening re-run's manifest rows, and checks every other table against the backup.
+
+## 45. H1, harness (planned 18 Dec 2026, from the 3.1 close-out, block H1; **approved by Brad, 18 Dec 2026, with D1–D6 as recommended and three additions** (the runner graded against main's runner in Test 8; item 5's conversion by a script, kept with its full diff; Test 8's count rule stands as written); branch `h1-harness`; test-only, no deploy; target: Gate A by 24 Dec, and no gate is shortened to meet it)
+
+**Spine stage:** none directly. H1 hardens the checks every slice's `verify` gate rests on.
+
+**Scope:** `scripts/` and docs only. `git diff main..h1-harness` lists nothing under `client/`, `server/` or `db/`. No Gate B or C: nothing deploys.
+
+### 1. What changes
+
+1. **`run_regression.sh` checks the tree** (Brad, 7 Dec 2026).
+   - At start it records HEAD and `git status --porcelain`, and refuses a dirty tree unless each changed path is declared in `LVRF_DECLARED_DIRTY` (D1).
+   - At the end it fails the run if HEAD or the tree differs, naming each file.
+   - It refuses to start if any script that sets `pipefail` still has `| grep -q` (item 5).
+   - From then on, Gate A records say "tree checked by the runner, and by hand".
+2. **`ports.sh` takes the work folder by its real path (`pwd -P`)**, as recorded on 7 Dec 2026.
+   - `verify_port_stops` gains a case: `TMPDIR` with a trailing slash and a listener started by `cd` into `$W`.
+   - A break removes the normalisation and must fail that case.
+3. **A break is walked only once it is served** (Brad, 7 Dec 2026).
+   - `scripts/lib/served.sh`, `await_served FILE EXPECT`: for a client file it fetches the module as Vite serves it and finds the edit there; for a server file, D2.
+   - If the edit is not served within the limit, the break fails as "not applied".
+   - It replaces the fixed sleeps after edits and restores (first count: 42 scripts; the exact list is fixed at build and recorded).
+   - Each break's walk log is kept under its own name, never overwritten.
+4. **The zero-check helper** (Brad, 19 Nov 2026).
+   - `scripts/lib/sections.sh`, `section NAME` / `end_section`: a section that prints no PASS or FAIL line fails.
+   - All 72 `verify_*` scripts and their walks are audited for sections that can end empty; the helper goes into each one found (D3).
+   - `run_regression.sh` also fails a script that exits 0 having printed no PASS line.
+5. **Pipe patterns: all of `65abbb7/pattern_search/FINDINGS.md`**, searched again at the branch's start (first count at HEAD: 392 `| grep -q` lines in 53 files).
+   - The negated checks first (a false PASS): among them `verify_c2.sh:342`, `verify_c3.sh:267`, `verify_catalog.sh:92/98/105`, `verify_record_invariants.sh:42/43` and `step0_act_presence.sh:60/76`.
+   - Then the positive checks, with the repo's `has()`.
+   - Bare `N="$(grep -c …)"` gets `|| true`.
+   - **The conversion is done by a script** (Brad's addition 2), kept in the evidence with its full diff; the Gate A record lists every line it skipped or that was converted by hand, and why.
+   - One break of each kind: a 100 KB producer with the match on line 1, read right.
+6. **The s4 stall** (`s4_walk.mjs`): close each tab at the end; give `send` a limit that fails a check naming the call; print each act's elapsed time.
+7. **`verify_deploy_steps` made deterministic** (Brad, 24 Nov 2026).
+   - The stub API answers only when the test signals it, never on a timer.
+   - In F the signal is never given, so the old script's first try always gets exit 7; in A it is given once the deploy has polled once.
+   - A break that starts the stub already up in F must make F fail.
+8. **Evidence folders keep logs, PDFs, checksums and diffs, not build trees** (Brad, 18 Dec 2026).
+   - After each script, `run_regression.sh` moves its kept files (pdf, png, txt, json, log, diff, out, html) from `NN/tmp/` to `NN/kept/`, paths kept, then removes `tmp/` (D5).
+   - `scripts/lib/seal_evidence.sh DIR` sets files 600 and folders 700, writes `SHA256SUMS`, and refuses a folder holding a Chrome profile, `node_modules`, a compile cache, a worktree or `.git`, naming each.
+9. **`verify_catalog` derives its pre-0057 commit** (Brad, 18 Dec 2026): the first parent of the commit that brought `0057_s43_catalog.sql` into main, `411b50f` (code-identical to `9354d36`; they differ in 4 docs files only). The script asserts the commit has 0056 and lacks 0057; a break that hands it a commit with 0057 must be refused.
+10. **`verify_d1.sh:264`:** the pass message drops "a departure … for Brad", since Brad has ruled (18 Dec 2026).
+
+### 2. Decisions (Brad, 18 Dec 2026: D1–D6 as recommended)
+
+- **D1. A dirty tree at the start:** only exact paths listed in `LVRF_DECLARED_DIRTY` are allowed; anything else refuses.
+- **D2. How a server-file break shows it is served:** the pid listening on the API port changes (tsx watch restarted its child) and health answers, within a limit; otherwise "not applied". No marker route: that would change `server/`.
+- **D3. Zero-check scope:** the runner's "no PASS line" check covers every script; the section helper goes into each section the audit finds can end empty, and the audit list is recorded.
+- **D4. Two commits.** The first: items 1–3, 5's negated lines, and 6–10. The second: 5's positive lines and item 4's adoption. If the second cannot pass Gate A by 24 Dec, it alone moves to early January, and Gate A is rerun in full on the first.
+- **D5. What an evidence folder keeps:** the runner keeps files by extension; the seal helper's refusal catches anything that slips through.
+- **D6. `step0_act_presence.sh`** (a box-side script) is changed in H1; the box gets it at the next deploy's pull.
+
+### 3. Refusal register
+
+No product rule changes, so no row's rule changes. Where a row's proof names a line H1 moves (for example `verify_c2.sh:342`), the proof's location is updated with the same proof, and the Gate A record lists each.
+
+### 4. Walk search
+
+No page changes: no testid or whole-text search. The Gate A record says so.
+
+### 5. Tests (approved by Brad, 18 Dec 2026, with his three additions; copied in full)
+
+1. **`verify_h1.sh` (new), on a 14 Nov restore.** Each item's check, each break caught, each control passing, every broken file restored byte-identical. The breaks:
+   - **TR:** a tracked file changed mid-run fails the run and is named.
+   - **GQ:** a `| grep -q` under pipefail stops the runner before it starts.
+   - **PS:** the trailing-slash case fails without `pwd -P`.
+   - **SV:** an edit not served is reported "not applied".
+   - **SV2:** the same for a server file.
+   - **ZS:** an emptied section fails.
+   - **ZR:** a script with 0 PASS lines fails in the runner.
+   - **PP:** one 100 KB producer per kind, read right.
+   - **DS:** the stub already up in F makes F fail.
+   - **EV:** a Chrome profile in an evidence folder makes the seal refuse.
+   - **CT:** a commit with 0057 refused by `verify_catalog`.
+2. **The pipe search rerun at the branch's HEAD:** no `| grep -q` in any script that sets `pipefail`; no bare `grep -c` under `set -e`. The search and its output kept. **Item 5's conversion script and its full diff are kept in the evidence; the Gate A record lists every line it skipped or that was converted by hand, and why.**
+3. **The zero-check audit:** every script and walk, each section that can end empty named, the helper shown in each.
+4. **`verify_port_stops`** passes with its new case and break.
+5. **`verify_deploy_steps`** run alone 10 times in a row, the same result every time, and once in the full regression.
+6. **`verify_s4_form_confirmation`** run alone 3 times and once in the full regression: about 3½ minutes each, per-act times printed, no act over its limit.
+7. **`verify_catalog`** derives `411b50f`, asserts 0056 present and 0057 absent, and passes.
+8. **The full regression on a 14 Nov restore, under the changed runner.**
+   - Every script passes; `verify_story` not run (exit 3, as for §44).
+   - The runner's own tree check passes, and the tree is also checked by hand.
+   - The check count is stated and compared with §44's 8,101; **every change in the count is explained script by script** (a section now counted, a check now real), never left unexplained (Brad's addition 3: the rule stands as written).
+   - **The runner grades itself** (Brad's addition 1): the full regression also runs under **main's `run_regression.sh` with H1's scripts**, on a fresh 14 Nov restore. Both runs pass with the same scripts' results, and any difference in counts between them is explained.
+9. **Evidence:** the regression's folder sealed by `seal_evidence.sh`, its size and file count stated beside `f74497f`'s 841 MB and 71,570 files; no Chrome profile, cache, worktree or `node_modules` in it.
+10. **Scope:** `git diff main..h1-harness --name-only` lists only `scripts/`, `docs/` and `.md` files; the client builds, tsc passes, and lint reads exactly 1 line.
+11. **Test 12, as for §44:** for every file a verify script breaks, the branch is diffed against main, and each break that no longer finds its text is retargeted and named.
