@@ -149,7 +149,7 @@ step "2. The 14 Nov copy at 0056, as prod is before Gate B, by main's restore (a
 # 0057, and a worktree of main restored the copy at 0057: §44's Gate A regression).
 # §45 item 9 (Brad, 18 Dec 2026): derived, not pinned: the first parent of the commit that brought 0057 into main
 # (411b50f, whose code is 9354d36's). It must hold 0056 and not 0057, or the script stops.
-pre_0057() { local c; c="$(git log --first-parent --diff-filter=A --format=%H main -- db/drizzle/0057_s43_catalog.sql | tail -1)"; [ -n "$c" ] && git rev-parse --short "$c^1"; }
+pre_0057() { local c; c="$(git log --first-parent --diff-merges=first-parent --diff-filter=A --format=%H --name-only main -- db/drizzle/0057_s43_catalog.sql | grep -E '^[0-9a-f]{40}$' | tail -1)"; [ -n "$c" ] && git rev-parse --short "$c^1"; }
 PRE_0057="$(pre_0057 || true)"
 if [ -n "$PRE_0057" ] && git cat-file -e "$PRE_0057:db/drizzle/0056_s7b2_one_current_story.sql" 2> /dev/null \
   && ! git cat-file -e "$PRE_0057:db/drizzle/0057_s43_catalog.sql" 2> /dev/null; then

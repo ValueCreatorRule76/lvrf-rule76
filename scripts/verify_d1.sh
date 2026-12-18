@@ -466,9 +466,13 @@ restore "$VHYP"; restart_server
 
 step "11. Item 8: the own-company view's DOM equals main's"
 SELF="$(q "SELECT id FROM institutions WHERE tenant_id = '$TEN' AND is_tenant_self AND deleted_at IS NULL")"
-git worktree add -q "$W/main" main 2> /dev/null && ln -s "$PWD/client/node_modules" "$W/main/client/node_modules" \
+# "main" here is main before D1 (§45's trial regression: once D1 merged, main itself held D1). Derived as verify_catalog's
+# state before 0057 is: the first parent of the commit that brought KeepDates.tsx into main (953ac4b, 3789ed1's code).
+PRE_D1="$(c="$(git log --first-parent --diff-merges=first-parent --diff-filter=A --format=%H --name-only main -- client/src/components/print/KeepDates.tsx | grep -E '^[0-9a-f]{40}$' | tail -1)"; [ -n "$c" ] && git rev-parse --short "$c^1" || echo main)"
+git cat-file -e "$PRE_D1:client/src/components/print/KeepDates.tsx" 2> /dev/null && bad "the commit before D1 ($PRE_D1) already holds KeepDates.tsx"
+git worktree add -q --detach "$W/main" "$PRE_D1" 2> /dev/null && ln -s "$PWD/client/node_modules" "$W/main/client/node_modules" \
   && (cd "$W/main/client" && LVRF_API_PROXY="$BASE" npx vite --port "$MAIN_PORT" --strictPort > "$W/vite_main.log" 2>&1 < /dev/null &) \
-  && ok "main's client ($(git rev-parse --short main)) from a worktree, on $MAIN_PORT" || bad "main worktree"
+  && ok "main's client before D1 ($PRE_D1, derived from KeepDates.tsx's history on main) from a worktree, on $MAIN_PORT" || bad "main worktree"
 for _ in $(seq 1 80); do curl -s -o /dev/null "http://localhost:$MAIN_PORT/" && break; sleep 0.5; done
 walk dom dom_branch DOM_APP="http://localhost:$VITE_PORT" DOM_PATH="/accounts/$SELF" DOM_OUT="$OUT/self_branch.dom"; tally "$W/dom_branch.log"
 walk dom dom_main DOM_APP="http://localhost:$MAIN_PORT" DOM_PATH="/accounts/$SELF" DOM_OUT="$OUT/self_main.dom"; tally "$W/dom_main.log"

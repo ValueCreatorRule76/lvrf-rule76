@@ -23,10 +23,14 @@ served_rel() {  # FILE — its path from the repo root
   case "$f" in /*) f="${f#"$PORTS_ROOT"/}" ;; ./*) f="${f#./}" ;; esac
   echo "$f"
 }
-served_module() {  # REL — the module Vite serves for it, hashed; empty if Vite does not answer
-  local vp="${SERVED_VITE_PORT:-${VITE_PORT:-}}" body
+served_module() {  # REL — what Vite answers for it (status and body), hashed; empty if Vite does not answer at all
+  # An error answer counts: a break made in two edits passes through a file Vite cannot transform, and its error shows
+  # Vite read the new file (verify_d1's FL, §45's trial regression).
+  local vp="${SERVED_VITE_PORT:-${VITE_PORT:-}}" body code
   [ -n "$vp" ] || return 0
-  body="$(curl -s -f --max-time 5 "http://localhost:$vp/${1#client/}" 2>/dev/null)" || return 0
+  body="$(curl -s --max-time 5 -w '\n%{http_code}' "http://localhost:$vp/${1#client/}" 2>/dev/null || true)"
+  code="${body##*$'\n'}"
+  case "$code" in ''|000) return 0 ;; esac
   printf '%s' "$body" | shasum | cut -c1-40
 }
 served_token() {  # FILE — "<file's sha>|<what is served now>"
