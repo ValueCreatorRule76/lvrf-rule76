@@ -19806,3 +19806,71 @@ string, left for H1. **3.2** takes four items from Gate B (`docs/LVRF_3.0_CRITIC
 the arrow and legend markers are drawn, the remaining free-text forms confirm in full, and the steward-only messages
 read in plain words.
 
+
+### §45 closed: H1, harness; Gate A passed at `ca739fb`, merged at `a53774b`; nothing deployed — 18 Dec 2026 (UTC)
+
+**Gate A** passed at `ca739fb` (18 Dec, 15:41–19:21 UTC, from the start, on 14 Nov restores), accepted by Brad the
+same day. Tree checked by the runner, and by hand: 0 porcelain lines at the start, after every script and at the end.
+- Test 1 `verify_h1` 34/0 (TR, GQ, PS, SV, SV2, ZS, ZR, PP, DS, EV, CT each caught; controls passing).
+- Test 2: no `grep -q` pipe under `pipefail` and no bare count left. The converters rerun from `5765282`: served 44
+  scripts converted, 2 skipped, 65 sleeps removed; 33 negated pipes, 369 positive, 2 counts; 59 files. HEAD holds
+  **93** changed lines beyond the converters' output (the gate's line said 92: its `grep -c '^[-+][^-+]'` skips the
+  one blank added line), each mapped to its change by `map_beyond.py`, 0 unmapped:
+
+  | Change | Lines | Where |
+  |---|---|---|
+  | item 2, the trailing-slash case | 15 | `verify_port_stops` step 9 (port 5219) |
+  | item 3, served waits by hand (a file named by variable) | 7 | `verify_evidence_form` `restore`; `verify_request_log` `edit`/`restore` |
+  | item 3, each walk's log kept (`keep_log`) | 8 | `verify_s1_hypothesis_rule`, `verify_s2_ai_research`, `verify_steward_safety`, `verify_value_case` |
+  | item 4, two silent sections now check | 2 | `verify_cleanup_dec` 2b (`verify_runs_list`'s "3. Server": below) |
+  | item 5, by hand | 3 | `verify_access_grants`' `said()` (it answers negated checks too), and the unused `has()` the converter had added |
+  | item 6, per-act times printed | 6 | `verify_s4_form_confirmation` |
+  | item 7, the count-signalled stub | 33 | `verify_deploy_steps` |
+  | item 9, the derived pre-0057 commit | 9 | `verify_catalog` |
+  | item 10, run 13's message | 2 | `verify_d1.sh:264` |
+  | the trial's fix, main before D1 derived | 8 | `verify_d1` step 11 (`953ac4b`) |
+
+  Also by hand, outside that diff: `verify_pov_print`'s three `bad_pages=` lines and the `|| true` on
+  `verify_plain_server`'s NCH and `verify_plain_words`' NPATHS (in the converters' own output, `build/`); and
+  `verify_h1`'s PP break restored to `$QUIET_GREP` after the converter rewrote it. `verify_run_page` keeps its own helper.
+  The ten files the converters do not touch are written by hand in full and are not in that diff: `run_regression.sh`;
+  `scripts/lib/` `finish.sh`, `ports.sh`, `s4_walk.mjs`, `served.sh`, `sections.sh`, `seal_evidence.sh`; `verify_h1.sh`
+  (new); `verify_runs_list.sh` ("3. Server" now checks the API answers); and the register (by `remap_register.py`).
+- Test 3: 898 logs read; the 20 empty sections were all of two (`verify_cleanup_dec` 2b, `verify_runs_list` "3.
+  Server"); both now check.
+- Test 4 `verify_port_stops` 52/0. Test 5 `verify_deploy_steps` 27/0 on all 10 runs. Test 6 `verify_s4` 176/0 ×3,
+  151 s each. Test 7 `verify_catalog` 266/0, `411b50f` derived.
+- Test 8a (H1's runner) and 8b (main's runner with H1's scripts, a fresh restore): each 73 of 73 run, 72 passed, 0
+  failed, `verify_story` not run (exit 3, as for §44), **8,143 checks**, the same result script by script. Against
+  §44's 8,101, +42: `verify_h1` +34 (new); `verify_port_stops` +5 (step 9's five checks); `verify_catalog` +1 (the
+  derivation); `verify_cleanup_dec` +1 and `verify_runs_list` +1 (the two sections that printed no check). Six
+  scripts (`verify_c2`, `c3b`, `corrections`, `evidence_form`, `request_log`, `s2_ai_research`) print the info line
+  "server files written with no start of the API confirmed", in both runs, each after its tally: the last restore at
+  exit, as the API stops. Information, not a failure.
+- Test 9: sealed by `seal_evidence.sh`, exit 0; 170 MB, 2,017 files in `SHA256SUMS` (against `f74497f`'s 841 MB and
+  71,570), files 600, folders 700; no Chrome profile, cache, worktree or `node_modules`.
+- Test 10: 69 files changed, none outside `scripts/` and `docs/`; tsc exit 0; lint 1 line
+  (`client/src/actor/ActorContext.tsx`'s fast-refresh warning, a file H1 does not touch).
+- Test 11 (§44's Test 12): no break edits a file H1 changed.
+
+**Departures from the plan as approved, named:** D2's premise was wrong (the API runs as `npx tsx server/index.ts`,
+no watcher); its check is as approved, a new pid on the API port that answers. Item 4 is built as the runner's
+EMPTY-SECTION check over every log (`scripts/lib/sections.sh`), not a helper in each section. The runner's GQ
+refusal went in with commit 2, beside the positive pipes, so no commit held a refusal its own scripts failed.
+
+**The trial regression at `7a69ccc`** (68 passed, 2 failed, 1 not run) found two faults in `verify_d1`, fixed in
+`ca739fb`: Vite's error answer to an invalid-JSX break was read as not served (an error answer now counts as served),
+and step 11 compared main with itself once D1 had merged (main before D1 is now derived). During that trial I edited
+the three fixed files while it ran, against the no-edits rule; the new tree check failed `verify_walk_runs` for it.
+No file changed during Gate A.
+
+Register: 429 proof locations moved with the lines H1 moved, the same proofs (`remap_register.py`; 0 left for hand).
+Evidence, mode 600 in `SHA256SUMS`: `~/lvrf-backups/regression-logs/ca739fb/` (`build/` the converters, their outputs
+and diffs, and the trial; `test2/beyond_converters_map.tsv` the 93 lines, file, line, change and why).
+
+**No Gate B or C:** nothing deployed. `step0_act_presence.sh` is the one box-side script H1 changed (D6); the box
+gets it at D2's pull.
+
+**§45 is closed** (18 Dec 2026 UTC): the regression checks its own tree, refuses a `grep -q` pipe under `pipefail`,
+fails a section or script that checks nothing, walks a break only once it is served, and keeps evidence without
+build trees.

@@ -9105,7 +9105,7 @@ Gate A and fixed.
   8. Curia run 1's value case, Print by the button: writes one `print_request` and its audit row. In the PDF, search for today's date in the footer: it is found. Note the short id.
 - **Gate C** counts exactly those writes (a session, a print request, and an audit row), plus the hardening re-run's manifest rows, and checks every other table against the backup.
 
-## 45. H1, harness (planned 18 Dec 2026, from the 3.1 close-out, block H1; **approved by Brad, 18 Dec 2026, with D1–D6 as recommended and three additions** (the runner graded against main's runner in Test 8; item 5's conversion by a script, kept with its full diff; Test 8's count rule stands as written); branch `h1-harness`; test-only, no deploy; target: Gate A by 24 Dec, and no gate is shortened to meet it)
+## 45. H1, harness (planned 18 Dec 2026, from the 3.1 close-out, block H1; **approved by Brad, 18 Dec 2026, with D1–D6 as recommended and three additions** (the runner graded against main's runner in Test 8; item 5's conversion by a script, kept with its full diff; Test 8's count rule stands as written); branch `h1-harness`; test-only, no deploy; target: Gate A by 24 Dec, and no gate is shortened to meet it; **Gate A 18 Dec 2026 (UTC)** at `ca739fb`, accepted by Brad; **closed 18 Dec 2026 (UTC)**, merged at `a53774b`, no Gate B or C (nothing deployed; `step0_act_presence.sh` reaches the box at D2's pull) (`BUILD_STATUS.md`, "§45 closed"))
 
 **Spine stage:** none directly. H1 hardens the checks every slice's `verify` gate rests on.
 
