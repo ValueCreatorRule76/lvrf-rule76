@@ -99,7 +99,7 @@ is still on 3.1.
 - **§45, H1 (18 Dec 2026):** no rule changes and no row is added or withdrawn. H1 moved lines in the verify scripts
   the proofs cite (the served helper in each edit() and restore(), has() in place of a pipe into grep -q), so 429 proof
   locations move to the same check's new line, mapped by the two versions' line diff; 14 of them point at a line H1
-  rewrote (the same check, now through has()). The list: `~/lvrf-backups/h1-build/remap_register.out`.
+  rewrote (the same check, now through has()). The list: `remap_register.out` in §45 Gate A's evidence, `build/`.
 - **The 233 guard refusals reconcile.** The 233 refusals raised inside named database guards are 40 single-refusal
   guards (one row each), plus 191 sub-ids in multi-refusal guards (§43's two guards add 30: LRF-CAT-1 and 2), plus 2 merged into LRF-REC-4 (the act-present rule,
   whose refusal two guards also raise).
