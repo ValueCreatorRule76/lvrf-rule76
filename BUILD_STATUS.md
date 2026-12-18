@@ -19775,9 +19775,10 @@ points were ruled the same day (above).
   order); W6 on run 1's locked outcome shows "Counts from the next run; the locked run's seal is unchanged", not
   submitted; catalog shows "Source recorded before source types (1 Aug 2026)"; **run 13's run page by Cmd+P** in place
   of the snapshots page (arrows drawn, "to" in the text layer in page order, dates whole); Curia run 1's value case by
-  the Print button, print request **`85fbb6ce`**, its footer date found by search. Step 5's line in Brad's message
-  reads "[free-text form confirmation, Back pressed / not looked at]", both options left in; either way it writes
-  nothing, and Gate C found no row from it. No other act.
+  the Print button, print request **`85fbb6ce`**, its footer date found by search. **Step 5 was not done on prod:** Brad
+  did not look at a free-text form's confirmation (his word, 18 Dec 2026, after his first two messages left both
+  options in). The confirmations rest on Gate A alone (`verify_d1.sh`'s six forms with break CF on each; Tests 1 and
+  7). Gate C found no row from it. No other act.
 
 **Gate C** (read-only, as `lvrf_app`, LVRF key only, inside `BEGIN READ ONLY … ROLLBACK`): the backup copied to the
 Mac whole (sha256 `4c5b8630b98af861…` on both, TOC 1,004), restored into a scratch database, and every one of the 58
