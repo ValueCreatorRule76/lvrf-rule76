@@ -96,10 +96,10 @@ OUT="$(d2 "$VERIFY_URL")"; case "$OUT" in "schema drift: none"*) ok "  ...restor
 
 step "6. D3 — governance triggers"
 q "DROP TRIGGER institutions_touch ON institutions" > /dev/null
-R="$(report)"; echo "$R" | grep -q "institutions (_touch)" && ok "a dropped _touch -> D3 names institutions (_touch)" || bad "dropped touch: $R"
-echo "$R" | grep -q "^D1 critical: 1 trigger(s) recorded in hardening_manifest .*institutions.institutions_touch" && ok "  ...and D1 (declared, now gone) fires critical alongside it" || bad "D1 with dropped touch: $R"
+R="$(report)"; echo "$R" | has "institutions (_touch)" && ok "a dropped _touch -> D3 names institutions (_touch)" || bad "dropped touch: $R"
+echo "$R" | has "^D1 critical: 1 trigger(s) recorded in hardening_manifest .*institutions.institutions_touch" && ok "  ...and D1 (declared, now gone) fires critical alongside it" || bad "D1 with dropped touch: $R"
 q "CREATE TABLE drift_probe (id uuid PRIMARY KEY, updated_at timestamptz)" > /dev/null
-R="$(report)"; echo "$R" | grep -q "drift_probe (_touch, _no_delete, _audit)" && ok "a new ungoverned table -> D3 names it, owing all three" || bad "new table: $R"
+R="$(report)"; echo "$R" | has "drift_probe (_touch, _no_delete, _audit)" && ok "a new ungoverned table -> D3 names it, owing all three" || bad "new table: $R"
 q "DROP TABLE drift_probe" > /dev/null
 psql -v ON_ERROR_STOP=1 -q -d "$VERIFY_DB" -f db/hardening.sql > /dev/null 2>&1
 baseline_ok && ok "  ...restored (hardening.sql re-run): no findings" || bad "D3 restore: $(report)"
@@ -115,18 +115,18 @@ SUP='POST /api/institutions/:institutionId/facts/:factId/supersede'
 q "UPDATE institution_facts SET superseded_by_id = '$FB', supersession_reason = 'Verification: a D4 fixture chain.' WHERE id = '$FA'; $(act_sql supersede institution_facts "$FA" "$STAFF" "$SUP" institution_facts "$FB")" > /dev/null
 baseline_ok && ok "a sound chain (A -> B) -> no D4" || bad "sound chain: $(report)"
 q "UPDATE institution_facts SET deleted_at = now() WHERE id = '$FB'; $(act_sql supersede institution_facts "$FB" "$STAFF" "$SUP")" > /dev/null
-R="$(report)"; echo "$R" | grep -q "^D4 warning: superseded rows whose successor has since been retired: institution_facts (1)" && ok "the successor retired -> D4 warning names institution_facts (1)" || bad "retired successor: $R"
+R="$(report)"; echo "$R" | has "^D4 warning: superseded rows whose successor has since been retired: institution_facts (1)" && ok "the successor retired -> D4 warning names institution_facts (1)" || bad "retired successor: $R"
 q "UPDATE institution_facts SET deleted_at = NULL WHERE id = '$FB'" > /dev/null
 q "ALTER TABLE institution_facts DROP CONSTRAINT institution_facts_superseded_by_fk" > /dev/null
 R="$(report)"; RC=0; DATABASE_URL="$VERIFY_URL" npx tsx scripts/drift_report.ts > /dev/null 2>&1 || RC=$?
-echo "$R" | grep -q "^D4 critical: superseded_by_id without its self-referencing foreign key: institution_facts" && [ "$RC" = "2" ] && ok "the self-FK dropped -> D4 critical; drift_report exits 2 (the deploy would stop)" || bad "dropped FK ($RC): $R"
+echo "$R" | has "^D4 critical: superseded_by_id without its self-referencing foreign key: institution_facts" && [ "$RC" = "2" ] && ok "the self-FK dropped -> D4 critical; drift_report exits 2 (the deploy would stop)" || bad "dropped FK ($RC): $R"
 q "ALTER TABLE institution_facts ADD CONSTRAINT institution_facts_superseded_by_fk FOREIGN KEY (superseded_by_id) REFERENCES institution_facts(id) ON DELETE RESTRICT" > /dev/null
 # A fork can only exist if _supersession_sane was bypassed; bypass it as
 # the superuser to prove D4 sees what the trigger would have refused.
 q "ALTER TABLE institution_facts DISABLE TRIGGER institution_facts_supersession_sane" > /dev/null
 q "UPDATE institution_facts SET superseded_by_id = '$FB', supersession_reason = 'Verification: a forked chain.' WHERE id = '$FC'; $(act_sql supersede institution_facts "$FC" "$STAFF" "$SUP" institution_facts "$FB")" > /dev/null
 q "ALTER TABLE institution_facts ENABLE TRIGGER institution_facts_supersession_sane" > /dev/null
-R="$(report)"; echo "$R" | grep -q "forked supersession chains (one successor claimed by two rows): institution_facts (1)" && ok "a fork (trigger bypassed) -> D4 critical names it" || bad "fork: $R"
+R="$(report)"; echo "$R" | has "forked supersession chains (one successor claimed by two rows): institution_facts (1)" && ok "a fork (trigger bypassed) -> D4 critical names it" || bad "fork: $R"
 
 step "8. Wired into every run: produceRun puts the findings on the run"
 env -u LVRF_PUBLIC_ORIGIN NODE_ENV=development LVRF_ALLOW_ACTOR_HEADER=1 DATABASE_URL="$VERIFY_URL" PORT="$PORT" npx tsx server/index.ts > "$W/server.log" 2>&1 &
@@ -139,7 +139,7 @@ state_hypothesis "$ENG" || bad "S1: no hypothesis stated on $ENG"
 C="$(curl -s -o "$W/r.json" -w '%{http_code}' -X POST -H 'content-type: application/json' -H "x-actor-person-id: $STAFF" -d '{"source_fixture":"drift","note":"Drift wiring check"}' "$BASE/api/engagements/$ENG/produce-run")"
 RUN="$(node -e "console.log(require('$W/r.json').value_run_id ?? '')")"
 CODES="$(q "SELECT string_agg(f->>'code', ',' ORDER BY f->>'code') FROM value_runs, jsonb_array_elements(payload->'findings') f WHERE id = '$RUN' AND f->>'subject' = 'instrument'")"
-[ "$C" = "201" ] && echo ",$CODES," | grep -q ",D4," && ! echo ",$CODES," | has ",D3," && ok "a run produced now carries the D4 fork on its findings, and no D3 ($CODES)" || bad "run findings: $C '$CODES'"
+[ "$C" = "201" ] && echo ",$CODES," | has ",D4," && ! echo ",$CODES," | has ",D3," && ok "a run produced now carries the D4 fork on its findings, and no D3 ($CODES)" || bad "run findings: $C '$CODES'"
 
 step "9. L16 — the four link tables are audited and never deleted"
 EV="$(q "INSERT INTO evidence (evidence_form, institution_id, kind, summary, provenance, confidence, captured_by_person_id, about_institution_id) VALUES ('statement', '$INST', 'observation', 'L16 fixture', 'Verification fixture, not a source', 'low', '$STAFF', '$INST') RETURNING id" | head -1)"

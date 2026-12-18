@@ -55,6 +55,7 @@ step "3. Server"
 env -u LVRF_PUBLIC_ORIGIN NODE_ENV=development LVRF_ALLOW_ACTOR_HEADER=1 DATABASE_URL="$VERIFY_URL" PORT="$PORT" npx tsx server/index.ts > "$W/server.log" 2>&1 &
 SERVER_PID=$!
 for _ in $(seq 1 30); do curl -s -o /dev/null "$BASE/api/health" && break; sleep 0.5; done
+curl -s -o /dev/null "$BASE/api/health" && ok "the API answers on $PORT" || bad "the API did not answer: $(tail -3 "$W/server.log" | tr '\n' ' ')"   # §45 item 4: this section printed no check
 get() { curl -s -H "x-actor-person-id: $STAFF" "$BASE$1" > "$W/r.json"; }
 
 step "4. GET /api/runs"

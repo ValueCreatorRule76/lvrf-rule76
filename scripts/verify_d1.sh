@@ -144,7 +144,7 @@ aa() {  # TAG PATHS_FILE [WIDTHS] — the AA sweep into $W/<tag>.log
 raised() {  # LABEL SQL NEEDLE [ACTOR] — as lvrf_app, rolled back; the raw message must contain NEEDLE
   local out raw; out="$(printf "BEGIN;\nSET LOCAL ROLE lvrf_app;\nSELECT set_config('lvrf.actor_person_id', '%s', true);\n%s;\nROLLBACK;\n" "${4:-$S}" "$2" | psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
   raw="$(printf '%s' "$out" | grep -m1 -o 'ERROR:  .*' | sed 's/^ERROR:  //')"
-  printf '%s' "$raw" | grep -qF -- "$3" && ok "$1: \"$raw\"" || bad "$1: raised \"$raw\", wanted \"$3\""
+  printf '%s' "$raw" | has -F -- "$3" && ok "$1: \"$raw\"" || bad "$1: raised \"$raw\", wanted \"$3\""
 }
 
 step "1. Typecheck; plain words"
@@ -199,7 +199,7 @@ X="$(q "INSERT INTO persons (tenant_id, full_name, email) VALUES ('$TEN', 'Staff
 SRC_OK=1
 while IFS='|' read -r fn new old; do
   body="$(q "SELECT prosrc FROM pg_proc WHERE proname = '$fn'")"
-  if printf '%s' "$body" | grep -qF -- "$new" && ! printf '%s' "$body" | has -F -- "$old"; then :; else SRC_OK=0; bad "$fn: its message is not the new text (\"$new\")"; fi
+  if printf '%s' "$body" | has -F -- "$new" && ! printf '%s' "$body" | has -F -- "$old"; then :; else SRC_OK=0; bad "$fn: its message is not the new text (\"$new\")"; fi
 done <<'LIST'
 lvrf_access_grant_steward_only|may grant access.'|(granted_by % is not the steward)
 lvrf_access_grant_steward_only|may revoke access.'|(revoked_by % is not the steward)
@@ -458,7 +458,7 @@ req POST "/api/institutions/$CURIA/offerings" "$(J offering_key skillsoft_compli
 LINKV="$(q "SELECT id FROM lever_offerings WHERE offering_id = '$FA' AND retired_at IS NULL ORDER BY linked_at LIMIT 1")"
 req POST "/api/lever-offerings/$LINKV/retire" "$(J retirement_reason 'Verification: withdrawn to read the second answer (§44 item 7).')"; C5=$CODE
 req POST "/api/lever-offerings/$LINKV/retire" "$(J retirement_reason 'Verification: withdrawn again (§44 item 7).')"
-[ "$C5" = "200" ] && [ "$CODE" = "409" ] && said | grep -qF '"Skillsoft Compliance Suite (D1 verification version)"' && ok "a link withdrawn twice (by route): the second answer names the current version: $(said | cut -c1-120)" || bad "lever retire: $C5 $CODE $(said)"
+[ "$C5" = "200" ] && [ "$CODE" = "409" ] && said | has -F '"Skillsoft Compliance Suite (D1 verification version)"' && ok "a link withdrawn twice (by route): the second answer names the current version: $(said | cut -c1-120)" || bad "lever retire: $C5 $CODE $(said)"
 edit "$VHYP" "FROM offerings o WHERE o.id IN (SELECT \${CURRENT_OFFERING('oc.offering_id')} FROM offering_capabilities oc WHERE oc.capability_id = c.id)" "FROM offerings o WHERE o.id IN (SELECT oc.offering_id FROM offering_capabilities oc WHERE oc.capability_id = c.id)"
 restart_server; V2="$(fwd b)"
 node -e "const v=JSON.parse(process.argv[1]);process.exit(v.outcomes.some(l=>l.includes('Skillsoft Compliance Suite (D1 verification version)'))?0:1)" "$V2" && bad "FWD: not caught: $V2" || ok "FWD: the outcome's offerings back on the original row → caught: $(echo "$V2" | cut -c1-160)"
@@ -505,7 +505,7 @@ restore "$ADDP"
 N_INST="$(q "SELECT count(*) FROM institutions")"
 AP_BODY="$(J institution "$(J name "D1 Assessments (§44 fixture, invented) $TS")" persons "[$(J full_name 'K44 learner (invented)' email "learner.$TS@k44.example")]" assessments "[$(J person_email "learner.$TS@k44.example" capability_name 'K44 capability' score 3 ai_assisted false)]")"
 req POST /api/account-inputs "$AP_BODY"
-[ "$CODE" = "422" ] && said | grep -qF "Assessments are not taken when an account is created: an account starts with its people, and an assessment needs a capability the account already has." \
+[ "$CODE" = "422" ] && said | has -F "Assessments are not taken when an account is created: an account starts with its people, and an assessment needs a capability the account already has." \
   && [ "$(q "SELECT count(*) FROM institutions")" = "$N_INST" ] && ok "account inputs carrying assessments: refused in its sentence (422), nothing written" || bad "assessments: $CODE $(said)"
 edit "$ACIN" "      if ('assessments' in body) {" "      if (false) {"
 restart_server; req POST /api/account-inputs "$AP_BODY"

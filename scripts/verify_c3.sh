@@ -87,7 +87,7 @@ said() { node -e "try{const b=require('$W/r.json');console.log(b.message!==undef
 expect() {  # METHOD PATH BODY STATUS LABEL [SUBSTRING] [ACTOR]
   req "$1" "$2" "$3" "${7:-$S}"
   local m; m="$(said)"
-  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | grep -qF -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 400)"; fi
+  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | has -F -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 400)"; fi
 }
 J() { node -e 'const a=process.argv.slice(1);const o={};for(let i=0;i<a.length;i+=2){let v=a[i+1];try{if(/^[\[{]|^-?\d+(\.\d+)?$|^(true|false|null)$/.test(v))v=JSON.parse(v)}catch{}o[a[i]]=v}console.log(JSON.stringify(o))' "$@"; }
 edit() {  # FILE OLD NEW
@@ -103,7 +103,7 @@ restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").ori
 trig() { q "SELECT count(DISTINCT t.tgname) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND NOT t.tgisinternal"; }
 sqlrefused() {  # LABEL SQL EXPECTED_SUBSTRING [ACTOR]
   local out; out="$(printf "BEGIN;\nSELECT set_config('lvrf.actor_person_id', '%s', true);\n%s;\nROLLBACK;\n" "${4:-$S}" "$2" | psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
-  printf '%s' "$out" | grep -qF -- "$3" && ok "$1 → refused: \"$3\"" || bad "$1: not refused as expected: $(printf '%s' "$out" | tail -2)"
+  printf '%s' "$out" | has -F -- "$3" && ok "$1 → refused: \"$3\"" || bad "$1: not refused as expected: $(printf '%s' "$out" | tail -2)"
 }
 sqlaccepted() {  # SQL [ACTOR]
   printf "BEGIN;\nSELECT set_config('lvrf.actor_person_id', '%s', true);\n%s;\nSELECT 'ACCEPTED';\nROLLBACK;\n" "${2:-$S}" "$1" | psql -X -q -At -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 | grep -E 'ACCEPTED|ERROR' | head -1 || true
@@ -160,7 +160,7 @@ MOD="$(npx tsx "$W/model.ts" 2>&1 | tail -1)"
 # B6 — 1.0.1 crediting a non-customer-side attester.
 edit "$M101" "    if (ev.attesterCustomerSide !== true) {" "    if (false) {"
 MOD6="$(npx tsx "$W/model.ts" 2>&1 | tail -1)"
-printf '%s' "$MOD6" | grep -q '"0.6:attested by P"' && ok "B6: 1.0.1 crediting a non-customer-side attester → caught (0.6 for an attester with no role)" || bad "B6: $MOD6"
+printf '%s' "$MOD6" | has '"0.6:attested by P"' && ok "B6: 1.0.1 crediting a non-customer-side attester → caught (0.6 for an attester with no role)" || bad "B6: $MOD6"
 restore "$M101"
 
 step "3. Clone the prod copy; migrate through 0043; harden; what 0043 orphans"
@@ -171,9 +171,9 @@ migrate_clone "$VERIFY_DB" > "$W/migrate.log" 2>&1 && ok "migrated (through 0044
 psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/hardening.sql > "$W/hard.log" 2>&1 && ok "hardened" || { bad "hardening: $(grep -m2 ERROR "$W/hard.log")"; exit 1; }
 [ "$(trig)" = "237" ] && ok "237 triggers (§43 section 40: +4) (S7b section 39: +4) (§32 section 38: +2) (S4 section 37: +1) (S2 section 36: +16) (S1 section 35: +1) (B4 section 34: +5) (B3 section 33: +18) (167 + section 28's nine + section 29's five, C3b)" || bad "triggers: $(trig)"
 DRIFT="$(DATABASE_URL="$VERIFY_URL" node scripts/check_schema_drift.mjs 2>&1 | tail -1)"
-printf '%s' "$DRIFT" | grep -q "schema drift: none" && ok "drift: none ($DRIFT)" || bad "drift: $DRIFT"
+printf '%s' "$DRIFT" | has "schema drift: none" && ok "drift: none ($DRIFT)" || bad "drift: $DRIFT"
 PLAIN="$(DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_plain_refusals.ts 2>&1 | tail -1)"
-printf '%s' "$PLAIN" | grep -qE "^[0-9]+ CHECKs in the database: [0-9]+ with a plain sentence, 0 without; 0 stale" && ok "every CHECK has its plain sentence ($PLAIN)" || bad "plain: $PLAIN"
+printf '%s' "$PLAIN" | has -E "^[0-9]+ CHECKs in the database: [0-9]+ with a plain sentence, 0 without; 0 stale" && ok "every CHECK has its plain sentence ($PLAIN)" || bad "plain: $PLAIN"
 [ "$(q "SELECT count(*) || '|' || count(*) FILTER (WHERE kind = 'link_correction')  FROM run_errata")" = "$ERR0|$LC0" ] && ok "0043 orphans nothing: all $ERR0 errata kept, $LC0 link corrections" || bad "errata after 0043"
 [ "$(q "SELECT md5(string_agg(md5(r::text), '' ORDER BY id)) FROM value_runs r")" = "$RUNS0" ] && ok "  ...every run byte-identical" || bad "  ...a run changed"
 
@@ -221,7 +221,7 @@ seal "$ENG1" "Verification: the analyst's run, under 1.0.0."; R_OLD="$RUN"
 post_c3
 [ "$(q "SELECT string_agg(r.payload->'confidence'->>'modelVersion', ',') FROM value_runs r WHERE r.id IN ('$R3', '$R_OLD')")" = "1.0.0,1.0.0" ] && ok "both sealed under model 1.0.0" || bad "models: $(q "SELECT payload->'confidence'->>'modelVersion' FROM value_runs WHERE id IN ('$R3', '$R_OLD')")"
 FAC_OLD="$(q "SELECT string_agg(f->>'factor' || '=' || (f->>'earned'), ',' ORDER BY f->>'factor') FROM value_runs r, jsonb_array_elements(r.payload->'confidence'->'factors') f WHERE r.id = '$R_OLD'")"
-printf '%s' "$FAC_OLD" | grep -q "baseline_evidence_verified=15" && printf '%s' "$FAC_OLD" | grep -q "human_commit_of_record=10" && ok "  ...1.0.0 credited the analyst: baseline 15 of 25 and committer 10 of 10, as Curia's runs" || bad "  ...$FAC_OLD"
+printf '%s' "$FAC_OLD" | has "baseline_evidence_verified=15" && printf '%s' "$FAC_OLD" | has "human_commit_of_record=10" && ok "  ...1.0.0 credited the analyst: baseline 15 of 25 and committer 10 of 10, as Curia's runs" || bad "  ...$FAC_OLD"
 SEAL_OLD="$(q "SELECT md5(r::text) FROM value_runs r WHERE r.id = '$R_OLD'")"
 # Account 2: a role-holder, named from a source; a person with no role; a simulated person; a person with credentials.
 acct "C3 account two (invented)" "[$(J full_name "$OWNER_NAME" email "owner2.$TS@c3.example" title Owner),$(J full_name 'C3 colleague (invented)' email "colleague.$TS@c3.example" title 'Plant manager'),$(J full_name 'C3 signer (invented)' email "signer.$TS@c3.example" title 'Controller')]"
@@ -288,7 +288,7 @@ G1="$(rj b.customer_role_grant_id)"
 [ "$(q "SELECT act || '|' || subject_table || '|' || result_table || '|' || (result_id = '$SRC') || '|' || (actor_person_id = '$S') FROM governance_acts WHERE subject_id = '$G1'")" = "grant|customer_role_grants|evidence|true|true" ] && ok "  ...with its act: grant, naming the source, by the steward" || bad "  ...act"
 [ "$(q "SELECT lvrf_customer_side('$OWNER2', '$INST2')::text || '|' || lvrf_customer_side('$NOROLE', '$INST2')::text || '|' || lvrf_customer_side('$ANALYST', '$INST1')::text")" = "true|false|false" ] && ok "lvrf_customer_side: the role-holder yes; a person with no role, the analyst of record, no" || bad "customer side"
 ROLES="$(q "SELECT lvrf_customer_roles('$OWNER2', '$INST2')")"
-printf '%s' "$ROLES" | grep -qE "^metric owner per $SOURCE, named by $S_NAME, [0-9]{1,2} [A-Z][a-z]{2} [0-9]{4}$" && ok "  ...the role reads \"$ROLES\"" || bad "  ...roles: $ROLES"
+printf '%s' "$ROLES" | has -E "^metric owner per $SOURCE, named by $S_NAME, [0-9]{1,2} [A-Z][a-z]{2} [0-9]{4}$" && ok "  ...the role reads \"$ROLES\"" || bad "  ...roles: $ROLES"
 expect POST "$(CR "$INST2")" "$(GR "$OWNER2" executive_sponsor)" 201 "a second role, to revoke"
 G2="$(rj b.customer_role_grant_id)"
 expect POST "/api/customer-roles/$G2/revoke" "$(J reason 'Short')" 422 "a revocation with a 5-character reason" "in at least 12 characters"
@@ -303,8 +303,8 @@ seal "$ENG2" "Verification: the role-holder's run, under 1.0.1."; R2="$RUN"
 seal "$ENG4" "Verification: the run of a person with no role, under 1.0.1."; R4="$RUN"
 F2="$(q "SELECT string_agg(f->>'factor' || '=' || (f->>'earned'), ',' ORDER BY f->>'factor') FROM value_runs r, jsonb_array_elements(r.payload->'confidence'->'factors') f WHERE r.id = '$R2'")"
 F4="$(q "SELECT string_agg(f->>'factor' || '=' || (f->>'earned'), ',' ORDER BY f->>'factor') FROM value_runs r, jsonb_array_elements(r.payload->'confidence'->'factors') f WHERE r.id = '$R4'")"
-printf '%s' "$F2" | grep -q "baseline_evidence_verified=15" && printf '%s' "$F2" | grep -q "human_commit_of_record=10" && ok "the role-holder's run: baseline 15 of 25, committer 10 of 10" || bad "R2: $F2"
-printf '%s' "$F4" | grep -q "baseline_evidence_verified=0" && printf '%s' "$F4" | grep -q "human_commit_of_record=0" && ok "the run of a person with no role: baseline 0, committer 0" || bad "R4: $F4"
+printf '%s' "$F2" | has "baseline_evidence_verified=15" && printf '%s' "$F2" | has "human_commit_of_record=10" && ok "the role-holder's run: baseline 15 of 25, committer 10 of 10" || bad "R2: $F2"
+printf '%s' "$F4" | has "baseline_evidence_verified=0" && printf '%s' "$F4" | has "human_commit_of_record=0" && ok "the run of a person with no role: baseline 0, committer 0" || bad "R4: $F4"
 N4="$(q "SELECT f->>'note' FROM value_runs r, jsonb_array_elements(r.payload->'confidence'->'factors') f WHERE r.id = '$R4' AND f->>'factor' = 'human_commit_of_record'")"
 [ "$N4" = "Committed by C3 colleague (invented) — not customer-side (no customer-side role named from a source)." ] && ok "  ...its note: \"$N4\"" || bad "  ...note: $N4"
 [ "$(q "SELECT (r.payload->'confidence'->>'modelVersion') || '|' || (x->'attester'->>'customer_side') || '|' || (r.payload->'people'->'committer'->>'customer_side') FROM value_runs r, jsonb_array_elements(r.payload->'evidence') x WHERE r.id = '$R2' AND x->>'kind' = 'system_export'")" = "1.0.2|true|true" ] \
@@ -331,13 +331,13 @@ TS
 PAY3="$(q "SELECT payload FROM value_runs WHERE id = '$R3'")"; M3="$(q "SELECT json_build_object('kind', kind, 'summary', summary, 'provenance', provenance) FROM evidence WHERE id = '$EV3'")"
 PAY2="$(q "SELECT payload FROM value_runs WHERE id = '$R2'")"; M2="$(q "SELECT json_build_object('kind', kind, 'summary', summary, 'provenance', provenance) FROM evidence e WHERE e.institution_id = '$INST2' AND e.summary = 'C3 export attested by the owner (fixture)'")"
 RC3="$(npx tsx "$W/rc.ts" "$PAY3" "$M3" 2>&1 | tail -1)"; RC2="$(npx tsx "$W/rc.ts" "$PAY2" "$M2" 2>&1 | tail -1)"
-printf '%s' "$RC3" | grep -q "^ok:1.0.0:" && ok "a 1.0.0 run recomputes under the kept 1.0.0 scorer ($RC3)" || bad "1.0.0 recompute: $RC3"
-printf '%s' "$RC2" | grep -q "^ok:1.0.2:" && ok "a current-model (1.0.2) run with an attested item recomputes under its model: its seal carries the attester ($RC2)" || bad "1.0.2 recompute: $RC2"
+printf '%s' "$RC3" | has "^ok:1.0.0:" && ok "a 1.0.0 run recomputes under the kept 1.0.0 scorer ($RC3)" || bad "1.0.0 recompute: $RC3"
+printf '%s' "$RC2" | has "^ok:1.0.2:" && ok "a current-model (1.0.2) run with an attested item recomputes under its model: its seal carries the attester ($RC2)" || bad "1.0.2 recompute: $RC2"
 # B8 — the 1.0.0 scorer dropped from the registry.
 edit "$SCORERS" "  [v100.MODEL_VERSION]: { version: v100.MODEL_VERSION, fingerprint: v100.MODEL_FINGERPRINT, computeConfidence: v100.computeConfidence as (i: ConfidenceInput) => ConfidenceResult },
 " ""
 RC8="$(npx tsx "$W/rc.ts" "$PAY3" "$M3" 2>&1 | tail -1)"
-printf '%s' "$RC8" | grep -q "^refused:This run was sealed under model 1.0.0" && ok "B8: the 1.0.0 scorer dropped → caught: the 1.0.0 run's recompute is refused" || bad "B8: $RC8"
+printf '%s' "$RC8" | has "^refused:This run was sealed under model 1.0.0" && ok "B8: the 1.0.0 scorer dropped → caught: the 1.0.0 run's recompute is refused" || bad "B8: $RC8"
 restore "$SCORERS"
 
 step "8. The errata the seals call for: the dry run, its count, the batch (rulings B + C)"
@@ -345,7 +345,7 @@ expect GET /api/errata/non-customer-credit "" 200 "the dry run"
 COUNT="$(rj b.count)"
 LINE_OLD="$(rj "b.errata.find(x=>x.run_id==='$R_OLD')?.text ?? ''")"; PTS_OLD="$(rj "b.errata.find(x=>x.run_id==='$R_OLD')?.points ?? ''")"
 EXPECT_TEXT="From this run's seal: 15 of 25 in \"Is the baseline supported by confirmed evidence?\" rest on an attestation by $ANALYST_NAME; 10 of 10 in \"Did a named, non-simulated person commit to this target?\" were credited to $ANALYST_NAME as committer."
-printf '%s' "$LINE_OLD" | grep -qF "$EXPECT_TEXT" && [ "$PTS_OLD" = "25" ] && ok "the analyst's 1.0.0 run: 25 points, read from its seal: $LINE_OLD" || bad "R_OLD: $PTS_OLD $LINE_OLD"
+printf '%s' "$LINE_OLD" | has -F "$EXPECT_TEXT" && [ "$PTS_OLD" = "25" ] && ok "the analyst's 1.0.0 run: 25 points, read from its seal: $LINE_OLD" || bad "R_OLD: $PTS_OLD $LINE_OLD"
 [ "$(rj "[b.errata.some(x=>x.run_id==='$R2'), b.errata.some(x=>x.run_id==='$R4'), b.errata.some(x=>x.run_id==='$R3')].join(',')")" = "false,false,false" ] \
   && ok "  ...not the role-holder's run (customer-side), nor the no-role run (1.0.1 credited nothing), nor the plain run" || bad "  ...listed: $(rj "b.errata.map(x=>x.run_number).join(',')")"
 rj "b.errata.filter(x=>x.run_id!=='$R_OLD').map(x=>'  NOTE  (the copy'+String.fromCharCode(39)+'s own, not judged) '+x.account+' run '+x.run_number+': '+x.points+' points').join('\n')" | head -20
@@ -408,8 +408,8 @@ RUN="$R2B" PDF=c3_run_marked.pdf cw run_marked
 pages() {  # PDF NEEDLE_EVERY NEEDLE_PAGE1 LABEL [no]
   local n p miss="" flat; n="$(pdfinfo "$1" 2>/dev/null | awk '/^Pages:/{print $2}')"
   for p in $(seq 1 "$n"); do flat="$(pdftotext -f "$p" -l "$p" "$1" - 2>/dev/null | tr -d '[:space:]')"
-    printf '%s' "$flat" | grep -qF "$2" || miss="$miss p$p"
-    printf '%s' "$flat" | grep -qF "UNVERIFIED—thisrun'soutcomehasnoverifiedactual" || miss="$miss p$p:disclosure"; done
+    printf '%s' "$flat" | has -F "$2" || miss="$miss p$p"
+    printf '%s' "$flat" | has -F "UNVERIFIED—thisrun'soutcomehasnoverifiedactual" || miss="$miss p$p:disclosure"; done
   [ "$(pdftotext -f 1 -l 1 "$1" - | tr -d '[:space:]' | grep -cF "$3")" -ge 1 ] || miss="$miss p1:full"
   if [ "${5:-}" = no ]; then [ -n "$miss" ] && ok "$4 → caught: pages missing it:$miss" || bad "$4: not caught"
   else [ -z "$miss" ] && ok "$4 ($n pages)" || bad "$4: missing$miss"; fi
@@ -431,7 +431,7 @@ edit "$COH" "          AND lvrf_system_exercise_mark('value_runs', id) IS NULL
 " ""
 stop_server; start_server
 cohort_of "B13: the book without the mark filter"
-[ "$(COH_SORT "$COH_OUT")" != "$(COH_SORT "$COH_WANT")" ] && printf '%s' "$COH_OUT" | grep -qF "$R2B" && ok "  ...caught: the marked run becomes the run of record" || bad "  ...B13 not caught: $COH_OUT"
+[ "$(COH_SORT "$COH_OUT")" != "$(COH_SORT "$COH_WANT")" ] && printf '%s' "$COH_OUT" | has -F "$R2B" && ok "  ...caught: the marked run becomes the run of record" || bad "  ...B13 not caught: $COH_OUT"
 restore "$COH"; stop_server; start_server
 INST1="$INST1" INST2="$INST2" LINE="$LINE" HEADLINE_RUN="$(q "SELECT run_number FROM value_runs WHERE id = '$R2'")" MARKED_RUN="$(q "SELECT run_number FROM value_runs WHERE id = '$R2B'")" cw headlines
 O_ROLE="$O2" O_ANALYST="$O1" cw lineage
@@ -465,7 +465,7 @@ restore "$BENCH"
 step "10. The seals: every run hashes"
 HASH1="$(DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_run_hashes.ts 2>&1 | tail -1)"
 RUNS1="$(q "SELECT count(*) FROM value_runs")"
-printf '%s' "$HASH1" | grep -qE "^$RUNS1 runs: recompute matches $RUNS1, differs 0; embedded payloadHash matches $RUNS1, differs 0" && ok "check_run_hashes: $HASH1" || bad "hashes: $HASH1"
+printf '%s' "$HASH1" | has -E "^$RUNS1 runs: recompute matches $RUNS1, differs 0; embedded payloadHash matches $RUNS1, differs 0" && ok "check_run_hashes: $HASH1" || bad "hashes: $HASH1"
 for f in "${EDITED[@]}"; do cmp -s "$W/$(basename "$f").orig" "$f" && ok "$f byte-identical to before the run" || bad "$f differs"; done
 echo "  screenshots and PDFs: $SHOTS"
 

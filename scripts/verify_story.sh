@@ -97,11 +97,11 @@ rj() { node -e "const b=require('$W/r.json'); console.log($1)"; }
 said() { node -e "try{const b=require('$W/r.json');console.log(b.message!==undefined?b.message:JSON.stringify(b))}catch{console.log('')}"; }
 expect() {  # METHOD PATH BODY STATUS LABEL [SUBSTRING]
   req "$1" "$2" "$3"; local m; m="$(said)"
-  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | grep -qF -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 300)"; fi
+  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | has -F -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 300)"; fi
 }
 sqlrefused() {  # LABEL SQL NEEDLE [ACTOR]
   local out; out="$(printf "BEGIN;\nSET LOCAL ROLE lvrf_app;\nSELECT set_config('lvrf.actor_person_id', '%s', true);\n%s;\nSET CONSTRAINTS ALL IMMEDIATE;\nROLLBACK;\n" "${4:-$S}" "$2" | psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
-  printf '%s' "$out" | grep -qF -- "$3" && ok "$1 → refused by the database: \"$3\"" || bad "$1: not refused as expected: $(printf '%s' "$out" | tail -2)"
+  printf '%s' "$out" | has -F -- "$3" && ok "$1 → refused by the database: \"$3\"" || bad "$1: not refused as expected: $(printf '%s' "$out" | tail -2)"
 }
 trig() { q "SELECT count(DISTINCT t.tgname) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND NOT t.tgisinternal"; }
 editall() { python3 - "$1" "$2" "$3" <<'PY'
@@ -168,7 +168,7 @@ psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/ownership.sql > /dev/null 2>
 [ "$(q "SELECT has_table_privilege('lvrf_app','story_records','INSERT')::text || has_table_privilege('lvrf_app','story_records','UPDATE')::text || has_table_privilege('lvrf_app','story_records','DELETE')::text")" = "truetruefalse" ] \
   && ok "lvrf_app: insert and update on story_records, never delete" || bad "story_records grants"
 DRIFT="$(DATABASE_URL="$VERIFY_URL" node scripts/check_schema_drift.mjs 2>&1 | tail -1)"
-printf '%s' "$DRIFT" | grep -q "schema drift: none (journal 58 migrations, newest 0057_s43_catalog" && ok "drift: none" || bad "drift: $DRIFT"
+printf '%s' "$DRIFT" | has "schema drift: none (journal 58 migrations, newest 0057_s43_catalog" && ok "drift: none" || bad "drift: $DRIFT"
 [ "$(q "SELECT md5(string_agg(md5(r::text), '' ORDER BY id)) FROM value_runs r")" = "$RUNS0" ] && ok "every run byte-identical" || bad "a run changed"
 [ "$(q "SELECT md5(string_agg(md5(e::text), '' ORDER BY id)) FROM evidence e")" = "$EV0" ] && ok "every evidence row byte-identical" || bad "an evidence row changed"
 
@@ -362,7 +362,7 @@ sqlrefused "a withdrawn story withdrawn again" "UPDATE story_records SET withdra
 sqlrefused "a withdrawal by someone other than the steward" "UPDATE story_records SET withdrawn_at = now(), withdrawn_by_person_id = '$OTHER', withdrawal_reason = 'Verification: not the steward.' WHERE id = '$ST2'" "Only the steward withdraws a story of record" "$OTHER"
 sqlrefused "a story deleted, as lvrf_app" "DELETE FROM story_records WHERE id = '$ST2'" "permission denied for table story_records"
 DEL="$(printf "BEGIN;\nDELETE FROM story_records WHERE id = '%s';\nROLLBACK;\n" "$ST2" | psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
-printf '%s' "$DEL" | grep -qF "A story of record is on the record; it is withdrawn, never deleted." && ok "a story deleted, as the owner → refused by story_records_no_delete" || bad "the owner's delete: $(printf '%s' "$DEL" | tail -2)"
+printf '%s' "$DEL" | has -F "A story of record is on the record; it is withdrawn, never deleted." && ok "a story deleted, as the owner → refused by story_records_no_delete" || bad "the owner's delete: $(printf '%s' "$DEL" | tail -2)"
 
 step "6. A fixture account: Decision, Realization, one measurement corrected, Compounding"
 expect POST /api/account-inputs "$(J institution "$(J name "Corbel Freight (S7b fixture, invented)" industry_slug manufacturing classification_note 'Verification: classified for S7b.')" persons "[$(J full_name 'K7b owner (invented)' email "owner.$TS@k7b.example" title Owner)]")" 201 "a fixture account"
@@ -574,7 +574,7 @@ race() {  # -> stdout: session B's result. A inserts with its act and holds 6 s,
 }
 R1="$(race)"
 WAITED="$(printf '%s' "$R1" | sed -E 's/^waited ([0-9]+)s.*/\1/')"
-printf '%s' "$R1" | grep -q "story_records_one_current" && ! printf '%s' "$R1" | has "B LANDED" && [ "$WAITED" -ge 3 ] \
+printf '%s' "$R1" | has "story_records_one_current" && ! printf '%s' "$R1" | has "B LANDED" && [ "$WAITED" -ge 3 ] \
   && ok "S7b.2 B3: the second session waited ${WAITED}s for the first, then failed on story_records_one_current" || bad "S7b.2 B3: B: $R1 (A: $(tr '\n' ' ' < "$W/race_a.out" | cut -c1-200))"
 RACED="$(q "SELECT id FROM story_records WHERE institution_id = '$INST8' AND withdrawn_at IS NULL")"
 [ "$(q "SELECT count(*) FROM story_records WHERE institution_id = '$INST8'")" = 1 ] && ok "  ...one story for the account (the first session's, ${RACED:0:8})" || bad "  ...rows on the B8 account: $(q "SELECT count(*) FROM story_records WHERE institution_id = '$INST8'")"
@@ -582,7 +582,7 @@ psql -X -q -d "$VERIFY_DB" -c "BEGIN; SELECT set_config('lvrf.actor_person_id', 
 [ "$(q "SELECT count(*) FROM story_records WHERE institution_id = '$INST8' AND withdrawn_at IS NULL")" = 0 ] && ok "  ...the race fixture withdrawn (by SQL on the clone, not proven through the page), so the break starts clean" || bad "  ...not withdrawn: $(cat "$W/race_w.out")"
 q "DROP INDEX story_records_one_current" > /dev/null && ok "  ...S7b.2 B3: the index dropped, on the clone"
 R2="$(race)"
-printf '%s' "$R2" | grep -q "B LANDED" && ok "S7b.2 B3: caught — without the index the second session's insert lands beside the first's ($R2)" || bad "S7b.2 B3: not caught: $R2"
+printf '%s' "$R2" | has "B LANDED" && ok "S7b.2 B3: caught — without the index the second session's insert lands beside the first's ($R2)" || bad "S7b.2 B3: not caught: $R2"
 q "CREATE UNIQUE INDEX story_records_one_current ON story_records USING btree (institution_id, audience) WHERE withdrawn_at IS NULL" > /dev/null 2>&1 \
   && ok "  ...S7b.2 B3: the index re-created (the first session's row is the only current one)" || bad "  ...S7b.2 B3: the index could not be re-created"
 echo "  S7b.2 B4: the draft route names no current story"

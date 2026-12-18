@@ -130,7 +130,7 @@ L(r.close && r.close.order && r.close.tagline < r.close.heading, 'the close: the
 }
 fontcheck() {  # NAME
   local f; f="$(pdffonts "$OUT/$1.pdf" | tail -n +3 | awk '{print $1}' | sed 's/^[A-Z]*+//' | sort -u | tr '\n' ' ')"
-  printf '%s' "$f" | grep -q BebasNeue-Regular && printf '%s' "$f" | grep -q 'Barlow-Regular' && printf '%s' "$f" | grep -q 'BarlowCondensed-SemiBold' \
+  printf '%s' "$f" | has BebasNeue-Regular && printf '%s' "$f" | has 'Barlow-Regular' && printf '%s' "$f" | has 'BarlowCondensed-SemiBold' \
     && ok "$1.pdf embeds Bebas Neue, Barlow and Barlow Condensed (fonts: $f)" || bad "$1.pdf fonts: $f"
 }
 textcheck() {  # NAME
@@ -255,23 +255,23 @@ coldwalk cold_default "/runs/$R2/case"; coldcheck cold_default "$H2"
 step "4. Breaks, each with its positive control"
 # B1: a cover banner smaller than the body pages'.
 printf "\n@media print { [data-testid='cover-banners'] [data-testid='banners'] { font-size: 8px; } }\n" >> "$CSS"; sleep 3
-walk "inspect /runs/$R2/case b1" > "$OUT/b1.json"; domcheck b1 | grep -q "FAIL  b1: the cover carries" && ok "B1 break: a cover banner at 8px against the body's 10.5px is caught" || bad "B1 not caught"
-restore "$CSS"; walk "inspect /runs/$R2/case b1c" > "$OUT/b1c.json"; domcheck b1c | grep -q "PASS  b1c: the cover carries" && ok "B1 control: restored, the cover's banners match" || bad "B1 control"
+walk "inspect /runs/$R2/case b1" > "$OUT/b1.json"; domcheck b1 | has "FAIL  b1: the cover carries" && ok "B1 break: a cover banner at 8px against the body's 10.5px is caught" || bad "B1 not caught"
+restore "$CSS"; walk "inspect /runs/$R2/case b1c" > "$OUT/b1c.json"; domcheck b1c | has "PASS  b1c: the cover carries" && ok "B1 control: restored, the cover's banners match" || bad "B1 control"
 # B2: the hash dropped from the body pages' record line.
 edit "$FAM" '{`@page letter { margin-bottom: ${foot.body}pt; @bottom-left { content: ${body}; } } `' '{`@page letter { margin-bottom: ${foot.body}pt; @bottom-left { content: "no record line"; } } `'
-walk "inspect /runs/$R2/case b2" > "$OUT/b2.json"; pdfcheck b2 "$H2" | grep -q "FAIL  b2.pdf: the full record hash" && ok "B2 break: the hash dropped from the body pages is caught, page by page" || bad "B2 not caught"
-restore "$FAM"; walk "inspect /runs/$R2/case b2c" > "$OUT/b2c.json"; pdfcheck b2c "$H2" | grep -q "PASS  b2c.pdf: the full record hash" && ok "B2 control: restored, the full hash on every page" || bad "B2 control"
+walk "inspect /runs/$R2/case b2" > "$OUT/b2.json"; pdfcheck b2 "$H2" | has "FAIL  b2.pdf: the full record hash" && ok "B2 break: the hash dropped from the body pages is caught, page by page" || bad "B2 not caught"
+restore "$FAM"; walk "inspect /runs/$R2/case b2c" > "$OUT/b2c.json"; pdfcheck b2c "$H2" | has "PASS  b2c.pdf: the full record hash" && ok "B2 control: restored, the full hash on every page" || bad "B2 control"
 # B3: a small gold label on paper.
 edit "$TXT" "print:tracking-[.2em] print:text-gold-ink'" "print:tracking-[.2em] print:text-gold'"
-walk "inspect /runs/$R2/case b3" > "$OUT/b3.json"; domcheck b3 | grep -q "FAIL  b3: every one of" && ok "B3 break: the kicker in gold on paper (2.40:1) is caught by the contrast check" || bad "B3 not caught"
-restore "$TXT"; walk "inspect /runs/$R2/case b3c" > "$OUT/b3c.json"; domcheck b3c | grep -q "PASS  b3c: every one of" && ok "B3 control: restored, --gold-ink, at AA" || bad "B3 control"
+walk "inspect /runs/$R2/case b3" > "$OUT/b3.json"; domcheck b3 | has "FAIL  b3: every one of" && ok "B3 break: the kicker in gold on paper (2.40:1) is caught by the contrast check" || bad "B3 not caught"
+restore "$TXT"; walk "inspect /runs/$R2/case b3c" > "$OUT/b3c.json"; domcheck b3c | has "PASS  b3c: every one of" && ok "B3 control: restored, --gold-ink, at AA" || bad "B3 control"
 # B4: a hex in a print piece.
 edit "$FAM" 'data-testid="cover-kicker">' 'data-testid="cover-kicker" style={{ color: "#C9A24A" }}>'
 node scripts/check_design_tokens.mjs > "$W/tok.out" && bad "B4 not caught" || { grep -q "HEX in client/src/components/print/PrintFamily.tsx" "$W/tok.out" && ok "B4 break: a hex in PrintFamily.tsx is caught by check_design_tokens" || bad "B4: $(cat "$W/tok.out")"; }
 restore "$FAM"; node scripts/check_design_tokens.mjs > /dev/null && ok "B4 control: restored, no hex" || bad "B4 control"
 # B5: Grid in a printed page.
 edit "$POVP" '<ol className="m-0 mt-1 flex list-none flex-wrap gap-1.5 p-0 [&>li]:min-w-[calc(50%-0.375rem)] sm:flex-nowrap sm:[&>li]:min-w-0 sm:[&>li]:flex-1">' '<ol className="m-0 mt-1 grid list-none grid-cols-2 gap-1.5 p-0 sm:grid-cols-7">'
-walk "inspect /accounts/$CU/pov b5" > "$OUT/b5.json"; domcheck b5 | grep -q "FAIL  b5: no CSS Grid" && grep -qE 'className="[^"]*\bgrid\b' "$POVP" && ok "B5 break: Grid in the POV's spine stages is caught, in print and in the source" || bad "B5 not caught (grid elements in print: $(node -e "console.log(require('$OUT/b5.json').grid)"))"
+walk "inspect /accounts/$CU/pov b5" > "$OUT/b5.json"; domcheck b5 | has "FAIL  b5: no CSS Grid" && grep -qE 'className="[^"]*\bgrid\b' "$POVP" && ok "B5 break: Grid in the POV's spine stages is caught, in print and in the source" || bad "B5 not caught (grid elements in print: $(node -e "console.log(require('$OUT/b5.json').grid)"))"
 restore "$POVP"
 # B6: a changed word in the content.
 edit "$CASEP" '>What we need from you: the asks</h2>' '>What we need from you: asks</h2>'
@@ -302,8 +302,8 @@ restore "$CASEP"; walk "inspect /runs/$R2/case b9bc" > "$OUT/b9bc.json"; cp "$OU
 ( textcheck b9bc ) > "$W/b9bc.out" || true; grep -q "PASS  b9bc: its screen text" "$W/b9bc.out" && ok "B9b control: restored, the lines match the deployed code's" || bad "B9b control: $(cat "$W/b9bc.out")"
 # B10: white under the cover again (the page wrapper printed white, as before S3's fix): the seam check catches it.
 edit "$CASEP" 'print:min-h-0 print:bg-transparent" data-testid="value-case"' 'print:min-h-0 print:bg-white" data-testid="value-case"'
-walk "inspect /runs/$R2/case b10" > "$OUT/b10.json"; pdfcheck b10 "$H2" | grep -q "FAIL  b10.pdf: the cover's ink unbroken" && ok "B10 break: white under the cover is caught as a seam above its ink band" || bad "B10 not caught"
-restore "$CASEP"; walk "inspect /runs/$R2/case b10c" > "$OUT/b10c.json"; pdfcheck b10c "$H2" | grep -q "PASS  b10c.pdf: the cover's ink unbroken" && ok "B10 control: restored, the cover's ink unbroken" || bad "B10 control"
+walk "inspect /runs/$R2/case b10" > "$OUT/b10.json"; pdfcheck b10 "$H2" | has "FAIL  b10.pdf: the cover's ink unbroken" && ok "B10 break: white under the cover is caught as a seam above its ink band" || bad "B10 not caught"
+restore "$CASEP"; walk "inspect /runs/$R2/case b10c" > "$OUT/b10c.json"; pdfcheck b10c "$H2" | has "PASS  b10c.pdf: the cover's ink unbroken" && ok "B10 control: restored, the cover's ink unbroken" || bad "B10 control"
 # F1-F3 (S3 Gate C finding): the default lens of a real-shaped run (run 2), printed as a person's first print.
 edit "$MAIN" "void loadPrintFonts()" "void 0"
 coldwalk f1 "/runs/$R2/case"; coldcheck f1 "$H2" > "$W/f1.out" 2>&1 || true
@@ -331,12 +331,12 @@ grep -q "PASS  (Background graphics off) f3c.pdf: the cover's ink unbroken" "$W/
 FAIL=$((FAIL - $(grep -c '^  FAIL' "$W/f3c.out" || true))); PASS=$((PASS - $(grep -c '^  PASS' "$W/f3c.out" || true)))
 # B7: a status word in display type.
 edit "$FAM" ': <div className="font-condensed text-[9pt] font-semibold uppercase leading-[25pt] tracking-[.08em] text-ink-70" data-testid="print-stat-words">' ': <div className="font-display text-[25pt] leading-none text-ink" data-testid="print-stat-words">'
-walk "inspect /runs/$R2/case b7" > "$OUT/b7.json"; domcheck b7 | grep -q "FAIL  b7: display type" && ok "B7 break: \"not committed\" in Bebas display is caught" || bad "B7 not caught"
-restore "$FAM"; walk "inspect /runs/$R2/case b7c" > "$OUT/b7c.json"; domcheck b7c | grep -q "PASS  b7c: display type" && ok "B7 control: restored, status words at label size" || bad "B7 control"
+walk "inspect /runs/$R2/case b7" > "$OUT/b7.json"; domcheck b7 | has "FAIL  b7: display type" && ok "B7 break: \"not committed\" in Bebas display is caught" || bad "B7 not caught"
+restore "$FAM"; walk "inspect /runs/$R2/case b7c" > "$OUT/b7c.json"; domcheck b7c | has "PASS  b7c: display type" && ok "B7 control: restored, status words at label size" || bad "B7 control"
 # B8: an outside font.
 edit "$HTML" '</head>' '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600&display=swap" /></head>'
-walk "inspect /runs/$R2/case b8" > "$OUT/b8.json"; domcheck b8 | grep -q "FAIL  b8: no request outside" && ok "B8 break: a Google Fonts link is caught as an outside request at print time" || bad "B8 not caught"
-restore "$HTML"; walk "inspect /runs/$R2/case b8c" > "$OUT/b8c.json"; domcheck b8c | grep -q "PASS  b8c: no request outside" && ok "B8 control: restored, no outside request" || bad "B8 control"
+walk "inspect /runs/$R2/case b8" > "$OUT/b8.json"; domcheck b8 | has "FAIL  b8: no request outside" && ok "B8 break: a Google Fonts link is caught as an outside request at print time" || bad "B8 not caught"
+restore "$HTML"; walk "inspect /runs/$R2/case b8c" > "$OUT/b8c.json"; domcheck b8c | has "PASS  b8c: no request outside" && ok "B8 control: restored, no outside request" || bad "B8 control"
 
 step "5. Nothing written"
 [ "$(q "SELECT md5(string_agg(md5(r::text), '' ORDER BY id)) FROM value_runs r")" = "$RUNS0" ] && ok "every sealed run byte-identical" || bad "a run changed"

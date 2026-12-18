@@ -160,6 +160,8 @@ step "2b. The client and the browser"
 (cd client && LVRF_API_PROXY="$BASE" npx vite --port "$VITE_PORT" --strictPort > "$W/vite.log" 2>&1 < /dev/null) &
 "$CHROME" --headless=new --remote-debugging-port="$CDP_PORT" --user-data-dir="$W/chrome" --no-first-run --window-size=1280,900 about:blank > /dev/null 2>&1 & CHROME_PID=$!
 for _ in $(seq 1 60); do curl -s -o /dev/null "http://localhost:$VITE_PORT/" && curl -s -o /dev/null "http://127.0.0.1:$CDP_PORT/json/version" && break; sleep 0.5; done
+curl -s -o /dev/null "http://localhost:$VITE_PORT/" && curl -s -o /dev/null "http://127.0.0.1:$CDP_PORT/json/version" \
+  && ok "the client ($VITE_PORT) and Chrome ($CDP_PORT) answer" || bad "the client or Chrome did not answer: $(tail -3 "$W/vite.log" | tr '\n' ' ')"   # §45 item 4: this section printed no check
 
 if [ "$MODE" != story ]; then
   step "3. One erratum: page one as main prints it (main's client from a worktree, against the same clone; before any act on it)"

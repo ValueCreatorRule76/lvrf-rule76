@@ -17,6 +17,7 @@
 # server/lib/figureCheck.ts in place and restore it byte-identical.
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 . scripts/lib/customer_side.sh
@@ -63,7 +64,7 @@ q() { psql -X -At -d "$VERIFY_DB" -c "$1"; }
 # A write the database must refuse: run in a transaction that is rolled back; print the error text.
 sqlrefused() {  # LABEL SQL EXPECTED_SUBSTRING
   local out; out="$(printf 'BEGIN;\n%s;\nROLLBACK;\n' "$2" | psql -X -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
-  printf '%s' "$out" | grep -qF -- "$3" && ok "$1 → refused: \"$3\"" || bad "$1: not refused as expected: $(printf '%s' "$out" | tail -2)"
+  printf '%s' "$out" | has -F -- "$3" && ok "$1 → refused: \"$3\"" || bad "$1: not refused as expected: $(printf '%s' "$out" | tail -2)"
 }
 req() {  # METHOD PATH [BODY] [ACTOR]
   if [ "$1" = GET ]; then CODE="$(curl -s -o "$W/r.json" -w '%{http_code}' -H "x-actor-person-id: ${4:-$S}" "$BASE$2")"
@@ -74,7 +75,7 @@ said() { node -e "try{const b=require('$W/r.json');console.log(b.message!==undef
 expect() {  # METHOD PATH BODY STATUS LABEL [SUBSTRING] [ACTOR]
   req "$1" "$2" "$3" "${7:-$S}"
   local m; m="$(said)"
-  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | grep -qF -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 400)"; fi
+  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | has -F -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 400)"; fi
 }
 form() { q "SELECT evidence_form FROM evidence WHERE id = '$1'"; }
 
@@ -92,7 +93,7 @@ TRIG="$(q "SELECT count(DISTINCT t.tgname) FROM pg_trigger t JOIN pg_class c ON 
 # The clone is migrated and hardened with this checkout's files: 141 since C1 (section 26's six).
 [ "$TRIG" = "237" ] && ok "237 triggers (§43 section 40: +4) (S7b section 39: +4) (§32 section 38: +2) (S4 section 37: +1) (S2 section 36: +16) (S1 section 35: +1) (B4 section 34: +5) (B3 section 33: +18) by pg_trigger (C3 section 28: +9; C3b section 29: +5; 129 + section 25's six + 26's six + 27's twenty-six)" || bad "triggers: $TRIG"
 DRIFT="$(DATABASE_URL="$VERIFY_URL" node scripts/check_schema_drift.mjs 2>&1 | tail -1)"
-printf '%s' "$DRIFT" | grep -q "schema drift: none" && ok "drift: none after 0039 ($DRIFT)" || bad "drift: $DRIFT"
+printf '%s' "$DRIFT" | has "schema drift: none" && ok "drift: none after 0039 ($DRIFT)" || bad "drift: $DRIFT"
 
 step "3. Every evidence row from before 0039 reads legacy; none blank"
 # L53 (5 Nov 2026): relative to the copy. Every row recorded before evidence forms (24 Oct 2026) reads legacy, every
@@ -252,7 +253,7 @@ step "9. A run sealed after 0039: payloadVersion 2; every run still hashes"
 [ "$(q "SELECT (payload->>'payloadVersion') || '|' || (payload->'institutionFacts'->0 ? 'evidenceForm') || '|' || (payload->'evidence'->0 ? 'evidence_form') || '|' || (payload->'evidence' @> '[{\"figure_check\":{\"result\":\"flag\"}}]') FROM value_runs WHERE id = '$RUN'")" = "5|true|true|true" ] \
   && ok "the run seals payloadVersion 3: each fact's and evidence item's form, and the figure check (P1-D4)" || bad "payload: $(q "SELECT payload->>'payloadVersion' FROM value_runs WHERE id = '$RUN'")"
 HASHES="$(DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_run_hashes.ts 2>&1 | tail -1)"
-printf '%s' "$HASHES" | grep -qE "differs 0; embedded payloadHash matches [0-9]+, differs 0" && ok "check_run_hashes: $HASHES (versions 1 and 2)" || bad "hashes: $HASHES"
+printf '%s' "$HASHES" | has -E "differs 0; embedded payloadHash matches [0-9]+, differs 0" && ok "check_run_hashes: $HASHES (versions 1 and 2)" || bad "hashes: $HASHES"
 
 step "10. Refusals in plain words, recorded"
 REF0="$(q "SELECT count(*) FROM refusals")"
@@ -314,7 +315,7 @@ node "$W/pov.mjs" "$CDP_PORT" "$VITE_PORT" "$TOKEN" "$SHOTS" "$INST" "$SCOTTS_IN
 while IFS= read -r line; do case "$line" in PASS*) ok "${line#PASS  }" ;; FAIL*) bad "${line#FAIL  }" ;; esac; done < "$W/pov.log"
 if [ -f "$SHOTS/p1_pov_fixture.pdf" ]; then
   PT="$(pdftotext "$SHOTS/p1_pov_fixture.pdf" - 2>/dev/null | tr '\n' ' ' | tr -s ' ')"
-  printf '%s' "$PT" | grep -qF "Figure check (baseline): 1.4 is not in the quote (it states 1.42)" && printf '%s' "$PT" | grep -qF "How it was read:" \
+  printf '%s' "$PT" | has -F "Figure check (baseline): 1.4 is not in the quote (it states 1.42)" && printf '%s' "$PT" | has -F "How it was read:" \
     && ok "in print: the flagged check and \"How it was read\" print, the same as on screen" || bad "print: the check or how-read missing"
 else bad "no PDF printed"; fi
 

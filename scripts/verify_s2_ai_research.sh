@@ -15,6 +15,7 @@
 # byte-identical.
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 LOCAL_URL="$(grep '^DATABASE_URL=' .env | cut -d= -f2-)"
@@ -74,7 +75,7 @@ said() { node -e "try{const b=require('$W/r.json');console.log(b.message!==undef
 expect() {  # METHOD PATH BODY STATUS LABEL [SUBSTRING]
   req "$1" "$2" "$3"
   local m; m="$(said)"
-  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | grep -qF -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 500)"; fi
+  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | has -F -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 500)"; fi
 }
 edit() {  # FILE OLD NEW
   local _tok; _tok="$(served_token "$1")"
@@ -155,24 +156,24 @@ for t in research_clearances_guard research_clearances_immutable research_cleara
 done; ok "  ...the sixteen new triggers, each in the hardening manifest"
 [ "$(runs_md5)" = "$RUNS0" ] && ok "every one of the $N_RUNS0 sealed runs byte-identical after 0051 and section 36" || bad "a sealed run changed"
 DRIFT="$(DATABASE_URL="$VERIFY_URL" node scripts/check_schema_drift.mjs 2>&1 | tail -1)"
-printf '%s' "$DRIFT" | grep -q "schema drift: none (journal 58 migrations, newest 0057_s43_catalog" && ok "drift: $DRIFT" || bad "drift: $DRIFT"
+printf '%s' "$DRIFT" | has "schema drift: none (journal 58 migrations, newest 0057_s43_catalog" && ok "drift: $DRIFT" || bad "drift: $DRIFT"
 PLAIN="$(DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_plain_refusals.ts 2>&1 | tail -1)"
-printf '%s' "$PLAIN" | grep -qE "^175 CHECKs in the database: 175 with a plain sentence, 0 without; 0 stale" && ok "$PLAIN (S2: +18)" || bad "plain: $PLAIN"
+printf '%s' "$PLAIN" | has -E "^175 CHECKs in the database: 175 with a plain sentence, 0 without; 0 stale" && ok "$PLAIN (S2: +18)" || bad "plain: $PLAIN"
 OWN="$(DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_ownership.ts 2>&1 | tail -1)"
-printf '%s' "$OWN" | grep -q "lvrf_app owns nothing" && ok "ownership: $OWN" || bad "ownership: $OWN"
+printf '%s' "$OWN" | has "lvrf_app owns nothing" && ok "ownership: $OWN" || bad "ownership: $OWN"
 HASHES() { DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_run_hashes.ts 2>&1 | tail -1; }
-H0="$(HASHES)"; printf '%s' "$H0" | grep -qE "differs 0; embedded payloadHash matches [0-9]+, differs 0" && ok "check_run_hashes, all: $H0" || bad "hashes: $H0"
+H0="$(HASHES)"; printf '%s' "$H0" | has -E "differs 0; embedded payloadHash matches [0-9]+, differs 0" && ok "check_run_hashes, all: $H0" || bad "hashes: $H0"
 # S2-10: insert-only at the role.
 for t in research_clearances research_calls research_call_claims research_process_refusals; do
   for op in "UPDATE $t SET id = id" "DELETE FROM $t" "TRUNCATE $t"; do
     OUT="$(psql -X -At "$VERIFY_URL" -c "$op" 2>&1 || true)"
-    printf '%s' "$OUT" | grep -q "permission denied" || bad "S2-10: lvrf_app: $op -> $OUT"
+    printf '%s' "$OUT" | has "permission denied" || bad "S2-10: lvrf_app: $op -> $OUT"
   done
 done; ok "S2-10: UPDATE, DELETE and TRUNCATE on research_clearances, research_calls, research_call_claims and research_process_refusals refused as lvrf_app (permission denied)"
 for t in research_calls research_call_claims research_process_refusals research_clearances; do
   for op in "UPDATE $t SET id = id" "DELETE FROM $t" "TRUNCATE $t"; do
     OUT="$(psql -X -At "$RESEARCH_URL" -c "$op" 2>&1 || true)"
-    printf '%s' "$OUT" | grep -q "permission denied" || bad "S2-10: lvrf_research: $op -> $OUT"
+    printf '%s' "$OUT" | has "permission denied" || bad "S2-10: lvrf_research: $op -> $OUT"
   done
 done; ok "  ...and as lvrf_research, the research process's role"
 [ "$(psql -X -At "$VERIFY_URL" -c "SELECT has_table_privilege('lvrf_app','research_call_claims','INSERT') OR has_table_privilege('lvrf_app','research_process_refusals','INSERT')")" = "f" ] \
@@ -181,9 +182,9 @@ done; ok "  ...and as lvrf_research, the research process's role"
   && ok "  ...lvrf_research: INSERT on its three tables only; no acts, no refusals, no prompts, and it cannot read evidence or persons" || bad "  ...lvrf_research privileges"
 q "GRANT UPDATE ON research_calls TO lvrf_research" > /dev/null
 OWNB="$(DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_ownership.ts 2>&1 | tail -3 | tr '\n' ' ' || true)"
-printf '%s' "$OWNB" | grep -q "lvrf_research holds UPDATE on public.research_calls" && ok "  ...break: lvrf_research given UPDATE on research_calls is named by the ownership check (deploy step 5d)" || bad "  ...ownership break: $OWNB"
+printf '%s' "$OWNB" | has "lvrf_research holds UPDATE on public.research_calls" && ok "  ...break: lvrf_research given UPDATE on research_calls is named by the ownership check (deploy step 5d)" || bad "  ...ownership break: $OWNB"
 q "REVOKE UPDATE ON research_calls FROM lvrf_research" > /dev/null
-printf '%s' "$(DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_ownership.ts 2>&1 | tail -1)" | grep -q "lvrf_app owns nothing" && ok "  ...control: revoked, the check is clean" || bad "  ...ownership control"
+printf '%s' "$(DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_ownership.ts 2>&1 | tail -1)" | has "lvrf_app owns nothing" && ok "  ...control: revoked, the check is clean" || bad "  ...ownership control"
 [ "$(psql -X -At "$VERIFY_URL" -c "SELECT has_table_privilege('lvrf_app','research_calls','INSERT') AND has_table_privilege('lvrf_app','research_clearances','INSERT') AND NOT has_table_privilege('lvrf_app','research_calls','UPDATE') AND NOT has_table_privilege('lvrf_app','research_clearances','UPDATE')")" = "t" ] \
   && ok "  ...control: lvrf_app holds INSERT and SELECT on both, and no UPDATE" || bad "  ...privileges"
 # S2-14: every new CHECK refuses its NULL case (triggers off, so the CHECK alone answers).
@@ -191,7 +192,7 @@ S="$(q "SELECT steward_person_id FROM tenants WHERE steward_person_id IS NOT NUL
 TEN="$(q "SELECT tenant_id FROM persons WHERE id = '$S'")"
 nullcase() {  # LABEL CONSTRAINT SQL
   local out; out="$(printf "BEGIN;\nSET LOCAL session_replication_role = replica;\n%s;\nROLLBACK;\n" "$3" | psql -X -q -At -d "$VERIFY_DB" 2>&1 || true)"
-  printf '%s' "$out" | grep -q "violates check constraint \"$2\"" && ok "S2-14: $1 -> refused by $2" || bad "S2-14: $1 -> $(printf '%s' "$out" | head -c 200)"
+  printf '%s' "$out" | has "violates check constraint \"$2\"" && ok "S2-14: $1 -> refused by $2" || bad "S2-14: $1 -> $(printf '%s' "$out" | head -c 200)"
 }
 PR="$(q "SELECT id FROM research_prompts ORDER BY generated_at LIMIT 1")"; PRSHA="$(q "SELECT prompt_sha256 FROM research_prompts WHERE id = '$PR'")"
 CLR="INSERT INTO research_clearances (tenant_id, kind, institution_id, industry_id, model, retention_class, disclosure_text, disclosure_sha256, withdraws_clearance_id, reason, person_id)"
@@ -215,7 +216,7 @@ nullcase "a process refusal with a short reason" research_process_refusals_reaso
 nullcase "a call to a model kept by an unknown class" research_calls_retention_known "$CALLS VALUES ('$TEN', 'sent', '$PR', '$PRSHA', NULL, gen_random_uuid(), 'claude-opus-5-5', 'forever', '{}'::jsonb, NULL, NULL, NULL, NULL, NULL, '$S')"
 # Zero is data: a cost of 0 is accepted by its CHECK (with the triggers off, as above).
 OUT="$(printf "BEGIN;\nSET LOCAL session_replication_role = replica;\n%s;\nSELECT 'LANDED';\nROLLBACK;\n" "$CALLS VALUES ('$TEN', 'result', '$PR', '$PRSHA', gen_random_uuid(), NULL, 'claude-opus-5-5', 'standard', NULL, 'refused', NULL, NULL, NULL, 0, '$S')" | psql -X -q -At -d "$VERIFY_DB" 2>&1 || true)"
-printf '%s' "$OUT" | grep -q LANDED && ok "  ...control: a refused result costing 0 lands (zero is data)" || bad "  ...a zero cost: $OUT"
+printf '%s' "$OUT" | has LANDED && ok "  ...control: a refused result costing 0 lands (zero is data)" || bad "  ...a zero cost: $OUT"
 
 step "3. Fixtures and servers"
 S_EMAIL="$(q "SELECT email FROM persons WHERE id = '$S'")"; S_NAME="$(q "SELECT full_name FROM persons WHERE id = '$S'")"
@@ -266,14 +267,14 @@ req GET "/api/research-ai/subjects/institution/$INST"; DISC="$(rj b.disclosure.t
 WANT="$(N="$INST_NAME" npx tsx -e "import {createHash} from 'node:crypto'; import {MODELS,disclosureText} from './server/research/aiSettings.ts'; process.stdout.write(createHash('sha256').update(disclosureText(MODELS['claude-opus-5-5'],'account',process.env.N),'utf8').digest('hex'))" 2>/dev/null | tail -c 64)"
 [ "$DSHA" = "$WANT" ] && [ "$DSHA" = "$(printf '%s' "$DISC" | shasum -a 256 | cut -d' ' -f1)" ] \
   && ok "the disclosure offered is §21.4's text for Opus 5.5, with the account's name (SHA-256 ${DSHA:0:12}…, the text's own)" || bad "the disclosure: offered $DSHA, code $WANT"
-printf '%s' "$DISC" | grep -qF "deleted from Anthropic's systems within 30 days" && ok "  ...it states 30 days (Brad's ruling, the longer reading)" || bad "  ...30 days"
+printf '%s' "$DISC" | has -F "deleted from Anthropic's systems within 30 days" && ok "  ...it states 30 days (Brad's ruling, the longer reading)" || bad "  ...30 days"
 REASON="The client's agreement of 1 Nov 2026 allows research of what it publishes (verification fixture)."
 AS="$X" expect POST "/api/research-ai/institutions/$INST/clearances" "{\"reason\":\"$REASON\",\"disclosure_sha256\":\"$DSHA\"}" 403 "a non-steward clearing: refused (the steward's act)" "is the steward's act"
 expect POST "/api/research-ai/institutions/$INST/clearances" "{\"reason\":\"$INST_NAME\",\"disclosure_sha256\":\"$DSHA\"}" 422 "S2-13 break: the reason is the account's name: refused" "The reason is the account's name"
 expect POST "/api/research-ai/institutions/$INST/clearances" "{\"reason\":\"$REASON\",\"disclosure_sha256\":\"$(printf '0%.0s' $(seq 1 64))\"}" 409 "a disclosure other than the one shown: refused" "reload the page and read it again"
 expect POST "/api/research-ai/institutions/$INST/clearances" "{\"reason\":\"$REASON\",\"disclosure_sha256\":\"$DSHA\",\"extra\":1}" 400 "an unknown field: refused" "body.extra is not a field"
 OUT="$(printf "BEGIN;\nSELECT set_config('lvrf.actor_person_id', '%s', true);\n%s;\nROLLBACK;\n" "$S" "$CLR VALUES ('$TEN', 'clearance', '$INST', NULL, 'claude-opus-5-5', 'standard', \$d\$$DISC\$d\$, '$DSHA', NULL, '$INST_NAME', '$S')" | psql -X -q -At -d "$VERIFY_DB" 2>&1 || true)"
-printf '%s' "$OUT" | grep -q "the reason is the subject's name" && ok "  ...the database's half: a clearance whose reason is the subject's name, by SQL, refused (research_clearances_guard)" || bad "  ...guard: $OUT"
+printf '%s' "$OUT" | has "the reason is the subject's name" && ok "  ...the database's half: a clearance whose reason is the subject's name, by SQL, refused (research_clearances_guard)" || bad "  ...guard: $OUT"
 expect GET "/api/research-ai/subjects/institution/$INST_X" "" 404 "S2-15: another tenant's account: not found"
 expect POST "/api/research-ai/institutions/$INST_X/clearances" "{\"reason\":\"$REASON\",\"disclosure_sha256\":\"$DSHA\"}" 404 "  ...clearing it: not found"
 expect POST "/api/research-ai/prompts/00000000-0000-4000-8000-000000000000/calls" '{}' 404 "  ...an unknown prompt: not found"
@@ -312,7 +313,7 @@ IMP="$(q "SELECT id FROM research_imports WHERE call_id = (SELECT id FROM resear
 R1="$(q "SELECT id FROM research_calls WHERE sent_call_id = '$C1'")"
 expect POST "/api/institutions/$INST/research-results" "{\"call_id\":\"$R1\"}" 422 "importing the same answer again: refused" "is already imported"
 OUT="$(printf "BEGIN;\nSELECT set_config('lvrf.actor_person_id', '%s', true);\nINSERT INTO research_imports (tenant_id, prompt_id, raw_text, raw_sha256, byte_length, imported_by_person_id, call_id) VALUES ('%s', '%s', 'x', encode(sha256(convert_to('x','UTF8')),'hex'), 1, '%s', '%s');\nROLLBACK;\n" "$S" "$TEN" "$P_E1" "$S" "$R1" | psql -X -q -At -d "$VERIFY_DB" 2>&1 || true)"
-printf '%s' "$OUT" | grep -q "research_imports_call_matches\|exactly that call's answer" && ok "  ...the database's half: an import naming the call with other text, by SQL, refused (research_imports_call_matches)" || bad "  ...$OUT"
+printf '%s' "$OUT" | has "research_imports_call_matches\|exactly that call's answer" && ok "  ...the database's half: an import naming the call with other text, by SQL, refused (research_imports_call_matches)" || bad "  ...$OUT"
 for id in $(q "SELECT id FROM research_results WHERE import_id = '$IMP' ORDER BY field_name DESC"); do  # the entity before the regime
   req POST "/api/account-research-results/$id/accept" '{"review_note":"Verification: the CIK matches the fixture.","citation_opened":true}'
 done
@@ -423,7 +424,7 @@ P_M="$(newprompt_ind)"; N0="$(fake_count)"
 expect POST "/api/research-ai/prompts/$P_M/calls" '{}' 403 "S2-3 break: the process now runs Fable 5.2; the pack is cleared for Opus 5.5 only: refused" "is not cleared for research with Claude Fable 5.2"
 [ "$(fake_count)" = "$N0" ] && ok "  ...nothing sent" || bad "  ...sent"
 req GET "/api/research-ai/subjects/industry/$IND"; DSHA_F="$(rj b.disclosure.sha256)"; DISC_F="$(rj b.disclosure.text)"
-printf '%s' "$DISC_F" | grep -qF "Covered Models: Anthropic keeps the prompt and the answer for at least 30 days for safety monitoring" && ok "  ...the disclosure offered now is Fable 5.2's (a Covered Model, at least 30 days)" || bad "  ...$DISC_F"
+printf '%s' "$DISC_F" | has -F "Covered Models: Anthropic keeps the prompt and the answer for at least 30 days for safety monitoring" && ok "  ...the disclosure offered now is Fable 5.2's (a Covered Model, at least 30 days)" || bad "  ...$DISC_F"
 expect POST "/api/research-ai/industries/$IND/clearances" "{\"reason\":\"Cleared again for Fable 5.2, a Covered Model kept 30 days (fixture).\",\"disclosure_sha256\":\"$DSHA_F\"}" 201 "  ...a new clearance naming Fable 5.2"
 fake_next "$(answer answer "$(measure "$P_M")")"
 call_on "$P_M"; [ "$CODE" = 202 ] && [ "$(wait_call "$CALL")" = answered ] && ok "S2-3 control: cleared for that model, it sends" || bad "S2-3 control: $CODE $(said)"
@@ -433,7 +434,7 @@ start_sidecar
 CR="Pack research for manufacturing, from published sources only (fixture)."
 expect POST "/api/research-ai/clearances/$KI/withdraw" "{\"reason\":\"$CR\"}" 422 "S2-13 break: a withdrawal whose reason repeats the clearance's: refused" "The reason repeats the clearance's own"
 OUT="$(printf "BEGIN;\nSELECT set_config('lvrf.actor_person_id', '%s', true);\n%s;\nROLLBACK;\n" "$S" "$CLR VALUES ('$TEN', 'withdrawal', NULL, '$IND', 'claude-opus-5-5', 'standard', NULL, NULL, '$KI', '$CR', '$S')" | psql -X -q -At -d "$VERIFY_DB" 2>&1 || true)"
-printf '%s' "$OUT" | grep -q "repeats the clearance" && ok "  ...the database's half: the same, by SQL, refused (research_clearances_guard)" || bad "  ...guard: $OUT"
+printf '%s' "$OUT" | has "repeats the clearance" && ok "  ...the database's half: the same, by SQL, refused (research_clearances_guard)" || bad "  ...guard: $OUT"
 AS="$X" expect POST "/api/research-ai/clearances/$KI/withdraw" '{"reason":"Withdrawn by someone else (fixture)."}' 403 "a non-steward withdrawing: refused" "is the steward's act"
 expect POST "/api/research-ai/clearances/$KI/withdraw" '{"reason":"The pack is researched by hand for now (fixture)."}' 201 "the steward withdraws the Opus clearance"
 [ "$(q "SELECT count(*) FROM governance_acts WHERE act = 'withdraw_clearance' AND subject_id = '$KI' AND result_table = 'research_clearances'")" = "1" ] && ok "  ...one 'withdraw_clearance' act, naming the clearance and the withdrawal" || bad "  ...act"
@@ -441,7 +442,7 @@ expect POST "/api/research-ai/clearances/$KI/withdraw" '{"reason":"A second with
 P_W="$(newprompt_ind)"
 expect POST "/api/research-ai/prompts/$P_W/calls" '{}' 403 "S2-3b break: the clearance withdrawn: refused" "is not cleared"
 OUT="$(printf "BEGIN;\nSELECT set_config('lvrf.actor_person_id', '%s', true);\nINSERT INTO research_calls (tenant_id, kind, prompt_id, prompt_sha256, clearance_id, model, retention_class, settings, person_id) SELECT tenant_id, 'sent', id, prompt_sha256, '%s', 'claude-opus-5-5', 'standard', '{}'::jsonb, '%s' FROM research_prompts WHERE id = '%s';\nROLLBACK;\n" "$S" "$KI" "$S" "$P_W" | psql -X -q -At -d "$VERIFY_DB" 2>&1 || true)"
-printf '%s' "$OUT" | grep -q "the clearance was withdrawn" && ok "  ...the database's half: a sent row on the withdrawn clearance, by SQL, refused (research_calls_guard)" || bad "  ...guard: $OUT"
+printf '%s' "$OUT" | has "the clearance was withdrawn" && ok "  ...the database's half: a sent row on the withdrawn clearance, by SQL, refused (research_calls_guard)" || bad "  ...guard: $OUT"
 expect POST "/api/research-ai/industries/$IND/clearances" "{\"reason\":\"Cleared again for pack research, published sources only (fixture).\",\"disclosure_sha256\":\"$DSHA_I\"}" 201 "  ...cleared again"
 fake_next "$(answer answer "$(measure "$P_W")")"
 call_on "$P_W"; [ "$CODE" = 202 ] && [ "$(wait_call "$CALL")" = answered ] && ok "S2-3b control: cleared again, it sends" || bad "S2-3b control: $CODE $(said)"
@@ -498,7 +499,7 @@ req POST "/api/institutions/$INST2/research-prompts" '{}'; P2="$(rj b.prompt_id)
 # The break Brad named: a sent row for the uncleared account. The database's guard refuses it (so the API cannot), so
 # it is put in with the triggers off, naming the pack's clearance: what a request straight to the socket would rely on.
 CU="$(printf "BEGIN;\nSET LOCAL session_replication_role = replica;\nINSERT INTO research_calls (tenant_id, kind, prompt_id, prompt_sha256, clearance_id, model, retention_class, settings, person_id) SELECT tenant_id, 'sent', id, prompt_sha256, '%s', 'claude-opus-5-5', 'standard', '{}'::jsonb, '%s' FROM research_prompts WHERE id = '%s' RETURNING id;\nCOMMIT;\n" "$KP" "$S" "$P2" | psql -X -q -At -v ON_ERROR_STOP=1 -d "$VERIFY_DB" | grep -E '^[0-9a-f-]{36}$' | tail -1)"
-OUT="$(sent_row "$P2" "$KP" 2>&1 || true)"; printf '%s' "$OUT" | grep -q "relies on a clearance of its prompt's account or industry" && ok "  ...(through lvrf_app the database's guard refuses that sent row: the account is not the clearance's)" || bad "  ...the guard: $OUT"
+OUT="$(sent_row "$P2" "$KP" 2>&1 || true)"; printf '%s' "$OUT" | has "relies on a clearance of its prompt's account or industry" && ok "  ...(through lvrf_app the database's guard refuses that sent row: the account is not the clearance's)" || bad "  ...the guard: $OUT"
 sock "{\"call_id\":\"$CU\"}"
 [ "$CODE|$(sj b.refused)" = "403|not_cleared" ] && ok "S2-17 break: straight to the socket, a call for an uncleared account: refused (403 not_cleared)" || bad "S2-17: $CODE $(cat "$W/s.json")"
 [ "$(q "SELECT code || '|' || tenant_id || '|' || prompt_id || '|' || requested_call_id FROM research_process_refusals ORDER BY refused_at DESC LIMIT 1")" = "not_cleared|$TEN|$P2|$CU" ] \
@@ -552,7 +553,7 @@ ACTS="$(q "SELECT string_agg(act::text, ' ' ORDER BY at, id) FROM governance_act
 
 step "13. Every sealed run as it was; hashes"
 [ "$(runs_md5)" = "$RUNS0" ] && ok "every one of the copy's $N_RUNS0 sealed runs byte-identical at the end" || bad "a sealed run changed"
-H1F="$(HASHES)"; printf '%s' "$H1F" | grep -qE "differs 0; embedded payloadHash matches [0-9]+, differs 0" && ok "check_run_hashes, all: $H1F" || bad "hashes: $H1F"
+H1F="$(HASHES)"; printf '%s' "$H1F" | has -E "differs 0; embedded payloadHash matches [0-9]+, differs 0" && ok "check_run_hashes, all: $H1F" || bad "hashes: $H1F"
 [ "$(trig)" = "237" ] && ok "237 triggers (§43 section 40: +4) at the end" || bad "triggers: $(trig)"
 
 echo

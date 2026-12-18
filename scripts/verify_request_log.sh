@@ -82,40 +82,40 @@ step "3. The lines: a 401 before routing, a sign-in, signed-in reads and refusal
 N="$(nlines "$LOG")"
 C="$(code "$BASE/api/institutions/$UUID/pov?q=MARKQUERY1")"; sleep 0.3
 L="$(lines_after "$N" "$LOG")"
-[ "$C" = "401" ] && printf '%s' "$L" | grep -qE '^LVRF req GET /api/institutions/:institutionId/pov 401 [0-9]+ms session=n$' \
+[ "$C" = "401" ] && printf '%s' "$L" | has -E '^LVRF req GET /api/institutions/:institutionId/pov 401 [0-9]+ms session=n$' \
   && ok "a 401 before routing, no cookie: '$L'" || bad "401, no cookie -> $C: '$L'"
 N="$(nlines "$LOG")"
 C="$(code -X POST "${CT[@]}" -H 'Cookie: lvrf_session=MARKCOOKIE1; other=MARKCOOKIE2' -H 'X-Marker: MARKHEADER' \
   -d '{"statement":"MARKBODY a statement in the body","value_lever_id":"MARKBODY2"}' "$BASE/api/institutions/$UUID/hypotheses?q=MARKQUERY2&x=1")"; sleep 0.3
 L="$(lines_after "$N" "$LOG")"
-[ "$C" = "401" ] && printf '%s' "$L" | grep -qE '^LVRF req POST /api/institutions/:institutionId/hypotheses 401 [0-9]+ms session=y$' \
+[ "$C" = "401" ] && printf '%s' "$L" | has -E '^LVRF req POST /api/institutions/:institutionId/hypotheses 401 [0-9]+ms session=y$' \
   && ok "a 401 with an expired or unknown session cookie (today's blind spot): '$L'" || bad "401, bad cookie -> $C: '$L'"
 N="$(nlines "$LOG")"
 C="$(curl -s -c "$W/jar" -o "$W/r.json" -w '%{http_code}' -X POST "${CT[@]}" -d "{\"email\":\"$EMAIL\",\"password\":\"$PW\"}" "$BASE/api/auth/login")"; sleep 0.3
 L="$(lines_after "$N" "$LOG")"
-[ "$C" = "200" ] && printf '%s' "$L" | grep -qE '^LVRF req POST /api/auth/login 200 [0-9]+ms session=n$' && ok "sign-in: '$L'" || bad "login -> $C: '$L' $(head -c 200 "$W/r.json")"
+[ "$C" = "200" ] && printf '%s' "$L" | has -E '^LVRF req POST /api/auth/login 200 [0-9]+ms session=n$' && ok "sign-in: '$L'" || bad "login -> $C: '$L' $(head -c 200 "$W/r.json")"
 TOKEN="$(awk '$6 == "lvrf_session" {print $7}' "$W/jar")"
 N="$(nlines "$LOG")"
 C="$(code -b "$W/jar" "$BASE/api/institutions/$INST/pov?q=MARKQUERY3")"; sleep 0.3
 L="$(lines_after "$N" "$LOG")"
-[ "$C" = "200" ] && printf '%s' "$L" | grep -qE '^LVRF req GET /api/institutions/:institutionId/pov 200 [0-9]+ms session=y$' && ok "a signed-in read: '$L'" || bad "pov -> $C: '$L'"
+[ "$C" = "200" ] && printf '%s' "$L" | has -E '^LVRF req GET /api/institutions/:institutionId/pov 200 [0-9]+ms session=y$' && ok "a signed-in read: '$L'" || bad "pov -> $C: '$L'"
 N="$(nlines "$LOG")"
 C="$(code -b "$W/jar" -X POST "${CT[@]}" -d '{"value_outcome_id":"MARKBODY3","statement":"short"}' "$BASE/api/institutions/$INST/hypotheses")"; sleep 0.3
 L="$(lines_after "$N" "$LOG")"
-[ "$C" = "422" ] && printf '%s' "$L" | grep -qE '^LVRF req POST /api/institutions/:institutionId/hypotheses 422 [0-9]+ms session=y$' && ok "a signed-in refusal: '$L'" || bad "422 -> $C: '$L'"
+[ "$C" = "422" ] && printf '%s' "$L" | has -E '^LVRF req POST /api/institutions/:institutionId/hypotheses 422 [0-9]+ms session=y$' && ok "a signed-in refusal: '$L'" || bad "422 -> $C: '$L'"
 N="$(nlines "$LOG")"
 C="$(code -X POST -H 'content-type: application/json' -H 'Origin: http://evil.example' -d '{"a":"MARKBODY4"}' "$BASE/api/institutions/$UUID/hypotheses")"; sleep 0.3
 L="$(lines_after "$N" "$LOG")"
-printf '%s' "$L" | grep -qE "^LVRF req POST /api/institutions/:institutionId/hypotheses $C [0-9]+ms session=n$" && [ "$C" != "200" ] && [ "$C" != "201" ] \
+printf '%s' "$L" | has -E "^LVRF req POST /api/institutions/:institutionId/hypotheses $C [0-9]+ms session=n$" && [ "$C" != "200" ] && [ "$C" != "201" ] \
   && ok "a foreign-origin write, refused by the origin guard ($C): '$L'" || bad "foreign origin -> $C: '$L'"
 N="$(nlines "$LOG")"
 C="$(code -b "$W/jar" "$BASE/api/no-such-thing/$UUID?q=MARKQUERY4")"; sleep 0.3
 L="$(lines_after "$N" "$LOG")"
-printf '%s' "$L" | grep -qE "^LVRF req GET \(no route\) $C [0-9]+ms session=y$" && ok "a path no route matches logs '(no route)', never itself: '$L'" || bad "no route -> $C: '$L'"
+printf '%s' "$L" | has -E "^LVRF req GET \(no route\) $C [0-9]+ms session=y$" && ok "a path no route matches logs '(no route)', never itself: '$L'" || bad "no route -> $C: '$L'"
 N="$(nlines "$LOG")"
 C="$(code -X POST "${CT[@]}" -d '{not json MARKBODY5' "$BASE/api/institutions/$UUID/hypotheses")"; sleep 0.3
 L="$(lines_after "$N" "$LOG")"
-printf '%s' "$L" | grep -qE "^LVRF req POST /api/institutions/:institutionId/hypotheses $C [0-9]+ms session=n$" && ok "a body that is not JSON ($C), refused before routing: '$L'" || bad "bad json -> $C: '$L'"
+printf '%s' "$L" | has -E "^LVRF req POST /api/institutions/:institutionId/hypotheses $C [0-9]+ms session=n$" && ok "a body that is not JSON ($C), refused before routing: '$L'" || bad "bad json -> $C: '$L'"
 
 step "4. Never a value: body, query string, cookies, header, password, session token, ids, IP"
 REQ="$(grep '^LVRF req ' "$LOG")"
@@ -136,7 +136,7 @@ while read -r METHOD PATTERN; do
   if [ "$METHOD" = "GET" ]; then curl -s -o /dev/null "$BASE$CONCRETE"; else curl -s -o /dev/null -X "$METHOD" "${CT[@]}" -d '{}' "$BASE$CONCRETE"; fi
   sleep 0.15
   L="$(lines_after "$N" "$LOG")"
-  printf '%s' "$L" | grep -qE "^LVRF req $METHOD $(printf '%s' "$PATTERN" | sed 's/[.]/\\./g') [0-9]{3} [0-9]+ms session=n$" || { MISS=$((MISS + 1)); echo "    MISS  $METHOD $PATTERN -> '$L'"; }
+  printf '%s' "$L" | has -E "^LVRF req $METHOD $(printf '%s' "$PATTERN" | sed 's/[.]/\\./g') [0-9]{3} [0-9]+ms session=n$" || { MISS=$((MISS + 1)); echo "    MISS  $METHOD $PATTERN -> '$L'"; }
 done <<< "$ROUTES"
 [ "$MISS" = "0" ] && ok "all $TOTAL routes (list_api_routes --all) logged as their own pattern, with no value" || bad "$MISS of $TOTAL routes did not resolve to their pattern"
 printf '%s' "$(grep '^LVRF req ' "$LOG")" | has -F "$UUID" && bad "  ...an id from a concrete path reached the log" || ok "  ...and the id put into every concrete path appears in no line"
@@ -156,13 +156,13 @@ PY
 edit '${routePattern(app, req.method, path)}' '${path}'
 stop_server; start_server "$W/b1.log"
 curl -s -o /dev/null "$BASE/api/institutions/$UUID/pov"; sleep 0.3
-grep '^LVRF req ' "$W/b1.log" | grep -qF "$UUID" && ok "B1: logging the concrete path puts the id in the log — the pattern is what keeps it out" || bad "B1: not caught"
+grep '^LVRF req ' "$W/b1.log" | has -F "$UUID" && ok "B1: logging the concrete path puts the id in the log — the pattern is what keeps it out" || bad "B1: not caught"
 restore
 # B2 — the pattern from req.route only: a request refused before routing (a 401) loses its route.
 edit '${routePattern(app, req.method, path)}' '${req.route ? req.baseUrl + req.route.path : "(no route)"}'
 stop_server; start_server "$W/b2.log"
 curl -s -o /dev/null "$BASE/api/institutions/$UUID/pov"; sleep 0.3
-grep '^LVRF req ' "$W/b2.log" | grep -qE '^LVRF req GET \(no route\) 401 ' && ok "B2: with req.route alone, a 401 logs '(no route)' — today's blind spot; resolving the pattern is what names it" || bad "B2: not caught: $(grep '^LVRF req ' "$W/b2.log")"
+grep '^LVRF req ' "$W/b2.log" | has -E '^LVRF req GET \(no route\) 401 ' && ok "B2: with req.route alone, a 401 logs '(no route)' — today's blind spot; resolving the pattern is what names it" || bad "B2: not caught: $(grep '^LVRF req ' "$W/b2.log")"
 restore
 stop_server
 cmp -s "$W/requestLog.ts.orig" "$LOGLIB" && ok "$LOGLIB byte-identical to before the run" || bad "$LOGLIB differs"

@@ -71,7 +71,7 @@ said() { node -e "try{const b=require('$W/r.json');console.log(b.message!==undef
 expect() {  # PATH BODY STATUS LABEL [SUBSTRING]
   post "$1" "$2"
   local all; all="$(said)"
-  if [ "$CODE" = "$3" ] && { [ -z "${5:-}" ] || printf '%s' "$all" | grep -qF -- "$5"; }; then
+  if [ "$CODE" = "$3" ] && { [ -z "${5:-}" ] || printf '%s' "$all" | has -F -- "$5"; }; then
     ok "$4 -> $CODE"
   else
     bad "$4 -> $CODE (expected $3${5:+ naming \"$5\"})  $(printf '%s' "$all" | head -c 400)"
@@ -104,7 +104,7 @@ step "3. The results that predate prompts (0031 left them as they were)"
 legacy() { DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_legacy_research.ts 2>&1 || true; }
 OUT="$(legacy)"
 ACC_FINDINGS="$(printf '%s\n' "$OUT" | grep '^LEGACY: .* (accepted, ' || true)"
-[ -z "$ACC_FINDINGS" ] && printf '%s' "$OUT" | grep -q '^research results: ' \
+[ -z "$ACC_FINDINGS" ] && printf '%s' "$OUT" | has '^research results: ' \
   && ok "check_legacy_research: every accepted result validates against the version it was parsed under" || bad "check_legacy_research: $OUT"
 printf '%s\n' "$OUT" | grep '^LEGACY: ' | sed 's/^/  NOTE  /' | cut -c1-220 || true
 printf '%s\n' "$OUT" | tail -1 | sed 's/^/  NOTE  /'
@@ -112,7 +112,7 @@ ACC="$(q "SELECT id FROM research_results WHERE result_kind = 'industry_measure'
 if [ -n "$ACC" ]; then
   q "SELECT raw_response::text FROM research_results WHERE id = '$ACC'" > "$W/acc.json"
   q "UPDATE research_results SET raw_response = raw_response - 'citation' WHERE id = '$ACC'" > /dev/null
-  legacy | grep -qF "LEGACY: $ACC (accepted, v3): raw_response.citation is missing" && ok "break: an accepted row without its citation is named by the checker" || bad "break: the checker missed $ACC"
+  legacy | has -F "LEGACY: $ACC (accepted, v3): raw_response.citation is missing" && ok "break: an accepted row without its citation is named by the checker" || bad "break: the checker missed $ACC"
   echo "UPDATE research_results SET raw_response = :'raw'::jsonb WHERE id = '$ACC'" | psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -v raw="$(cat "$W/acc.json")" > /dev/null
   [ -z "$(legacy | grep '^LEGACY: .* (accepted, ' || true)" ] && ok "  ...restored: no accepted row fails" || bad "  ...restore"
 fi
@@ -183,12 +183,12 @@ grep -qF "Contract fixture: a later exclusion" "$W/p2.txt" && ! grep -qF "a late
   && ok "the new exclusion is in the new prompt, not the old; different text, different hash; two exclusion ids listed" || bad "new exclusion not reflected"
 
 UPD="$(psql -X -d "$VERIFY_DB" -c "UPDATE research_prompts SET prompt_text = prompt_text || ' ', prompt_sha256 = encode(sha256(convert_to(prompt_text || ' ', 'UTF8')), 'hex') WHERE id = '$P1'" 2>&1 || true)"
-printf '%s' "$UPD" | grep -qF "is final" && ok "UPDATE refused: $(printf '%s' "$UPD" | grep -o 'research prompt [^.]*is final')" || bad "UPDATE not refused: $UPD"
+printf '%s' "$UPD" | has -F "is final" && ok "UPDATE refused: $(printf '%s' "$UPD" | grep -o 'research prompt [^.]*is final')" || bad "UPDATE not refused: $UPD"
 DEL="$(psql -X -d "$VERIFY_DB" -c "DELETE FROM research_prompts WHERE id = '$P1'" 2>&1 || true)"
-printf '%s' "$DEL" | grep -qF "cannot be deleted" && ok "DELETE refused" || bad "DELETE not refused: $DEL"
+printf '%s' "$DEL" | has -F "cannot be deleted" && ok "DELETE refused" || bad "DELETE not refused: $DEL"
 BADHASH="$(psql -X -d "$VERIFY_DB" -c "INSERT INTO research_prompts (tenant_id, industry_id, result_kind, contract_version, template_version, prompt_text, prompt_sha256, generated_by_person_id)
   VALUES ('$TEN', '$IND', 'industry_measure', $CV, 1, 'text', repeat('0', 64), '$ACTOR')" 2>&1 || true)"
-printf '%s' "$BADHASH" | grep -qF "research_prompts_sha256_is_the_text" && ok "a hash that is not the text's: refused by research_prompts_sha256_is_the_text" || bad "bad hash accepted: $BADHASH"
+printf '%s' "$BADHASH" | has -F "research_prompts_sha256_is_the_text" && ok "a hash that is not the text's: refused by research_prompts_sha256_is_the_text" || bad "bad hash accepted: $BADHASH"
 expect "/api/industries/$IND_X/research-prompts" '{}' 404 "another tenant's industry" "industry $IND_X not found"
 
 step "6. Parse requires the prompt, its version and its industry"
@@ -238,18 +238,18 @@ RR_3="$(rj b.results[0].id)"
 IMP_P1="$(q "SELECT import_id FROM research_results WHERE prompt_id = '$P1' AND import_id IS NOT NULL LIMIT 1")"
 NOPROMPT="$(psql -X -d "$VERIFY_DB" -c "INSERT INTO research_results (tenant_id, result_kind, industry_id, field_name, found, raw_response, research_query, query_as_executed, research_tool, parsed_by_person_id, import_id)
   VALUES ('$TEN', 'industry_measure', '$IND', 'direct', true, '{}'::jsonb, 'q', 'qe', 't', '$ACTOR', '$IMP_P1')" 2>&1 || true)"
-printf '%s' "$NOPROMPT" | grep -qF "research_results_prompt_named" && ok "a new result with no prompt, by direct SQL: refused by research_results_prompt_named" || bad "a promptless result was written: $NOPROMPT"
+printf '%s' "$NOPROMPT" | has -F "research_results_prompt_named" && ok "a new result with no prompt, by direct SQL: refused by research_results_prompt_named" || bad "a promptless result was written: $NOPROMPT"
 # The cut-off: an untracked row must have been parsed before it, and
 # parsed_at is the server's, not the caller's.
 CUTOFF="$(grep -o "parsed_at\" < '[^']*'" db/drizzle/0031_research_prompts.sql | grep -o "'.*'" | tr -d "'")"
 UNTRACKED="INSERT INTO research_results (tenant_id, result_kind, industry_id, field_name, found, raw_response, research_query, query_as_executed, research_tool, parsed_by_person_id, import_id, prompt_tracked"
 OUT="$(psql -X -d "$VERIFY_DB" -c "$UNTRACKED) VALUES ('$TEN', 'industry_measure', '$IND', 'untracked', true, '{}'::jsonb, 'q', 'qe', 't', '$ACTOR', '$IMP_P1', false)" 2>&1 || true)"
-printf '%s' "$OUT" | grep -qF "research_results_untracked_predates_prompts" && ok "a new UNTRACKED row, by direct SQL: refused by research_results_untracked_predates_prompts (cut-off $CUTOFF)" || bad "an untracked row was written: $OUT"
+printf '%s' "$OUT" | has -F "research_results_untracked_predates_prompts" && ok "a new UNTRACKED row, by direct SQL: refused by research_results_untracked_predates_prompts (cut-off $CUTOFF)" || bad "an untracked row was written: $OUT"
 OUT="$(psql -X -d "$VERIFY_DB" -c "$UNTRACKED, parsed_at) VALUES ('$TEN', 'industry_measure', '$IND', 'untracked', true, '{}'::jsonb, 'q', 'qe', 't', '$ACTOR', '$IMP_P1', false, '2026-01-01')" 2>&1 || true)"
-printf '%s' "$OUT" | grep -qF "research_results_untracked_predates_prompts" && ok "...and with parsed_at backdated to 2026-01-01: still refused (stamped now() on INSERT)" || bad "a backdated untracked row was written: $OUT"
+printf '%s' "$OUT" | has -F "research_results_untracked_predates_prompts" && ok "...and with parsed_at backdated to 2026-01-01: still refused (stamped now() on INSERT)" || bad "a backdated untracked row was written: $OUT"
 PA="$(q "SELECT parsed_at FROM research_results WHERE id = '$RR_2'")"
 OUT="$(psql -X -d "$VERIFY_DB" -c "UPDATE research_results SET prompt_tracked = false, parsed_at = '2026-01-01' WHERE id = '$RR_2'" 2>&1 || true)"
-printf '%s' "$OUT" | grep -qF "research_results_untracked_predates_prompts" && [ "$(q "SELECT parsed_at FROM research_results WHERE id = '$RR_2'")" = "$PA" ] \
+printf '%s' "$OUT" | has -F "research_results_untracked_predates_prompts" && [ "$(q "SELECT parsed_at FROM research_results WHERE id = '$RR_2'")" = "$PA" ] \
   && ok "an UPDATE making a new row untracked and backdating it: refused; parsed_at unchanged" || bad "untracking UPDATE: $OUT"
 q "UPDATE research_results SET parsed_at = '2026-01-01' WHERE id = '$RR_2'" > /dev/null
 [ "$(q "SELECT parsed_at FROM research_results WHERE id = '$RR_2'")" = "$PA" ] && ok "parsed_at is frozen on UPDATE (a backdating UPDATE leaves it as it was)" || bad "parsed_at moved"
@@ -274,7 +274,7 @@ q "$(import_sql "$IMP_V3" "$P_OLD" "$ACTOR" "$V3_RAW"); INSERT INTO research_res
 expect "/api/research-results/$RR_V3/accept" '{"review_note":"Verification: a v3-era result."}' 422 "accepting a v3-era pending result (no caveats)" "raw_response.caveats is missing. This raw_response predates the accept mapping"
 OUT="$(legacy)"
 printf '%s' "$OUT" | has -F "$RR_V3" && bad "the checker flags the v3-era result: $(printf '%s' "$OUT" | grep -F "$RR_V3")" || ok "the checker passes the v3-era result against v3, the version it was parsed under"
-printf '%s' "$OUT" | grep -qE 'v3: [0-9]+, v4: [0-9]+' && ok "  ...and reports both versions: $(printf '%s' "$OUT" | grep -oE '\(v3: [0-9]+, v4: [0-9]+\)')" || bad "  ...versions: $(printf '%s' "$OUT" | tail -1)"
+printf '%s' "$OUT" | has -E 'v3: [0-9]+, v4: [0-9]+' && ok "  ...and reports both versions: $(printf '%s' "$OUT" | grep -oE '\(v3: [0-9]+, v4: [0-9]+\)')" || bad "  ...versions: $(printf '%s' "$OUT" | tail -1)"
 
 step "7. Accept and reject: steward-only (Band A) and unchanged"
 npx tsx -e "import('./server/lib/stewardActs.ts').then(m=>{const t=m.MUTATING_ROUTE_CLASS;console.log([t['POST /api/research-results/:id/accept'],t['POST /api/research-results/:id/reject'],t['POST /api/industries/:industryId/research-prompts'],t['POST /api/industries/:industryId/research-results']].join(' '))})" > "$W/cls.txt"
@@ -320,7 +320,7 @@ break_route "prompt_id requirement removed" 's/if \(typeof promptId !== .string.
 post "$PARSE" "$(body - "$SLUG" "${GOOD_M/Contract measure/Break three}")"
 # P2 (0041): the import is written before its results, and an import names its prompt (NOT NULL), so
 # the database's first wall is now the import's; research_results_prompt_named stands behind it.
-[ "$CODE" != "201" ] && said | grep -qF "A required value is missing" && [ "$(q "SELECT count(*) FROM research_results WHERE field_name = 'Break three'")" = "0" ] \
+[ "$CODE" != "201" ] && said | has -F "A required value is missing" && [ "$(q "SELECT count(*) FROM research_results WHERE field_name = 'Break three'")" = "0" ] \
   && [ "$(q "SELECT count(*) FROM research_imports WHERE raw_text LIKE '%Break three%'")" = "0" ] \
   && ok "B3: with the route's check gone, the database still refuses it ($CODE): an import names the prompt it answered (P2), said plainly; nothing written" || bad "B3: $CODE $(said | head -c 300)"
 restore_route
@@ -328,19 +328,19 @@ expect "$PARSE" "$(body - "$SLUG")" 422 "B3 restored: the route refuses it first
 # B4 — immutability: drop the trigger, the edit lands; re-harden, refused again.
 q "DROP TRIGGER research_prompts_immutable ON research_prompts" > /dev/null
 UPD="$(psql -X -d "$VERIFY_DB" -c "UPDATE research_prompts SET prompt_text = prompt_text || ' ', prompt_sha256 = encode(sha256(convert_to(prompt_text || ' ', 'UTF8')), 'hex') WHERE id = '$P1'" 2>&1 || true)"
-printf '%s' "$UPD" | grep -qF "UPDATE 1" && ok "B4: without research_prompts_immutable, a prompt's text can be rewritten — the trigger is what holds it" || bad "B4: $UPD"
+printf '%s' "$UPD" | has -F "UPDATE 1" && ok "B4: without research_prompts_immutable, a prompt's text can be rewritten — the trigger is what holds it" || bad "B4: $UPD"
 psql -v ON_ERROR_STOP=1 -q -d "$VERIFY_DB" -f db/hardening.sql > /dev/null 2>&1 && ok "  ...hardening.sql re-run" || bad "  ...re-harden failed"
 UPD="$(psql -X -d "$VERIFY_DB" -c "UPDATE research_prompts SET prompt_text = prompt_text WHERE id = '$P1'" 2>&1 || true)"
-printf '%s' "$UPD" | grep -qF "is final" && ok "B4 restored: UPDATE refused again" || bad "B4 restore: $UPD"
+printf '%s' "$UPD" | has -F "is final" && ok "B4 restored: UPDATE refused again" || bad "B4 restore: $UPD"
 # B5 — the cut-off CHECK dropped (inside a transaction, rolled back): a new
 # untracked row is written.
 OUT="$(printf 'BEGIN;\n%s\n%s\nROLLBACK;\n' "ALTER TABLE research_results DROP CONSTRAINT research_results_untracked_predates_prompts;" "$UNTRACKED) VALUES ('$TEN', 'industry_measure', '$IND', 'B5', true, '{}'::jsonb, 'q', 'qe', 't', '$ACTOR', '$IMP_P1', false);" \
   | psql -X -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
-printf '%s' "$OUT" | grep -qF "INSERT 0 1" && ok "B5: without research_results_untracked_predates_prompts, a new untracked row is written — the CHECK is what refuses it (rolled back)" || bad "B5: $OUT"
+printf '%s' "$OUT" | has -F "INSERT 0 1" && ok "B5: without research_results_untracked_predates_prompts, a new untracked row is written — the CHECK is what refuses it (rolled back)" || bad "B5: $OUT"
 # B6 — the parsed_at stamp dropped (rolled back): a backdated untracked row passes the CHECK.
 OUT="$(printf 'BEGIN;\n%s\n%s\nROLLBACK;\n' "DROP TRIGGER research_results_touch ON research_results;" "$UNTRACKED, parsed_at) VALUES ('$TEN', 'industry_measure', '$IND', 'B6', true, '{}'::jsonb, 'q', 'qe', 't', '$ACTOR', '$IMP_P1', false, '2026-01-01');" \
   | psql -X -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
-printf '%s' "$OUT" | grep -qF "INSERT 0 1" && ok "B6: without the parsed_at stamp, a row backdated to 2026-01-01 claims to predate prompts — the stamp is what makes the cut-off hold (rolled back)" || bad "B6: $OUT"
+printf '%s' "$OUT" | has -F "INSERT 0 1" && ok "B6: without the parsed_at stamp, a row backdated to 2026-01-01 claims to predate prompts — the stamp is what makes the cut-off hold (rolled back)" || bad "B6: $OUT"
 [ "$(q "SELECT count(*) FROM pg_constraint WHERE conname = 'research_results_untracked_predates_prompts'")$(q "SELECT count(*) FROM research_results WHERE field_name IN ('B5', 'B6')")" = "10" ] && ok "  ...after B5 and B6: the CHECK is in place, neither row exists" || bad "B5/B6 left state behind"
 # B7 — Q4g: caveats removed from contract v4: a response without them is written.
 python3 - "$CONTRACTS" <<'PY'
@@ -359,7 +359,7 @@ import sys; p = sys.argv[1]; s = open(p).read()
 a = "const contract = INDUSTRY_MEASURE_CONTRACTS[version];"
 assert s.count(a) == 1; open(p, 'w').write(s.replace(a, "const contract = INDUSTRY_MEASURE_CONTRACTS[4];"))
 PY
-legacy | grep -qF "LEGACY: $RR_V3 (pending, v3): raw_response.caveats is missing" && ok "B8: judged by the current contract, the v3-era result is named as failing — judging by its own version is what keeps it valid" || bad "B8 not caught"
+legacy | has -F "LEGACY: $RR_V3 (pending, v3): raw_response.caveats is missing" && ok "B8: judged by the current contract, the v3-era result is named as failing — judging by its own version is what keeps it valid" || bad "B8 not caught"
 cp "$W/checker.orig" "$CHECKER"; cmp -s "$W/checker.orig" "$CHECKER" && ok "  ...$CHECKER restored byte-identical" || bad "  ...restore"
 cmp -s "$W/route.orig" "$ROUTE" && ok "$ROUTE is byte-identical to before the run" || bad "$ROUTE differs"
 

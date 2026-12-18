@@ -21,6 +21,7 @@
 # DELIBERATE BREAKS edit a source file in place and restore it byte-identical.
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 . scripts/lib/hypothesis.sh  # S1 (§20, D4): a hypothesis before every produce
@@ -225,32 +226,32 @@ pages_check() {  # NAME PDF XFILE
   for p in $(seq 1 "$n"); do
     txt="$(pdftotext -f "$p" -l "$p" -layout "$pdf" - 2>/dev/null | tr '\n' ' ' | tr -s ' ')"
     flat="$(printf '%s' "$txt" | tr -d ' ')"
-    printf '%s' "$txt" | grep -qF "UNVERIFIED — this run's outcome has no verified actual" || bad_pages="$bad_pages p$p:disclosure"
-    [ -z "$marker" ] || printf '%s' "$txt" | grep -qF "$marker" || bad_pages="$bad_pages p$p:marker"
+    printf '%s' "$txt" | has -F "UNVERIFIED — this run's outcome has no verified actual" || bad_pages="$bad_pages p$p:disclosure"
+    [ -z "$marker" ] || printf '%s' "$txt" | has -F "$marker" || bad_pages="$bad_pages p$p:marker"
     # C1b: the header's lines are bounded — the marker points to page 1 for its source; an erratum is one line.
-    [ -z "$marker" ] || printf '%s' "$flat" | grep -qF "·Sourceonpage1" || bad_pages="$bad_pages p$p:marker-line"
-    [ "$errata" = "0" ] || { printf '%s' "$flat" | grep -qE "ERRATUM:(recomputed[0-9.]+/100|notrecomputed|credittoapersonnotcustomer-side)\(sealed[0-9.]+/100\)\.Fulltextonpage1\.|[0-9]+ERRATA\.Fulltextattheend\." || bad_pages="$bad_pages p$p:erratum-line"; }
+    [ -z "$marker" ] || printf '%s' "$flat" | has -F "·Sourceonpage1" || bad_pages="$bad_pages p$p:marker-line"
+    [ "$errata" = "0" ] || { printf '%s' "$flat" | has -E "ERRATUM:(recomputed[0-9.]+/100|notrecomputed|credittoapersonnotcustomer-side)\(sealed[0-9.]+/100\)\.Fulltextonpage1\.|[0-9]+ERRATA\.Fulltextattheend\." || bad_pages="$bad_pages p$p:erratum-line"; }
     if [ "$p" = "1" ]; then
-      [ -z "$citation" ] || printf '%s' "$flat" | grep -qF -- "$citation" || bad_pages="$bad_pages p1:full-citation"
+      [ -z "$citation" ] || printf '%s' "$flat" | has -F -- "$citation" || bad_pages="$bad_pages p1:full-citation"
       # §42 D2: one erratum prints in full on page 1; two or more print briefly there, in full at the end (checked below).
-      [ "$errata" = "0" ] || [ "$errata" -ge 2 ] || printf '%s' "$flat" | grep -qF "Thesealedrecordbelowisunchanged." || bad_pages="$bad_pages p1:full-erratum"
-      [ "$errata" -lt 2 ] || printf '%s' "$flat" | grep -qiF "${errata}errataonthisrun,recordedaftersealing;thesealedrecordisunchanged.Fulltextattheend." || bad_pages="$bad_pages p1:brief-errata"
+      [ "$errata" = "0" ] || [ "$errata" -ge 2 ] || printf '%s' "$flat" | has -F "Thesealedrecordbelowisunchanged." || bad_pages="$bad_pages p1:full-erratum"
+      [ "$errata" -lt 2 ] || printf '%s' "$flat" | has -iF "${errata}errataonthisrun,recordedaftersealing;thesealedrecordisunchanged.Fulltextattheend." || bad_pages="$bad_pages p1:brief-errata"
     fi
-    printf '%s' "$flat" | grep -qF "recordhash$hash" || bad_pages="$bad_pages p$p:hash"
-    printf '%s' "$txt" | grep -qE "Printed [0-9]{1,2} [A-Z][a-z]{2} [0-9]{4}" || bad_pages="$bad_pages p$p:date"
-    printf '%s' "$txt" | grep -qF "rendered from the record as it stands" || bad_pages="$bad_pages p$p:rendered"
-    printf '%s' "$txt" | grep -qF "Page $p of $n" || bad_pages="$bad_pages p$p:pageno"
-    if printf '%s' "$txt" | grep -qF "Signed in as"; then bad_pages="$bad_pages p$p:app-header"; fi
-    if printf '%s' "$txt" | grep -qE "Add evidence…|Render record|Share with customer|Run and lock ›|▸|▾"; then bad_pages="$bad_pages p$p:screen-control"; fi
+    printf '%s' "$flat" | has -F "recordhash$hash" || bad_pages="$bad_pages p$p:hash"
+    printf '%s' "$txt" | has -E "Printed [0-9]{1,2} [A-Z][a-z]{2} [0-9]{4}" || bad_pages="$bad_pages p$p:date"
+    printf '%s' "$txt" | has -F "rendered from the record as it stands" || bad_pages="$bad_pages p$p:rendered"
+    printf '%s' "$txt" | has -F "Page $p of $n" || bad_pages="$bad_pages p$p:pageno"
+    if printf '%s' "$txt" | has -F "Signed in as"; then bad_pages="$bad_pages p$p:app-header"; fi
+    if printf '%s' "$txt" | has -E "Add evidence…|Render record|Share with customer|Run and lock ›|▸|▾"; then bad_pages="$bad_pages p$p:screen-control"; fi
   done
   [ -z "$bad_pages" ] && ok "$name: printed, $n page(s); EVERY page carries the disclosure banner${marker:+, the bounded marker line}$([ "$errata" = "0" ] || echo ", the bounded erratum line"), the full record hash, the print date, \"rendered from the record as it stands\" and \"Page n of $n\"; no app header, no screen-only control" || bad "$name: printed pages missing:$bad_pages"
   local all; all="$(pdftotext "$pdf" - 2>/dev/null)"
   # §42 D2: two or more errata: their full texts after "Errata, in full", at the end of the run.
   if [ "$errata" -ge 2 ]; then
-    printf '%s' "$all" | tr -d ' \n' | grep -qiE "Errata,infull.*Thesealedrecordbelowisunchanged" \
+    printf '%s' "$all" | tr -d ' \n' | has -iE "Errata,infull.*Thesealedrecordbelowisunchanged" \
       && ok "$name: its $errata errata print in full at the end, under \"Errata, in full\" (§42 D2)" || bad "$name: no \"Errata, in full\" with the full texts at the end"
   fi
-  printf '%s' "$all" | grep -qF "How the score was made" && printf '%s' "$all" | grep -qF "Findings" && printf '%s' "$all" | grep -qF "What it takes to raise confidence" \
+  printf '%s' "$all" | has -F "How the score was made" && printf '%s' "$all" | has -F "Findings" && printf '%s' "$all" | has -F "What it takes to raise confidence" \
     && ok "$name: the folded sections print in full" || bad "$name: a folded section is missing from the print"
   pdftoppm -r 60 -png "$pdf" "${pdf%.pdf}_page" && ok "  ...each page rendered to an image ($(ls "${pdf%.pdf}"_page-*.png | wc -l | tr -d ' ') files) for a person to look at"
   PAGES_N="$n"
@@ -411,8 +412,8 @@ if [ "$SCOTTS_PAGES" -ge 2 ]; then
   B1D="$B/b1"; mkdir -p "$B1D"; sleep 5
   node "$W/run.mjs" "$CDP_PORT" "$VITE_PORT" "$TOKEN" "$B1D" scotts "$R_SCOTTS" "$W/x.scotts.json" one > /dev/null 2>&1 || true
   if [ ! -f "$B1D/ux1s4_run_scotts.pdf" ]; then bad "B1: the break's walk printed no PDF — nothing to judge"
-  elif ! pdftotext -f 1 -l 1 "$B1D/ux1s4_run_scotts.pdf" - 2>/dev/null | grep -qF "UNVERIFIED"; then bad "B1: page 1 has no banner either — the control failed"
-  elif pdftotext -f 2 -l 2 "$B1D/ux1s4_run_scotts.pdf" - 2>/dev/null | grep -qF "UNVERIFIED"; then bad "B1: page 2 still carries the banner without the header group"
+  elif ! pdftotext -f 1 -l 1 "$B1D/ux1s4_run_scotts.pdf" - 2>/dev/null | has -F "UNVERIFIED"; then bad "B1: page 1 has no banner either — the control failed"
+  elif pdftotext -f 2 -l 2 "$B1D/ux1s4_run_scotts.pdf" - 2>/dev/null | has -F "UNVERIFIED"; then bad "B1: page 2 still carries the banner without the header group"
   else ok "B1: without the repeating header, page 1 carries the banner and page 2 loses it → caught"; fi
   restore "$WB"
 else bad "B1 needs Scotts to print on 2+ pages (it printed $SCOTTS_PAGES)"; fi
@@ -451,8 +452,8 @@ c1b_break() {  # LABEL NAME [note: report the pages, do not judge them]
   node "$W/run.mjs" "$CDP_PORT" "$VITE_PORT" "$TOKEN" "$d" c1b "$FRUN" "$W/x.c1b.json" one > /dev/null 2>&1 || true
   if [ ! -f "$d/ux1s4_run_c1b.pdf" ]; then bad "$1: the break's walk printed no PDF"; return; fi
   local n p miss=""; n="$(pdfinfo "$d/ux1s4_run_c1b.pdf" | awk '/^Pages:/{print $2}')"
-  for p in $(seq 2 "$n"); do pdftotext -f "$p" -l "$p" -layout "$d/ux1s4_run_c1b.pdf" - | tr '\n' ' ' | tr -s ' ' | grep -qF "UNVERIFIED — this run's outcome has no verified actual" || miss="$miss p$p"; done
-  pdftotext -f 1 -l 1 -layout "$d/ux1s4_run_c1b.pdf" - | tr '\n' ' ' | tr -s ' ' | grep -qF "UNVERIFIED — this run's outcome has no verified actual" || miss="$miss p1(control)"
+  for p in $(seq 2 "$n"); do pdftotext -f "$p" -l "$p" -layout "$d/ux1s4_run_c1b.pdf" - | tr '\n' ' ' | tr -s ' ' | has -F "UNVERIFIED — this run's outcome has no verified actual" || miss="$miss p$p"; done
+  pdftotext -f 1 -l 1 -layout "$d/ux1s4_run_c1b.pdf" - | tr '\n' ' ' | tr -s ' ' | has -F "UNVERIFIED — this run's outcome has no verified actual" || miss="$miss p1(control)"
   cp "$d/ux1s4_run_c1b.pdf" "$SHOTS/ux1s4_run_c1b_$2.pdf" 2>/dev/null || true
   if [ "${3:-}" = note ]; then echo "  NOTE  $1: every page still carries the disclosure ($n pages): at ${#CITE_LONG} characters with the erratum bounded, Chrome still repeats the header; the header-line bound below is what catches it"; return; fi
   case "$miss" in *control*) bad "$1: page 1 lost the banner too — the control failed" ;; "") bad "$1: not caught — every page still carries the disclosure ($n pages)" ;; *) ok "$1 → caught: pages without the disclosure banner:$miss (of $n)" ;; esac

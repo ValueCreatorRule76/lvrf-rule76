@@ -10,6 +10,7 @@
 # never tested on the real local lvrf. Stop `npm run dev` first.
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 . scripts/lib/raw_text.sh
@@ -86,7 +87,7 @@ post() {  # PATH BODY EXPECTED LABEL [MESSAGE_SUBSTRING]
   code="$(curl -s -o /tmp/lvrf_r.json -w '%{http_code}' -X POST -H 'content-type: application/json' \
     -H "x-actor-person-id: $ACTOR" -d "$(asraw "$1" "$2")" "$BASE$1")"
   msg="$(node -e 'try{const b=require("/tmp/lvrf_r.json");console.log(b.message??JSON.stringify(b))}catch{console.log("")}')"
-  if [ "$code" = "$3" ] && { [ -z "${5:-}" ] || printf '%s' "$msg" | grep -qF -- "$5"; }; then
+  if [ "$code" = "$3" ] && { [ -z "${5:-}" ] || printf '%s' "$msg" | has -F -- "$5"; }; then
     ok "$4 -> $code  $msg"
   else
     bad "$4 -> $code (expected $3${5:+ naming \"$5\"})  $msg"

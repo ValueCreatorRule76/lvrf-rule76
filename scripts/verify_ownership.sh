@@ -22,6 +22,7 @@
 # 6. Real local lvrf: unchanged (still lvrf_app's, as before OWN-1 deploys).
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 EXPECT_TRIGGERS="$(grep -oE '^--   Total: [0-9]+ distinct triggers' db/hardening.sql | grep -oE '[0-9]+')"
@@ -70,7 +71,7 @@ DATABASE_URL="$APP_URL" npx tsx scripts/check_migrate_role.ts > "$W/role.log" 2>
 # "permission denied", and the state it targets must be unchanged after.
 attempt() {  # URL LABEL SQL [CHECK_DB CHECK_SQL EXPECTED]
   local out; out="$(psql -X -q -v ON_ERROR_STOP=1 "$1" -c "$3" 2>&1)" && { bad "$2: NOT refused ($out)"; return; }
-  if printf '%s' "$out" | grep -qE 'must be owner|permission denied|must be superuser|only superusers'; then
+  if printf '%s' "$out" | has -E 'must be owner|permission denied|must be superuser|only superusers'; then
     if [ -n "${4:-}" ] && [ "$(q "$4" "$5")" != "$6" ]; then bad "$2: refused, but the state changed: $(q "$4" "$5")"; return; fi
     ok "$2 -> refused: $(printf '%s' "$out" | grep -m1 -oE 'ERROR: .*' | cut -c1-90)"
   else bad "$2: failed for another reason: $out"; fi

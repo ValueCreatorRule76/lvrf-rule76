@@ -81,8 +81,8 @@ owns_listener "$OTHER_PORT" && bad "a listener naming --port 5299, on $OTHER_POR
 for c in "$FOREIGN_PORT:$P_OTHER:$OTHER/server/index.ts" "$PREFIX_PORT:$P_PREFIX:$ROOT-x/server/index.ts" "$OTHER_PORT:$P_OPORT:--port 5299"; do
   p="${c%%:*}"; rest="${c#*:}"; pid="${rest%%:*}"; what="${rest#*:}"
   OUT="$(stop_port "$p"; echo "LEFT=$PORTS_LEFT")"
-  printf '%s' "$OUT" | grep -F "port $p is held by pid $pid, which this script did not start" | grep -qF -- "$what" \
-    && printf '%s' "$OUT" | grep -q "LEFT=1$" && ok "  ...stop_port $p: FAIL naming pid $pid and its command; PORTS_LEFT=1" || bad "  ...stop_port $p printed: $OUT"
+  printf '%s' "$OUT" | grep -F "port $p is held by pid $pid, which this script did not start" | has -F -- "$what" \
+    && printf '%s' "$OUT" | has "LEFT=1$" && ok "  ...stop_port $p: FAIL naming pid $pid and its command; PORTS_LEFT=1" || bad "  ...stop_port $p printed: $OUT"
   kill -0 "$pid" 2>/dev/null && port_answers "$p" && ok "  ...pid $pid left running, $p still answers" || bad "  ...pid $pid was stopped"
   kill "$pid" 2>/dev/null || true
 done
@@ -133,7 +133,7 @@ for m in pass fail crash; do
     || { bad "  ...left: $(holder "$H_PORT") $(holder "$H_VITE_PORT")"; stop_port "$H_PORT"; stop_port "$H_VITE_PORT"; PORTS_LEFT=0; }
   printf '%s' "$HOUT" | has "FAIL  port" && bad "  ...a port FAIL line: $HOUT" || true
 done
-printf '%s' "$(cat "$W/h_crash.out")" | grep -q "stopped before its final tally" && ok "crash: names that it stopped before its tally" || bad "crash: no stop-early line"
+printf '%s' "$(cat "$W/h_crash.out")" | has "stopped before its final tally" && ok "crash: names that it stopped before its tally" || bad "crash: no stop-early line"
 
 for sig in INT TERM; do
   HDIR="$W/h_wait_$sig"
@@ -151,16 +151,16 @@ step "5. Brad's case: another checkout's listener on the very port the script ow
 harness foreign
 FP="$(cat "$W/h_foreign/foreign.pid" 2>/dev/null || true)"; STARTED="$STARTED $FP"
 [ "$HRC" = 1 ] && ok "the script fails (exit 1) although its tally passed" || bad "exit $HRC: $HOUT"
-printf '%s' "$HOUT" | grep -F "port $H_PORT is held by pid $FP, which this script did not start" | grep -qF "$OTHER/server/index.ts" \
+printf '%s' "$HOUT" | grep -F "port $H_PORT is held by pid $FP, which this script did not start" | has -F "$OTHER/server/index.ts" \
   && ok "  ...naming pid $FP and its command ($(basename "$OTHER")/server/index.ts)" || bad "  ...no FAIL naming pid $FP: $HOUT"
-printf '%s' "$HOUT" | grep -q "(cleanup ran)" && ok "  ...its cleanup still ran" || bad "  ...cleanup did not run"
+printf '%s' "$HOUT" | has "(cleanup ran)" && ok "  ...its cleanup still ran" || bad "  ...cleanup did not run"
 kill -0 "$FP" 2>/dev/null && port_answers "$H_PORT" && ok "  ...pid $FP left running; $H_PORT still answers" || bad "  ...pid $FP was stopped"
 kill "$FP" 2>/dev/null || true; for _ in $(seq 1 20); do free "$H_PORT" && break; sleep 0.25; done
 
 step "6. A taken port still refuses the script before it starts anything"
 FP2="$(listen_as "PORT=$H_PORT" "$OTHER/server/index.ts")"; STARTED="$STARTED $FP2"; up "$H_PORT" || bad "listener did not start"
 harness pass
-[ "$HRC" = 1 ] && printf '%s' "$HOUT" | grep -q "port $H_PORT (H_PORT) is already taken" && ok "refused: port $H_PORT is already taken" || bad "exit $HRC: $HOUT"
+[ "$HRC" = 1 ] && printf '%s' "$HOUT" | has "port $H_PORT (H_PORT) is already taken" && ok "refused: port $H_PORT is already taken" || bad "exit $HRC: $HOUT"
 printf '%s' "$HOUT" | has "(cleanup ran)" && bad "  ...its cleanup ran" || ok "  ...its trap was never set: nothing stopped, nothing started"
 kill -0 "$FP2" 2>/dev/null && ok "  ...pid $FP2 left running" || bad "  ...pid $FP2 was stopped"
 kill "$FP2" 2>/dev/null || true; for _ in $(seq 1 20); do free "$H_PORT" && break; sleep 0.25; done

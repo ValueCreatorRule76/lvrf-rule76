@@ -24,13 +24,17 @@
 #     and at the end, HEAD and the tree must still be as recorded: a script that leaves a file changed, or a change made
 #     by anything else while the run goes on, fails the run, naming each file (TREE). A change made and undone within
 #     one script's run is not seen; each script's own byte-identical restores cover its breaks.
-#   - zero checks (item 4): a script that exits 0 having printed no PASS line fails (NO-CHECKS).
+#   - pipes (item 5): the runner refuses to start while a script that sets pipefail, or a scripts/lib file sourced into
+#     one, ends a pipe in `grep -q` (a producer still writing makes it read "no match"; FINDINGS.md, 65abbb7).
+#   - zero checks (item 4): a script that exits 0 having printed no PASS line fails (NO-CHECKS), and so does one with a
+#     section ("==> …") that printed no PASS or FAIL line (EMPTY-SECTION; scripts/lib/sections.sh).
 #   - evidence (item 8): each script runs with LVRF_KEEP_DIR=<run>/NN/kept, where finish.sh copies its logs, PDFs,
 #     images, JSON, diffs and text before its cleanup; after the leftover check, <run>/NN/tmp (Chrome profiles, compile
 #     caches, worktrees) is removed.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 . scripts/lib/ports.sh
+. scripts/lib/sections.sh
 ROOT="$PORTS_ROOT"
 RUN="$(mktemp -d /tmp/lvrf_rr.XXXXXX)"   # short: each script's TMPDIR is under it, and unix-socket paths are limited
 if [ "$#" -gt 0 ]; then SCRIPTS=("$@"); else SCRIPTS=(scripts/verify_*.sh); fi
@@ -49,6 +53,15 @@ wrappers() {  # "pid command" for each npm exec vite|tsx, or node running vite o
     | sed 's/^ *//' | sort
 }
 
+GQ="$(for f in scripts/*.sh scripts/lib/*.sh; do
+  [[ "$f" == scripts/lib/* ]] || grep -q 'pipefail' "$f" || continue   # (no case inside $( ): bash 3.2 misparses it)
+  grep -nE '(^|[^|])\|[[:space:]]*grep([[:space:]]+-[A-Za-z]+)*[[:space:]]+-[A-Za-z]*q' "$f" | sed "s#^#$f:#"
+done)"
+if [ -n "$GQ" ]; then
+  echo "REFUSING: these pipes end in grep -q under pipefail (§45 item 5; use has() or grep > /dev/null):"
+  echo "$GQ" | sed 's/^/  /' | cut -c1-200
+  exit 1
+fi
 HEAD0="$(git rev-parse HEAD)"; TREE0="$(git status --porcelain)"
 if [ -n "$TREE0" ]; then
   declared() { case " ${LVRF_DECLARED_DIRTY:-} " in *" $1 "*) return 0 ;; esac; return 1; }
@@ -99,6 +112,7 @@ for s in "${SCRIPTS[@]}"; do
   [ "$tally" = "~0/0" ] && tally=""
   note=""
   if [ "$rc" = 0 ] && [ "$(grep -cE '^ *PASS ' "$log" || true)" = 0 ]; then res=FAIL; note="NO-CHECKS: exit 0 with no PASS line;"
+  elif [ "$rc" = 0 ] && [ -n "$(empty_sections "$log")" ]; then res=FAIL; note="EMPTY-SECTION: $(empty_sections "$log" | sed 's/^==> //' | tr '\n' ';')"
   elif [ "$rc" = 0 ]; then res=PASS
   elif [ "$rc" = 3 ]; then res=NOT-RUN
   elif grep -q "is already taken (" "$log"; then res=REFUSED

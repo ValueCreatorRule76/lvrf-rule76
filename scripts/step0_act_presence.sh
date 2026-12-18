@@ -61,7 +61,7 @@ committed() {  # LABEL ID OUTPUT
   [ "$(state "$2")" = "accepted" ] && ! printf '%s' "$3" | has ERROR && ok "$1 → committed" || bad "$1: not committed: $3"
 }
 refused() {  # LABEL ID OUTPUT
-  [ "$(state "$2")" = "pending" ] && printf '%s' "$3" | grep -qF "accepted with no governance act recorded in this transaction" \
+  [ "$(state "$2")" = "pending" ] && printf '%s' "$3" | has -F "accepted with no governance act recorded in this transaction" \
     && ok "$1 → refused at COMMIT: \"$(printf '%s' "$3" | grep -o 'LVRF:.*' | head -1)\"" || bad "$1: not refused: state $(state "$2"); $3"
 }
 

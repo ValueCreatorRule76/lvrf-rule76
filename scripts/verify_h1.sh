@@ -5,6 +5,8 @@
 #
 #   TR  a tracked file left changed by a script mid-run fails the run, naming the file (run_regression.sh, item 1)
 #   ZR  a script that exits 0 with no PASS line fails in the runner (item 4)
+#   ZS  a section that prints no PASS or FAIL line fails the script in the runner (item 4, sections.sh)
+#   GQ  a `| grep -q` under pipefail stops the runner before it starts (item 5)
 #   PS  the trailing-slash work dir: without pwd -P, a listener started by cd into it is not owned (ports.sh, item 2)
 #   SV  a client edit Vite never serves is reported "not applied" (served.sh, item 3)
 #   SV2 a server edit with no new API process after it is reported "not applied" (served.sh, item 3, D2)
@@ -61,6 +63,19 @@ set +e; bash scripts/run_regression.sh "$W/touch_script.sh" > "$W/rr_tr.out" 2>&
 restore "$TOUCHED"
 set +e; bash scripts/run_regression.sh "$W/silent_script.sh" > "$W/rr_zr.out" 2>&1; RC=$?; set -e
 [ "$RC" != 0 ] && has -F "NO-CHECKS" "$W/rr_zr.out" && ok "ZR: exit 0 with no PASS line fails in the runner (NO-CHECKS)" || bad "ZR: not caught: exit $RC: $(tail -4 "$W/rr_zr.out" | tr '\n' ' ')"
+cat > "$W/emptysec_script.sh" <<'SH'
+#!/usr/bin/env bash
+echo; echo "==> 1. A section with a check"; echo "  PASS  a check"
+echo; echo "==> 2. A section that checks nothing"; echo "  info  started something"
+echo; echo "==> 1 passed, 0 failed"
+SH
+set +e; bash scripts/run_regression.sh "$W/emptysec_script.sh" > "$W/rr_zs.out" 2>&1; RC=$?; set -e
+[ "$RC" != 0 ] && has -F "EMPTY-SECTION: 2. A section that checks nothing" "$W/rr_zs.out" && ok "ZS: a section that prints no PASS or FAIL line fails the script, named (EMPTY-SECTION)" || bad "ZS: not caught: exit $RC: $(tail -4 "$W/rr_zs.out" | tr '\n' ' ')"
+GQF=scripts/verify_hygiene.sh; save "$GQF"
+printf '%s\n' '# verify_h1 GQ: true | grep -q x' >> "$GQF"
+set +e; bash scripts/run_regression.sh "$W/ok_script.sh" > "$W/rr_gq.out" 2>&1; RC=$?; set -e
+[ "$RC" != 0 ] && has -F "these pipes end in grep -q under pipefail" "$W/rr_gq.out" && has -F "$GQF:" "$W/rr_gq.out" && ok "GQ: a | grep -q under pipefail stops the runner before it starts, naming $GQF" || bad "GQ: not caught: exit $RC: $(head -3 "$W/rr_gq.out" | tr '\n' ' ')"
+restore "$GQF"
 DIRTY=docs/GATE_B_STEPS.md; save "$DIRTY"; echo "dirty (verify_h1)" >> "$DIRTY"
 set +e; bash scripts/run_regression.sh "$W/ok_script.sh" > "$W/rr_d.out" 2>&1; RC=$?; set -e
 [ "$RC" != 0 ] && has -F "not declared in LVRF_DECLARED_DIRTY" "$W/rr_d.out" && ok "D1: an undeclared dirty path refuses the run before it starts" || bad "D1: exit $RC: $(head -3 "$W/rr_d.out" | tr '\n' ' ')"
@@ -119,7 +134,8 @@ big() { echo "MATCH on line 1"; head -c 100000 /dev/zero | tr '\0' 'x'; echo; }
 if big | has -F "MATCH"; then ok "PP positive: has() reads it as a match"; else bad "PP positive: has() misread it"; fi
 if ! big | has -F "MATCH"; then bad "PP negated: has() read no match"; else ok "PP negated: ! has() reads it as a match, so a negated check fails rightly"; fi
 N="$(printf '' | grep -c . || true)"; [ "$N" = 0 ] && ok "PP counts: a count of 0 under set -e with || true reads 0 and the script goes on" || bad "PP counts: $N"
-MIS=0; for _ in $(seq 1 10); do big 2> /dev/null | grep -qF "MATCH" || MIS=$((MIS + 1)); done
+QUIET_GREP="grep -q"   # the old form on purpose (held in a variable, so the runner's pipe refusal does not read it as a pipe)
+MIS=0; for _ in $(seq 1 10); do big 2> /dev/null | $QUIET_GREP -F "MATCH" || MIS=$((MIS + 1)); done
 [ "$MIS" -gt 0 ] && ok "PP break: the grep -q form misreads the same pipe $MIS of 10 times (the defect has() removes)" || bad "PP break: grep -q never misread here: the case does not reproduce"
 
 step "DS: verify_deploy_steps' F with the stub up from the start (item 7)"

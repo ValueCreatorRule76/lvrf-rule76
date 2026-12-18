@@ -34,6 +34,7 @@
 #   B14 (L39) the printed erratum line showing the sealed score as the recompute: run 1's pages catch it
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 . scripts/lib/hypothesis.sh  # S1 (§20, D4): a hypothesis before every produce
@@ -83,7 +84,7 @@ q() { psql -X -At -d "$VERIFY_DB" -c "$1"; }
 # A write the database must refuse: in a transaction rolled back, as the actor named; print the error text.
 sqlrefused() {  # LABEL SQL EXPECTED_SUBSTRING [ACTOR]
   local out; out="$(printf "BEGIN;\nSELECT set_config('lvrf.actor_person_id', '%s', true);\n%s;\nROLLBACK;\n" "${4:-$S}" "$2" | psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
-  printf '%s' "$out" | grep -qF -- "$3" && ok "$1 → refused: \"$3\"" || bad "$1: not refused as expected: $(printf '%s' "$out" | tail -2)"
+  printf '%s' "$out" | has -F -- "$3" && ok "$1 → refused: \"$3\"" || bad "$1: not refused as expected: $(printf '%s' "$out" | tail -2)"
 }
 # A write that must SUCCEED (a break shown): in a transaction rolled back; prints ACCEPTED or the error.
 sqlaccepted() {  # SQL [ACTOR]
@@ -98,7 +99,7 @@ said() { node -e "try{const b=require('$W/r.json');console.log(b.message!==undef
 expect() {  # METHOD PATH BODY STATUS LABEL [SUBSTRING] [ACTOR]
   req "$1" "$2" "$3" "${7:-$S}"
   local m; m="$(said)"
-  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | grep -qF -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 400)"; fi
+  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | has -F -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 400)"; fi
 }
 edit() {  # FILE OLD NEW
   local _tok; _tok="$(served_token "$1")"
@@ -138,12 +139,12 @@ dropdb --if-exists "$VERIFY_DB"
 make_clone "$VERIFY_DB" lvrf_prodcopy || { bad "clone"; exit 1; }
 RUNS0="$(q "SELECT count(*) FROM value_runs")"
 HASH0="$(DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_run_hashes.ts 2>&1 | tail -1)"
-printf '%s' "$HASH0" | grep -qE "^$RUNS0 runs: recompute matches $RUNS0, differs 0; embedded payloadHash matches $RUNS0, differs 0" && ok "before: check_run_hashes $HASH0" || bad "hashes before: $HASH0"
+printf '%s' "$HASH0" | has -E "^$RUNS0 runs: recompute matches $RUNS0, differs 0; embedded payloadHash matches $RUNS0, differs 0" && ok "before: check_run_hashes $HASH0" || bad "hashes before: $HASH0"
 migrate_clone "$VERIFY_DB" > "$W/migrate.log" 2>&1 && ok "migrated (through 0040_corrections and later)" || { bad "migrate: $(tail -5 "$W/migrate.log")"; exit 1; }
 psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/hardening.sql > "$W/hard.log" 2>&1 && ok "hardened" || { bad "hardening: $(grep -m2 ERROR "$W/hard.log")"; exit 1; }
 [ "$(trig)" = "237" ] && ok "237 triggers (§43 section 40: +4) (S7b section 39: +4) (§32 section 38: +2) (S4 section 37: +1) (S2 section 36: +16) (S1 section 35: +1) (B4 section 34: +5) (B3 section 33: +18) by pg_trigger (C3 section 28: +9; C3b section 29: +5; 135 + section 26's six + P2's 26)" || bad "triggers: $(trig)"
 DRIFT="$(DATABASE_URL="$VERIFY_URL" node scripts/check_schema_drift.mjs 2>&1 | tail -1)"
-printf '%s' "$DRIFT" | grep -q "schema drift: none" && ok "drift: none ($DRIFT)" || bad "drift: $DRIFT"
+printf '%s' "$DRIFT" | has "schema drift: none" && ok "drift: none ($DRIFT)" || bad "drift: $DRIFT"
 # (0040 orphaning nothing and leaving Scotts' runs byte-identical was proven at C1's Gate A, on a copy
 # taken before it; prod has been past 0040 since. L39: nothing here reads what prod holds.)
 
@@ -308,7 +309,7 @@ RF1="$(rj b.value_run_id)"
   && ok "  ...it seals the evidence once, as impact basis: the withdrawn baseline link is not sealed" || bad "  ...sealed: $(q "SELECT payload->'evidence' FROM value_runs WHERE id = '$RF1'")"
 BASE_EARNED="$(q "SELECT f->>'earned' FROM value_runs r, jsonb_array_elements(r.payload->'confidence'->'factors') f WHERE r.id = '$RF1' AND f->>'factor' = 'baseline_evidence_verified'")"
 [ "$BASE_EARNED" = "0" ] && ok "  ...its baseline factor earns 0: the verified filing no longer counts for the baseline (the second item is unverified)" || bad "  ...baseline factor earned $BASE_EARNED"
-printf '%s' "$GAPS" | grep -q 'baseline_evidence_verified' && ok "  ...and the gap register names the baseline evidence gap, as the run does" || bad "  ...gap register: $(printf '%s' "$GAPS" | head -c 300)"
+printf '%s' "$GAPS" | has 'baseline_evidence_verified' && ok "  ...and the gap register names the baseline evidence gap, as the run does" || bad "  ...gap register: $(printf '%s' "$GAPS" | head -c 300)"
 
 step "9. The freeze, in the database (C1-D2): on the walk fixture's retired engagement, only the corrections"
 [ "$(q "SELECT (g.deleted_at IS NOT NULL OR g.superseded_by_id IS NOT NULL) FROM value_outcomes vo JOIN engagements g ON g.id = vo.engagement_id WHERE vo.id = '$O_S'")" = "t" ] && ok "the walk fixture's outcome belongs to a retired engagement" || bad "the walk fixture's engagement not retired"
@@ -422,8 +423,8 @@ if [ -f "$SHOTS/l39_run1.pdf" ]; then
   N1="$(pdfinfo "$SHOTS/l39_run1.pdf" | awk '/^Pages:/{print $2}')"; MISS=""; ODD=""
   for p in $(seq 1 "$N1"); do
     flat="$(pdftotext -f "$p" -l "$p" "$SHOTS/l39_run1.pdf" - 2>/dev/null | tr -d '[:space:]')"
-    printf '%s' "$flat" | grep -qF "ERRATUM:recomputed$WANT1/100(sealed$SEALED1/100).Fulltextonpage1." || MISS="$MISS p$p"
-    [ "$p" != 1 ] || printf '%s' "$flat" | grep -qF "withthecorrection:$WANT1/100·Low(sealed:$SEALED1/100·Low)" || MISS="$MISS p1:full"
+    printf '%s' "$flat" | has -F "ERRATUM:recomputed$WANT1/100(sealed$SEALED1/100).Fulltextonpage1." || MISS="$MISS p$p"
+    [ "$p" != 1 ] || printf '%s' "$flat" | has -F "withthecorrection:$WANT1/100·Low(sealed:$SEALED1/100·Low)" || MISS="$MISS p1:full"
     # Every other "n/100" on the page, with the erratum's own figures taken out: the sealed score only.
     rest="$(printf '%s' "$flat" | sed -e "s#recomputed$WANT1/100(sealed$SEALED1/100)##g" -e "s#withthecorrection:$WANT1/100·Low(sealed:$SEALED1/100·Low)##g")"
     for x in $(printf '%s' "$rest" | grep -oE '[0-9]+(\.[0-9]+)?/100' | cut -d/ -f1); do awk -v a="$x" -v b="$SEALED1" 'BEGIN{exit !(a+0 == b+0)}' || ODD="$ODD p$p:$x"; done
@@ -448,7 +449,7 @@ expect POST "/api/value-outcomes/$O_F3/evidence" "$(EVB public_filing filing 'Af
 step "13. The seals: every run hashes; runs 1 and 2 byte-identical"
 HASH1="$(DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_run_hashes.ts 2>&1 | tail -1)"
 RUNS1="$(q "SELECT count(*) FROM value_runs")"
-printf '%s' "$HASH1" | grep -qE "^$RUNS1 runs: recompute matches $RUNS1, differs 0; embedded payloadHash matches $RUNS1, differs 0" && ok "after every act: check_run_hashes $HASH1 (the $RUNS0 prod runs and this script's)" || bad "hashes after: $HASH1"
+printf '%s' "$HASH1" | has -E "^$RUNS1 runs: recompute matches $RUNS1, differs 0; embedded payloadHash matches $RUNS1, differs 0" && ok "after every act: check_run_hashes $HASH1 (the $RUNS0 prod runs and this script's)" || bad "hashes after: $HASH1"
 [ "$(seals)" = "$SEALS0" ] && ok "runs 1 and 2 byte-identical to when they were sealed, after the correction and every erratum (md5 of each whole row)" || bad "a fixture run changed"
 
 step "14. The display: run 2 on screen (1280, 390) and in print; the POV; the walk; X's view"
@@ -461,8 +462,8 @@ pages() {  # NAME PDF WANT(yes|no)
   for p in $(seq 1 "$n"); do
     flat="$(pdftotext -f "$p" -l "$p" "$2" - 2>/dev/null | tr -d '[:space:]')"
     # C1b: every page carries the erratum's bounded line (and the disclosure); page 1 its full text.
-    printf '%s' "$flat" | grep -qE "ERRATUM:recomputed[0-9.]+/100\(sealed[0-9.]+/100\)\.Fulltextonpage1\." && printf '%s' "$flat" | grep -qF "UNVERIFIED—thisrun'soutcomehasnoverifiedactual" || missing="$missing p$p"
-    [ "$p" != "1" ] || printf '%s' "$flat" | grep -qF "Thesealedrecordbelowisunchanged." || missing="$missing p1:full-text"
+    printf '%s' "$flat" | has -E "ERRATUM:recomputed[0-9.]+/100\(sealed[0-9.]+/100\)\.Fulltextonpage1\." && printf '%s' "$flat" | has -F "UNVERIFIED—thisrun'soutcomehasnoverifiedactual" || missing="$missing p$p"
+    [ "$p" != "1" ] || printf '%s' "$flat" | has -F "Thesealedrecordbelowisunchanged." || missing="$missing p1:full-text"
   done
   if [ "$3" = yes ]; then [ -z "$missing" ] && ok "$1: the erratum's line and the disclosure on every one of $n printed pages, its full text on page 1, read page by page" || bad "$1: pages without the erratum:$missing (of $n)"
   else [ -n "$missing" ] && ok "$1: caught — pages without the erratum:$missing (of $n)" || bad "$1: not caught: every page still carries it"; fi
@@ -470,7 +471,7 @@ pages() {  # NAME PDF WANT(yes|no)
 [ -f "$SHOTS/c1_run2.pdf" ] && pages "run 2 printed" "$SHOTS/c1_run2.pdf" yes || bad "no PDF printed"
 P1T="$(pdftotext -f 1 -l 1 "$SHOTS/c1_run2.pdf" - 2>/dev/null | tr -d '[:space:]')"
 SCORES2="$(q "SELECT recomputed_score::numeric::int || '/100·' || initcap(recomputed_band) || '(sealed:' || sealed_score::numeric::int || '/100·' || initcap(sealed_band) || ')' FROM run_errata WHERE id = '$E2'")"
-printf '%s' "$P1T" | grep -qF "UNVERIFIED—thisrun'soutcomehasnoverifiedactual" && printf '%s' "$P1T" | grep -qF "$SCORES2" \
+printf '%s' "$P1T" | has -F "UNVERIFIED—thisrun'soutcomehasnoverifiedactual" && printf '%s' "$P1T" | has -F "$SCORES2" \
   && ok "  ...printed beside the disclosure banner, with \"$SCORES2\"" || bad "  ...page 1's banners: $(printf '%s' "$P1T" | head -c 300)"
 
 step "15. Deliberate breaks"
@@ -534,7 +535,7 @@ restore "$POVP"
 edit "$BENCH" '<>recomputed {Number(errata[0].recomputed_score)} / 100</>' '<>recomputed {Number(errata[0].sealed_score)} / 100</>'
 sleep 2; walk print "$TOKEN" "$R1" l39_run1_b14.pdf
 B14M=""; for p in $(seq 1 "$(pdfinfo "$SHOTS/l39_run1_b14.pdf" 2>/dev/null | awk '/^Pages:/{print $2}')"); do
-  pdftotext -f "$p" -l "$p" "$SHOTS/l39_run1_b14.pdf" - 2>/dev/null | tr -d '[:space:]' | grep -qF "ERRATUM:recomputed$WANT1/100(sealed$SEALED1/100)." || B14M="$B14M p$p"; done
+  pdftotext -f "$p" -l "$p" "$SHOTS/l39_run1_b14.pdf" - 2>/dev/null | tr -d '[:space:]' | has -F "ERRATUM:recomputed$WANT1/100(sealed$SEALED1/100)." || B14M="$B14M p$p"; done
 [ -n "$B14M" ] && [ -f "$SHOTS/l39_run1_b14.pdf" ] && ok "B14: the sealed score printed as the recompute → caught on pages:$B14M" || bad "B14: not caught"
 restore "$BENCH"
 # B11 (C1-D3) — a run sealed under another model: the recompute refuses, from the payload and from the source.
@@ -548,14 +549,14 @@ TS
 PAY="$(q "SELECT payload FROM value_runs WHERE id = '$R2'")"
 MATCH="$(q "SELECT json_build_object('kind', kind, 'summary', summary, 'provenance', provenance) FROM evidence WHERE id = '$EV_V'")"
 RC="$(npx tsx "$W/rc.ts" "$PAY" "$MATCH" 2>&1 | tail -1)"
-printf '%s' "$RC" | grep -qF "[\"ok:$WANT2\",\"This run was sealed under model 0.9.0" && printf '%s' "$RC" | grep -qF 'It cannot be recomputed under the model it was sealed with.' \
+printf '%s' "$RC" | has -F "[\"ok:$WANT2\",\"This run was sealed under model 0.9.0" && printf '%s' "$RC" | has -F 'It cannot be recomputed under the model it was sealed with.' \
   && ok "B11: a payload sealed under model 0.9.0 → refused: \"It cannot be recomputed under the model it was sealed with.\" (under its own: $WANT2)" || bad "B11 (payload): $RC"
 # M1 (C3): a run is recomputed under the scorer it was sealed with, kept in the registry; dropping that
 # scorer is what refuses it.
 edit "$SCORERS" "  [current.MODEL_VERSION]: { version: current.MODEL_VERSION, fingerprint: current.MODEL_FINGERPRINT, computeConfidence: current.computeConfidence },
 " ""
 RC2="$(npx tsx "$W/rc.ts" "$PAY" "$MATCH" 2>&1 | tail -1)"
-printf '%s' "$RC2" | grep -qF '["refused",' && ok "B11: the scorer run 2 was sealed with ($CUR_V) dropped from the registry → its recompute refused" || bad "B11 (source): $RC2"
+printf '%s' "$RC2" | has -F '["refused",' && ok "B11: the scorer run 2 was sealed with ($CUR_V) dropped from the registry → its recompute refused" || bad "B11 (source): $RC2"
 restore "$SCORERS"
 for f in "${EDITED[@]}"; do cmp -s "$W/$(basename "$f").orig" "$f" && ok "$f byte-identical to before the run" || bad "$f differs"; done
 echo "  screenshots and PDFs: $SHOTS"

@@ -16,6 +16,7 @@
 # byte-identical (cmp); the EXIT trap restores them too.
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 . scripts/lib/raw_text.sh
@@ -68,7 +69,7 @@ said() { node -e "try{const b=require('$W/r.json');console.log(b.message!==undef
 expect() {  # METHOD PATH BODY STATUS LABEL [SUBSTRING] [ACTOR]
   req "$1" "$2" "$3" "${7:-$X}"
   local m; m="$(said)"
-  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | grep -qF -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 400)"; fi
+  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | has -F -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 400)"; fi
 }
 # Response builders (node, so the JSON is always well formed).
 J() { node -e "$1"; }
@@ -164,7 +165,7 @@ expect POST "/api/account-research-results/$RE/accept" '{"review_note":"again","
 expect POST "/api/account-research-results/$RR/accept" '{"review_note":"Verification: files a 10-K.","citation_opened":true}' 200 "accept the regime"
 [ "$(q "SELECT value_text || '|' || as_of FROM institution_facts WHERE institution_id = '$INST' AND kind = 'disclosure_regime'")" = "public_filer|2024-09-30" ] && ok "  ...a disclosure_regime fact: public_filer, as of 2024-09-30" || bad "  ...regime fact"
 BADREG="$(psql -X -d "$VERIFY_DB" -c "INSERT INTO institution_facts (institution_id, kind, value_text, as_of, evidence_id, captured_by_person_id) SELECT '$INST', 'disclosure_regime', 'listed', '2024-01-01', evidence_id, '$X' FROM research_results WHERE id = '$RE'" 2>&1 || true)"
-printf '%s' "$BADREG" | grep -qF "institution_facts_regime_shape" && ok "a regime that is not one of the four labels: refused by institution_facts_regime_shape" || bad "regime CHECK: $BADREG"
+printf '%s' "$BADREG" | has -F "institution_facts_regime_shape" && ok "a regime that is not one of the four labels: refused by institution_facts_regime_shape" || bad "regime CHECK: $BADREG"
 
 step "5. Phase FACTS"
 expect POST "/api/institutions/$INST/research-prompts" '{}' 201 "generate: the facts-phase prompt"
@@ -263,7 +264,7 @@ grep -qF "ENTITY (pinned): Verification Filer Holdings Inc. — sec_cik 00006543
 ENTITY2='{"legal_name":"Verification Filer Holdings Inc.","identifier_type":"sec_cik","identifier":"0000654321","registry_jurisdiction":null,"source_kind":"public_filing","citation":"EDGAR company record (fixture)","caveats":[],"quote":"Verification fixture sentence naming it, not a source.","how_read":"Verification fixture: read from the fixture sentence as written."}'
 expect POST "$PARSE" "$(envb "$PNEW" "\"entity\":$ENTITY,\"facts\":[$HC],\"not_found\":[]")" 422 "a response about the OLD entity under the new prompt" "this response is about Verification Filer Inc., sec_cik 0000123456; the account's entity is Verification Filer Holdings Inc., sec_cik 0000654321"
 TWO="$(printf "BEGIN;\nINSERT INTO institution_entities (institution_id, legal_name, identifier_type, identifier, evidence_id, captured_by_person_id) SELECT '%s', 'A second current entity', 'ticker', 'ZZZ', id, '%s' FROM evidence WHERE institution_id = '%s' AND NOT EXISTS (SELECT 1 FROM institution_entities ie WHERE ie.evidence_id = evidence.id) LIMIT 1;\nCOMMIT;\n" "$INST" "$X" "$INST" | psql -X -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
-printf '%s' "$TWO" | grep -qF "would have 2 current entities" && ok "two current entities by direct SQL: refused at COMMIT by institution_entities_one_current (the deferred trigger)" || bad "two current: $TWO"
+printf '%s' "$TWO" | has -F "would have 2 current entities" && ok "two current entities by direct SQL: refused at COMMIT by institution_entities_one_current (the deferred trigger)" || bad "two current: $TWO"
 # Other tenants' results; the steward's pack route on an account result.
 expect POST "/api/account-research-results/00000000-0000-4000-8000-000000000000/accept" '{"review_note":"v","citation_opened":true}' 404 "an unknown result"
 expect POST "/api/research-results/$RLATE/accept" '{"review_note":"v"}' 422 "the steward's pack accept on an account result: refused by kind" "has result_kind 'institution_fact'" "$S"
@@ -364,7 +365,7 @@ expect POST "/api/institutions/$INST/entity/supersede" "$(CORR 'Verification Fil
 restore "$ROUTE"; stop_server; start_server
 # B7 — the deferred one-current trigger dropped (rolled back): two current entities commit.
 OUT="$(printf "BEGIN;\nDROP TRIGGER institution_entities_one_current ON institution_entities;\nINSERT INTO institution_entities (institution_id, legal_name, identifier_type, identifier, evidence_id, captured_by_person_id) SELECT '%s', 'A second current entity', 'ticker', 'ZZZ', id, '%s' FROM evidence WHERE institution_id = '%s' AND NOT EXISTS (SELECT 1 FROM institution_entities ie WHERE ie.evidence_id = evidence.id) LIMIT 1;\nSELECT 'current=' || count(*) FROM institution_entities WHERE institution_id = '%s' AND superseded_by_id IS NULL AND deleted_at IS NULL;\nROLLBACK;\n" "$INST" "$X" "$INST" "$INST" | psql -X -At -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
-printf '%s' "$OUT" | grep -qF "current=2" && ok "B7: without the deferred trigger, two current entities stand — the trigger is what holds one (rolled back)" || bad "B7: $OUT"
+printf '%s' "$OUT" | has -F "current=2" && ok "B7: without the deferred trigger, two current entities stand — the trigger is what holds one (rolled back)" || bad "B7: $OUT"
 [ "$(q "SELECT count(*) FROM pg_trigger WHERE tgname = 'institution_entities_one_current'")" = "1" ] && ok "  ...after B7 the trigger is in place" || bad "  ...B7 left state"
 for f in "$ROUTE" "$CARDS"; do cmp -s "$W/$(basename "$f").orig" "$f" && ok "$f byte-identical to before the run" || bad "$f differs"; done
 echo "  screenshots: $SHOTS"

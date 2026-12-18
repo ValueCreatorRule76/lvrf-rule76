@@ -54,27 +54,27 @@ echo "$OUT" | sed 's/^/    | /'
 [ "$(echo "$OUT" | grep -c "pulled ${V1}..${V2}$")" = "1" ] && ok "first run pulled v1..v2" || bad "no 'pulled v1..v2'"
 [ "$(echo "$OUT" | grep -c 'changed in this pull; re-running the new version')" = "1" ] && ok "exactly one re-exec" || bad "re-exec count wrong"
 [ "$(echo "$OUT" | grep -c 'MARKER v2 running')" = "1" ] && ok "the NEW version ran (once)" || bad "v2 marker count: $(echo "$OUT" | grep -c 'MARKER v2 running')"
-echo "$OUT" | grep -q "re-running the updated lvrf-deploy.sh; pulled ${V1}..${V2} by the first run" && ok "the re-run carries the first run's old HEAD and skips the pull" || bad "re-run line missing"
+echo "$OUT" | has "re-running the updated lvrf-deploy.sh; pulled ${V1}..${V2} by the first run" && ok "the re-run carries the first run's old HEAD and skips the pull" || bad "re-run line missing"
 [ "$(echo "$OUT" | grep -c '^Updating ')" = "1" ] && ok "git pull ran once, not twice" || bad "pull ran twice"
-echo "$OUT" | grep -q 'STUB npm ci' && ok "the re-run went on to step 3 (stubbed npm ci)" || bad "did not reach npm ci"
+echo "$OUT" | has 'STUB npm ci' && ok "the re-run went on to step 3 (stubbed npm ci)" || bad "did not reach npm ci"
 
 echo "==> B. A pull that does not change lvrf-deploy.sh"
 echo "unrelated" > "$T/work/README.txt"; g add README.txt && g commit -qm v3 && g push -q origin HEAD:main 2>/dev/null
 V3="$(g rev-parse HEAD)"
 OUT="$(run "$T/box/scripts/lvrf-deploy.sh")"
-echo "$OUT" | grep -q "pulled ${V2}..${V3}$" && ok "pulled v2..v3" || bad "no 'pulled v2..v3'"
+echo "$OUT" | has "pulled ${V2}..${V3}$" && ok "pulled v2..v3" || bad "no 'pulled v2..v3'"
 echo "$OUT" | has 're-running' && bad "re-exec'd although the script did not change" || ok "no re-exec when the script is unchanged"
-echo "$OUT" | grep -q 'STUB npm ci' && ok "went straight on to step 3" || bad "did not reach npm ci"
+echo "$OUT" | has 'STUB npm ci' && ok "went straight on to step 3" || bad "did not reach npm ci"
 
 echo "==> C. LVRF_DEPLOY_REEXEC=1 without the old HEAD"
 OUT="$(run env LVRF_DEPLOY_REEXEC=1 "$T/box/scripts/lvrf-deploy.sh")"
-echo "$OUT" | grep -q 'DEPLOY FAILED: LVRF_DEPLOY_REEXEC=1 without LVRF_DEPLOY_OLD_HEAD' && ok "refused: $(echo "$OUT" | grep -o 'DEPLOY FAILED: LVRF_DEPLOY_REEXEC=1 without[^—]*')" || bad "not refused: $OUT"
+echo "$OUT" | has 'DEPLOY FAILED: LVRF_DEPLOY_REEXEC=1 without LVRF_DEPLOY_OLD_HEAD' && ok "refused: $(echo "$OUT" | grep -o 'DEPLOY FAILED: LVRF_DEPLOY_REEXEC=1 without[^—]*')" || bad "not refused: $OUT"
 echo "$OUT" | has 'STUB npm' && bad "it went on to build" || ok "nothing built"
 
 echo "==> D. A re-run whose file is not HEAD's copy (the second-re-exec guard)"
 echo '# edited after the pull' >> "$T/box/scripts/lvrf-deploy.sh"
 OUT="$(run env LVRF_DEPLOY_REEXEC=1 LVRF_DEPLOY_OLD_HEAD="$V2" LVRF_DEPLOY_PULL_TIME="$(date +%s)" "$T/box/scripts/lvrf-deploy.sh")"
-echo "$OUT" | grep -q 'DEPLOY FAILED: refusing a second re-exec' && ok "refused: the running script is not HEAD's copy" || bad "not refused: $OUT"
+echo "$OUT" | has 'DEPLOY FAILED: refusing a second re-exec' && ok "refused: the running script is not HEAD's copy" || bad "not refused: $OUT"
 echo "$OUT" | has 'STUB npm' && bad "it went on to build" || ok "nothing built"
 
 echo

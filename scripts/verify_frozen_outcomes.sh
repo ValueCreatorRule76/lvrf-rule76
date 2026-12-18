@@ -13,6 +13,7 @@
 # the retirement. Stop `npm run dev` first.
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 
@@ -97,7 +98,7 @@ baseline_state() { node -e 'try{const b=require("/tmp/lvrf_r.json");const e=Arra
 # A 409 must be THE frozen 409, not another 409 the same path can return
 # (measure on a non-claimed outcome, for one).
 frozen() {  # LABEL CODE
-  if [ "$2" = "409" ] && msg | grep -q 'belongs to a retired engagement'; then ok "$1 -> 409  $(msg)"; else bad "$1 -> $2 (expected the frozen 409)  $(msg)"; fi
+  if [ "$2" = "409" ] && msg | has 'belongs to a retired engagement'; then ok "$1 -> 409  $(msg)"; else bad "$1 -> $2 (expected the frozen 409)  $(msg)"; fi
 }
 
 NOW="$(date -u +%Y-%m-%dT%H:%M:%SZ)"

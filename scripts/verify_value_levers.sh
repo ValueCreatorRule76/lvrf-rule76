@@ -21,6 +21,7 @@
 # replaces the function on the clone and re-applies hardening.sql.
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 . scripts/lib/hypothesis.sh  # S1 (§20, D4): a hypothesis before every produce
@@ -78,7 +79,7 @@ said() { node -e "try{const b=require('$W/r.json');console.log(b.message!==undef
 expect() {  # METHOD PATH BODY STATUS LABEL [SUBSTRING] [ACTOR]
   req "$1" "$2" "$3" "${7:-$S}"
   local m; m="$(said)"
-  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | grep -qF -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 400)"; fi
+  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | has -F -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 400)"; fi
 }
 # Recompute a run's hash from its stored payload (payloadHash removed), as
 # the server computes it; prints "id ok" or "id MISMATCH" per run.
@@ -298,7 +299,7 @@ expect POST "/api/value-levers/$LEVER/offerings" "$(LO skillsoft_percipio_platfo
 step "9. The database holds it, whatever the route does"
 sqlrefused() {  # LABEL SQL NEEDLE
   local out; out="$(printf 'BEGIN;\n%s;\nROLLBACK;\n' "$2" | psql -X -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
-  printf '%s' "$out" | grep -qF -- "$3" && ok "$1: refused ($3)" || bad "$1: $out"
+  printf '%s' "$out" | has -F -- "$3" && ok "$1: refused ($3)" || bad "$1: $out"
 }
 sqlrefused "DELETE a link" "DELETE FROM lever_offerings WHERE id = '$LINK'" "lever_offerings"
 sqlrefused "DELETE a lever" "DELETE FROM value_levers WHERE id = '$LEVER'" "value_levers"
@@ -398,7 +399,7 @@ PY
 sleep 3; walk break-gate "Levers E2 walk (fixture)"; restore "$CARDS"
 # B5 — lever_offerings_steward_only dropped (rolled back): a link's basis is rewritten after the fact.
 OUT="$(printf 'BEGIN;\nDROP TRIGGER lever_offerings_steward_only ON lever_offerings;\nUPDATE lever_offerings SET basis = %s WHERE id = %s;\nROLLBACK;\n' "'A rewritten basis, after the fact.'" "'$LINK'" | psql -X -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
-printf '%s' "$OUT" | grep -qF "UPDATE 1" && ok "B5: without lever_offerings_steward_only, a link's basis is rewritten — the trigger is what keeps it append-only (rolled back)" || bad "B5: $OUT"
+printf '%s' "$OUT" | has -F "UPDATE 1" && ok "B5: without lever_offerings_steward_only, a link's basis is rewritten — the trigger is what keeps it append-only (rolled back)" || bad "B5: $OUT"
 [ "$(q "SELECT count(*) FROM information_schema.triggers WHERE trigger_name = 'lever_offerings_steward_only'")$(q "SELECT basis FROM lever_offerings WHERE id = '$LINK'")" = "2Hazard-recognition courses train exactly this behaviour." ] && ok "  ...after B5: the trigger in place, the basis as linked" || bad "  ...B5 left state"
 for f in "$ROUTE" "$RUNS" "$CARDS"; do cmp -s "$W/$(basename "$f").orig" "$f" && ok "$f byte-identical to before the run" || bad "$f differs"; done
 echo "  screenshots: $SHOTS"

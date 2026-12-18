@@ -18,6 +18,7 @@
 #   B8  an erratum's corrected score derived from its points rather than read: caught
 
 set -euo pipefail
+has() { grep "$@" > /dev/null; }   # §45 item 5: grep reads all its input (no SIGPIPE to the producer under pipefail)
 cd "$(dirname "$0")/.."
 . scripts/lib/clone.sh
 . scripts/lib/customer_side.sh
@@ -74,15 +75,15 @@ said() { node -e "try{const b=require('$W/r.json');console.log(b.message!==undef
 expect() {  # METHOD PATH BODY STATUS LABEL [SUBSTRING] [ACTOR]
   req "$1" "$2" "$3" "${7:-$S}"
   local m; m="$(said)"
-  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | grep -qF -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 400)"; fi
+  if [ "$CODE" = "$4" ] && { [ -z "${6:-}" ] || printf '%s' "$m" | has -F -- "$6"; }; then ok "$5 -> $CODE"; else bad "$5 -> $CODE (expected $4${6:+ naming \"$6\"})  $(printf '%s' "$m" | head -c 400)"; fi
 }
 sqlrefused() {  # LABEL SQL NEEDLE — in a rolled-back transaction
   local out; out="$(printf 'BEGIN;\n%s;\nROLLBACK;\n' "$2" | psql -X -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
-  printf '%s' "$out" | grep -qF -- "$3" && ok "$1: refused ($3)" || bad "$1: $out"
+  printf '%s' "$out" | has -F -- "$3" && ok "$1: refused ($3)" || bad "$1: $out"
 }
 sqllands() {  # LABEL SQL NEEDLE — a break: the statement lands (rolled back)
   local out; out="$(printf 'BEGIN;\n%s;\nROLLBACK;\n' "$2" | psql -X -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
-  printf '%s' "$out" | grep -qF -- "$3" && ok "$1" || bad "$1: $out"
+  printf '%s' "$out" | has -F -- "$3" && ok "$1" || bad "$1: $out"
 }
 verdict() { q "SELECT lvrf_hypothesis_verdict(h) FROM value_hypotheses h WHERE id = '$1'"; }
 
@@ -100,7 +101,7 @@ restore() { local _tok; _tok="$(served_token "$1")"; cp "$W/$(basename "$1").ori
 trig() { q "SELECT count(DISTINCT t.tgname) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND NOT t.tgisinternal"; }
 sqlrefused() {  # LABEL SQL EXPECTED_SUBSTRING [ACTOR]
   local out; out="$(printf "BEGIN;\nSELECT set_config('lvrf.actor_person_id', '%s', true);\n%s;\nROLLBACK;\n" "${4:-$S}" "$2" | psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 || true)"
-  printf '%s' "$out" | grep -qF -- "$3" && ok "$1 → refused: \"$3\"" || bad "$1: not refused as expected: $(printf '%s' "$out" | tail -2)"
+  printf '%s' "$out" | has -F -- "$3" && ok "$1 → refused: \"$3\"" || bad "$1: not refused as expected: $(printf '%s' "$out" | tail -2)"
 }
 sqlcommit() {  # SQL — kept on the clone, under the steward
   printf "BEGIN;\nSELECT set_config('lvrf.actor_person_id', '%s', true);\n%s;\nSELECT 'ACCEPTED';\nCOMMIT;\n" "$S" "$1" | psql -X -q -At -v ON_ERROR_STOP=1 -d "$VERIFY_DB" 2>&1 | grep -E 'ACCEPTED|ERROR' | head -1
@@ -138,7 +139,7 @@ psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/hardening.sql > "$W/hard.log
 [ "$(q "SELECT count(*) FROM information_schema.triggers WHERE trigger_schema = 'public'")" = "368" ] && ok "  ...368 (§43 section 40: +8) (S7b section 39: +7) (§32 section 38: +3, before it 350) information_schema rows (S2: +20) (S1: +1) (B4: +8) (B3: +32) (287 + 1)" || bad "  ...rows: $(q "SELECT count(*) FROM information_schema.triggers WHERE trigger_schema = 'public'")"
 [ "$(q "SELECT md5(string_agg(md5(r::text), '' ORDER BY id)) FROM value_runs r")" = "$RUNS0" ] && ok "  ...every run byte-identical: section 32 writes nothing" || bad "  ...a run changed"
 DRIFT="$(DATABASE_URL="$VERIFY_URL" node scripts/check_schema_drift.mjs 2>&1 | tail -1)"
-printf '%s' "$DRIFT" | grep -q "schema drift: none (journal 58 migrations" && ok "drift: none, no migration ($DRIFT)" || bad "drift: $DRIFT"
+printf '%s' "$DRIFT" | has "schema drift: none (journal 58 migrations" && ok "drift: none, no migration ($DRIFT)" || bad "drift: $DRIFT"
 
 step "3. Fixtures, through the routes"
 TS="$(date +%s)"
@@ -226,7 +227,7 @@ C() { q "SELECT $1 FROM value_runs r WHERE r.id = '$R1'"; }
 [ "$(C "(payload->'case'->'summaries'->0->>'version') || '|' || (payload->'case'->'summaries'->0->>'lens') || '|' || (payload->'case'->'marker'->>'kind')")" = "1|general|demonstration" ] && ok "  ...the summary at version 1, and the marker (CS-D4)" || bad "  ...summaries/marker"
 [ "$(C "length(payload->'case'->'pack_entry'->>'fingerprint') || '|' || (payload->'case'->'pack_entry'->>'status')")" = "64|proposed" ] && ok "  ...the pack entry with a SHA-256 of its fields (CS-D3), proposed" || bad "  ...pack entry"
 HASHES() { DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_run_hashes.ts 2>&1 | tail -1; }
-printf '%s' "$(HASHES)" | grep -qE "differs 0; embedded payloadHash matches [0-9]+, differs 0" && ok "the v4 run hashes, under the same payloadHash" || bad "hashes: $(HASHES)"
+printf '%s' "$(HASHES)" | has -E "differs 0; embedded payloadHash matches [0-9]+, differs 0" && ok "the v4 run hashes, under the same payloadHash" || bad "hashes: $(HASHES)"
 # NULL inputs: a metric with no pack entry reads null in the chain, not a failure. S1 (§20, R5-3.1a): it can hold no
 # hypothesis (a lever needs a pack entry), so its run is refused, in words, and nothing is sealed.
 N=$((N + 1)); req POST "/api/institutions/$INST/value-outcomes" "{\"engagement_name\":\"Case engagement no pack $TS\",\"engagement_owner_person_id\":\"$OWNER\",\"capability_name\":\"Hyp safety capability\",\"metric\":{\"name\":\"Case metric no pack\",\"unit\":\"incidents per 200,000 hours\",\"direction\":\"decrease\",\"source_system\":\"Fixture EHS system\"},\"baseline_value\":1.4,\"baseline_measured_at\":\"2025-09-30T00:00:00Z\"}"
@@ -244,7 +245,7 @@ step "5. The lock guard (CS-D1)"
 lock "$R1"; [ "$CODE" = "200" ] && ok "a v4 run whose chain has not moved locks" || bad "lock R1: $CODE $(said)"
 produce "$ENG1" "Verification: then the hypothesis is superseded."; R2="$RUN"
 expect POST "/api/value-hypotheses/$H1/supersede" "$(node -e 'console.log(JSON.stringify({statement:"Frontline hazard recognition reduces recordable injuries across the account.",falsifier_reference:"baseline",falsifier_due:process.argv[1],falsifier_conditions:"on the same denominator",supersession_reason:"Verification: restated for the case seal."}))' "$LATER")" 201 "  ...H1 superseded after the run was produced" "" "$X"; H1B="$(rj b.value_hypothesis_id)"
-lock "$R2"; [ "$CODE" = "422" ] && printf '%s' "$(said)" | grep -q "The case changed after this run was produced" && ok "  ...its lock refused: \"$(said)\"" || bad "  ...R2 lock: $CODE $(said)"
+lock "$R2"; [ "$CODE" = "422" ] && printf '%s' "$(said)" | has "The case changed after this run was produced" && ok "  ...its lock refused: \"$(said)\"" || bad "  ...R2 lock: $CODE $(said)"
 [ "$(q "SELECT locked_at IS NULL FROM value_runs WHERE id = '$R2'")" = "t" ] && ok "  ...and the run stays unlocked" || bad "  ...R2 locked"
 produce "$ENG1" "Verification: produced after the change."; R3="$RUN"; lock "$R3"; [ "$CODE" = "200" ] && ok "  ...a run produced after the change locks" || bad "  ...R3: $CODE"
 produce "$ENG1" "Verification: then a new summary."; R4="$RUN"
@@ -299,7 +300,7 @@ expect GET "/api/value-runs/$R1/compare/$R3" "" 200 "two v4 runs"
 [ "$(rj "b.case.sealed + '|' + b.case.hypotheses.added.length + '|' + b.case.hypotheses.changed.some(h=>h.what.includes('superseded'))")" = "both|1|true" ] && ok "  ...both sealed: the new version stated, the old one superseded" || bad "  ...$(rj "JSON.stringify(b.case)")"
 CV3="$(q "SELECT id FROM value_runs WHERE engagement_id = '$CREF' AND locked_at IS NOT NULL ORDER BY run_number DESC LIMIT 1")"; CV2="$(q "SELECT id FROM value_runs WHERE engagement_id = '$CREF' AND locked_at IS NOT NULL ORDER BY run_number DESC OFFSET 1 LIMIT 1")"
 expect GET "/api/value-runs/$CV2/compare/$CV3" "" 200 "two runs that sealed no case"
-[ "$(rj "b.case.sealed")" = "neither" ] && printf '%s' "$(rj "b.case.note")" | grep -q "nothing can be said" && ok "  ...neither: nothing can be said, never \"no change\"" || bad "  ...$(rj "JSON.stringify(b.case)")"
+[ "$(rj "b.case.sealed")" = "neither" ] && printf '%s' "$(rj "b.case.note")" | has "nothing can be said" && ok "  ...neither: nothing can be said, never \"no change\"" || bad "  ...$(rj "JSON.stringify(b.case)")"
 expect GET "/api/value-runs/$RV3/compare/$R1" "" 422 "across engagements: refused, as before" "different engagements"
 lock "$R3"; RL3="$R3"
 produce "$ENG2" "Verification: a v4 run beside the v3 one."; R8="$RUN"; lock "$R8"; [ "$CODE" = "200" ] || bad "R8 lock: $CODE $(said)"
@@ -346,10 +347,10 @@ ENG="$CREF" EXPECT="$CE" BREAK=2 cw snapshotsbreak
 restore "$CURVE"
 
 step "9. What held"
-printf '%s' "$(HASHES)" | grep -qE "differs 0; embedded payloadHash matches [0-9]+, differs 0" && ok "check_run_hashes: $(HASHES)" || bad "hashes: $(HASHES)"
+printf '%s' "$(HASHES)" | has -E "differs 0; embedded payloadHash matches [0-9]+, differs 0" && ok "check_run_hashes: $(HASHES)" || bad "hashes: $(HASHES)"
 [ "$(q "SELECT md5(string_agg(md5(r::text), '' ORDER BY id)) FROM value_runs r WHERE r.source_fixture IS DISTINCT FROM 'case_fixture'")" = "$RUNS0" ] && ok "every run on the copy byte-identical after all of this" || bad "an older run changed"
 PLAIN="$(DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_plain_refusals.ts 2>&1 | tail -1)"
-printf '%s' "$PLAIN" | grep -qE "^[0-9]+ CHECKs in the database: [0-9]+ with a plain sentence, 0 without; 0 stale" && ok "$PLAIN" || bad "plain: $PLAIN"
+printf '%s' "$PLAIN" | has -E "^[0-9]+ CHECKs in the database: [0-9]+ with a plain sentence, 0 without; 0 stale" && ok "$PLAIN" || bad "plain: $PLAIN"
 for f in "${EDITED[@]}"; do cmp -s "$W/$(basename "$f").orig" "$f" && ok "$f byte-identical to before the run" || bad "$f differs"; done
 echo "  screenshots: $SHOTS"
 

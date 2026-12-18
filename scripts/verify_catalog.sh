@@ -90,20 +90,20 @@ app_tx() {  # SQL [SETUP]
 # Expect a refusal: the transaction raises (by name when given). Prints a PASS/FAIL line.
 refused_sql() {  # LABEL SQL [CONSTRAINT_OR_TEXT] [SETUP]
   local out; out="$(app_tx "$2" "${4:-}")"
-  if printf '%s' "$out" | grep -q 'ERROR' && ! printf '%s' "$out" | has 'TX-REACHED-END' && { [ -z "${3:-}" ] || printf '%s' "$out" | has -F -- "$3"; }; then
+  if printf '%s' "$out" | has 'ERROR' && ! printf '%s' "$out" | has 'TX-REACHED-END' && { [ -z "${3:-}" ] || printf '%s' "$out" | has -F -- "$3"; }; then
     echo "PASS  $1 (by SQL: $(printf '%s' "$out" | grep -m1 ERROR | cut -c1-170))"
   else echo "FAIL  $1 (by SQL) — $(printf '%s' "$out" | tr '\n' ' ' | cut -c1-300)"; fi
 }
 allowed_sql() {  # LABEL SQL [SETUP]
   local out; out="$(app_tx "$2" "${3:-}")"
-  if printf '%s' "$out" | grep -q 'TX-REACHED-END' && ! printf '%s' "$out" | has 'ERROR'; then echo "PASS  $1 (by SQL, rolled back)"
+  if printf '%s' "$out" | has 'TX-REACHED-END' && ! printf '%s' "$out" | has 'ERROR'; then echo "PASS  $1 (by SQL, rolled back)"
   else echo "FAIL  $1 (by SQL) — $(printf '%s' "$out" | grep -m1 ERROR | cut -c1-300)"; fi
 }
 # NULL input: as the superuser with triggers off (session_replication_role = replica, inside a rolled-back transaction),
 # so the CHECK is the only thing that can refuse; it must, by name.
 null_refused() {  # LABEL SQL CONSTRAINT
   local out; out="$(printf 'BEGIN;\nSET LOCAL session_replication_role = replica;\n%s\nSELECT %s;\nROLLBACK;\n' "$2" "'TX-REACHED-END'" | psql -X -At -d "$VERIFY_DB" 2>&1 || true)"
-  if printf '%s' "$out" | grep -qF "\"$3\"" && ! printf '%s' "$out" | has 'TX-REACHED-END'; then echo "PASS  NULL input refused by $3: $1"
+  if printf '%s' "$out" | has -F "\"$3\"" && ! printf '%s' "$out" | has 'TX-REACHED-END'; then echo "PASS  NULL input refused by $3: $1"
   else echo "FAIL  NULL input not refused by $3: $1 — $(printf '%s' "$out" | tr '\n' ' ' | cut -c1-300)"; fi
 }
 lines_of() { while IFS= read -r line; do case "$line" in PASS*) ok "${line#PASS  }" ;; FAIL*) bad "${line#FAIL  }" ;; *) echo "$line" ;; esac; done; }
@@ -506,7 +506,7 @@ pdfcheck() {  # PDF LABEL
   local t; t="$(pdftotext -layout "$1" - | tr -s ' \n' ' ')"
   local found=""
   for w in "offerings claimed to move" "claim, not a result" "CLAIM, NOT A RESULT" "OFFERINGS CLAIMED TO MOVE" "Skillsoft's published catalog" "skillsoft.com/compliance-leaders" "Skillsoft compliance training for life sciences"; do
-    printf '%s' "$t" | grep -qiF -- "$w" && found="$found [$w]"
+    printf '%s' "$t" | has -iF -- "$w" && found="$found [$w]"
   done
   [ -z "$found" ] && echo "PASS  $2: no offering panel, heading, label, citation or approval on any page ($(pdfinfo "$1" 2>/dev/null | awk '/^Pages/{print $2}') pages)" || echo "FAIL  $2: on the printed pages:$found"
 }
