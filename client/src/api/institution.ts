@@ -125,6 +125,8 @@ export interface InstitutionRunsSummary {
 export interface InstitutionView {
   institution: InstitutionViewInstitution;
   facts: InstitutionFact[];
+  /** §46 item 1: facts a steward retired, for the facts card's "Retired" fold. */
+  retired_facts?: RetiredFact[];
   /** NULL when unclassified — there is no pack to look up. [] is a real, classified, empty pack. */
   pack: InstitutionPackMeasure[] | null;
   metrics: InstitutionBusinessMetric[];
@@ -158,4 +160,18 @@ export async function fetchInstitutionView(
   }
 
   return { status: 'ok', view: body as InstitutionView };
+}
+
+/** §46 item 1: a retired fact, with who retired it, when and why. Runs sealed before keep it; new runs do not read it. */
+export interface RetiredFact {
+  id: string;
+  kind: InstitutionFactKind;
+  value_numeric: string | null;
+  value_text: string | null;
+  unit: string | null;
+  as_of: string;
+  provenance: string;
+  retired_by: string;
+  retired_on: string;
+  retirement_reason: string;
 }

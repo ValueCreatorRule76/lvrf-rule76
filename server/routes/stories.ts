@@ -176,5 +176,35 @@ export function storiesRouter(pool: Pool): Router {
     }
   });
 
+  // §46 item 6 — POST /api/stories/:id/print-request { form }. An issued story's Print button records the print: a
+  // story_print_requests row (the story, its payload_hash, the form, who, when), create-only as the value case's print
+  // request is. The page names the row's id on its record line; Cmd+P records nothing and prints "not a recorded print".
+  router.post('/:id/print-request', async (req, res) => {
+    const endpoint = 'POST /api/stories/:id/print-request';
+    const client = req.dbClient!;
+    const { id } = req.params;
+    if (!isUuid(id)) { res.status(400).json({ message: `invalid story id: ${id}` }); return; }
+    let tenantId: string | null = null;
+    let institutionId: string | null = null;
+    try {
+      const actor = req.actor?.personId;
+      if (!actor) throw new Error('req.actor missing on a request past requireActor');
+      const { rows: [s] } = await client.query<{ tenant_id: string; institution_id: string; payload_hash: string }>(
+        'SELECT tenant_id, institution_id, payload_hash FROM story_records WHERE id = $1', [id]);
+      if (!s || isOtherTenant(req, s.tenant_id, { table: 'story_records', id })) { res.status(404).json({ message: `story ${id} not found` }); return; }
+      tenantId = s.tenant_id; institutionId = s.institution_id;
+      if (await refuseUnknownFields(pool, req, res, ['form'], { endpoint, subjectTable: 'story_print_requests', subjectId: null, tenantId, institutionId })) return;
+      const form = req.body?.form ?? 'full';
+      if (form !== 'full' && form !== 'onepage') { res.status(422).json({ message: 'The form is the full story or one page.' }); return; }
+      const { rows: [row] } = await client.query<{ id: string; requested_at: string }>(
+        `INSERT INTO story_print_requests (tenant_id, story_record_id, payload_hash, form, requested_by_person_id)
+         VALUES ($1, $2, $3, $4, $5) RETURNING id, requested_at`, [tenantId, id, s.payload_hash, form, actor]);
+      res.status(201).json({ print_request_id: row.id, requested_at: row.requested_at, payload_hash: s.payload_hash, form });
+    } catch (err) {
+      if (await handleGovernanceError(pool, err, req, res, { endpoint, subjectTable: 'story_print_requests', subjectId: null, tenantId, institutionId, attemptedPayload: req.body })) return;
+      respondServerError(res, err);
+    }
+  });
+
   return router;
 }

@@ -212,12 +212,17 @@ export async function composeStory(db: Q, tenantId: string, institutionId: strin
     const rootOf = new Map(roots.map((x) => [x.id, x.root]));
     const measurements = verified.map((r) => new Set(((r.payload.evidence ?? []) as { supports: string; evidence_id?: string }[])
       .filter((e) => e.supports === 'actual' && typeof e.evidence_id === 'string').map((e) => rootOf.get(e.evidence_id as string) ?? (e.evidence_id as string))));
-    // Two runs compound when one rests on a measurement the other does not.
+    // Two runs compound when one rests on a measurement the other does not. §46 (D4): when both runs seal the
+    // measurement's date (payloadVersion 6, case.measurement.measured_on), the dates must differ too; when either lacks
+    // it, the rule is as it was.
+    const measuredOn = verified.map((r) => (typeof r.payload.case?.measurement?.measured_on === 'string' ? r.payload.case.measurement.measured_on as string : null));
     let compounds = false;
     for (let i = 0; i < measurements.length && !compounds; i++) {
       for (let j = i + 1; j < measurements.length && !compounds; j++) {
         const a = measurements[i], b = measurements[j];
-        if (a.size > 0 && b.size > 0 && ([...a].some((x) => !b.has(x)) || [...b].some((x) => !a.has(x)))) compounds = true;
+        const differ = a.size > 0 && b.size > 0 && ([...a].some((x) => !b.has(x)) || [...b].some((x) => !a.has(x)));
+        const dated = measuredOn[i] !== null && measuredOn[j] !== null;
+        if (differ && (!dated || measuredOn[i] !== measuredOn[j])) compounds = true;
       }
     }
     stage = compounds ? 'compounding' : verified.length >= 1 ? 'realization' : 'decision';

@@ -19874,3 +19874,12 @@ gets it at D2's pull.
 **§45 is closed** (18 Dec 2026 UTC): the regression checks its own tree, refuses a `grep -q` pipe under `pipefail`,
 fails a section or script that checks nothing, walks a break only once it is served, and keeps evidence without
 build trees.
+
+### The procedural rule on offering versions is lifted when §46's commit 2 ships (LVRF_PLAN §46 item 11)
+
+The rule of 17 Dec 2026 above ("no offering gets a second version until block D2 ships") holds until §46's commit 2 is
+deployed (its Gate B), and is lifted then. From commit 2 a new run is sealed at payloadVersion 6, whose case chain
+(`lvrf_case_chain_v6`, `hardening.sql` section 42) reads every offering link forward to the offering's current version,
+with the version read (`offering_id`) and the row the link names (`linked_offering_id`); a run sealed before keeps the
+row it sealed, and locks as before (`lvrf_case_chain`, unchanged). The catalog's "Draft a new version…" confirmation
+loses its hold line (`version-hold`, §44) in the same commit; no walk reads it.

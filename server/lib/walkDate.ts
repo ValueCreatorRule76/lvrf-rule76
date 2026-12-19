@@ -13,4 +13,7 @@ export const NOT_FUTURE = {
   commit: "The commit date can't be later than today.",
   measure: "The measurement date can't be later than today.",
   verify: "The verification date can't be later than today.",
+  // §46 item 5: the evidence and baseline dates, with the database's same sentences (lvrf_block_simulated_attestor).
+  attested: "The attestation date can't be later than today.",
+  baseline: "The baseline date can't be later than today.",
 } as const;

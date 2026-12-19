@@ -114,9 +114,10 @@ FA="$(fact 'D4 old')"; FB="$(fact 'D4 new')"; FC="$(fact 'D4 other')"
 SUP='POST /api/institutions/:institutionId/facts/:factId/supersede'
 q "UPDATE institution_facts SET superseded_by_id = '$FB', supersession_reason = 'Verification: a D4 fixture chain.' WHERE id = '$FA'; $(act_sql supersede institution_facts "$FA" "$STAFF" "$SUP" institution_facts "$FB")" > /dev/null
 baseline_ok && ok "a sound chain (A -> B) -> no D4" || bad "sound chain: $(report)"
-q "UPDATE institution_facts SET deleted_at = now() WHERE id = '$FB'; $(act_sql supersede institution_facts "$FB" "$STAFF" "$SUP")" > /dev/null
+# §46 (Test 5; REC (b), 0058): a retirement is deleted_at with the status retired and its two marks, together.
+q "UPDATE institution_facts SET deleted_at = now(), status = 'retired', retired_by_person_id = '$STAFF', retirement_reason = 'Verification: the D4 successor retired.' WHERE id = '$FB'; $(act_sql supersede institution_facts "$FB" "$STAFF" "$SUP")" > /dev/null
 R="$(report)"; echo "$R" | has "^D4 warning: superseded rows whose successor has since been retired: institution_facts (1)" && ok "the successor retired -> D4 warning names institution_facts (1)" || bad "retired successor: $R"
-q "UPDATE institution_facts SET deleted_at = NULL WHERE id = '$FB'" > /dev/null
+q "UPDATE institution_facts SET deleted_at = NULL, status = 'draft', retired_by_person_id = NULL, retirement_reason = NULL WHERE id = '$FB'" > /dev/null
 q "ALTER TABLE institution_facts DROP CONSTRAINT institution_facts_superseded_by_fk" > /dev/null
 R="$(report)"; RC=0; DATABASE_URL="$VERIFY_URL" npx tsx scripts/drift_report.ts > /dev/null 2>&1 || RC=$?
 echo "$R" | has "^D4 critical: superseded_by_id without its self-referencing foreign key: institution_facts" && [ "$RC" = "2" ] && ok "the self-FK dropped -> D4 critical; drift_report exits 2 (the deploy would stop)" || bad "dropped FK ($RC): $R"

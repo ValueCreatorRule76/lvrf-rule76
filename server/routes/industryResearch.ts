@@ -12,6 +12,7 @@ import {
   INDUSTRY_MEASURE_CONTRACT, PROMPT_TEMPLATE_VERSION, buildIndustryMeasurePrompt, contractColumns, validateMeasure,
 } from '../research/contracts.js';
 import { respondServerError } from '../lib/serverError.js';
+import { same } from '../lib/repeatedFields.js';
 
 /**
  * 2.0 item 5, industry packs — pack parse-and-review.
@@ -515,6 +516,97 @@ export function industryResearchRouter(pool: Pool): Router {
         tenantId: refusalTenantId,
         institutionId: null,
         attemptedPayload: req.body,
+      })) {
+        return;
+      }
+      respondServerError(res, err);
+    }
+  });
+
+  return router;
+}
+
+/**
+ * §46 item 3 (L54 (b)): the reviewer's note correction, its own router at /api/research-results, placed before
+ * researchResultsReviewRouter so that router (accept, reject) stays as verify_research_contract holds it.
+ */
+export function researchResultNoteCorrectionsRouter(pool: Pool): Router {
+  const router = Router();
+
+  // §46 item 3 (L54 (b)) — POST /api/research-results/:id/note-corrections. A reviewed result's note is final
+  // (research_results_review_final, hardening.sql section 41); the steward corrects it by a new
+  // research_result_note_corrections row (the new note, a frozen copy of the note it replaces, the reason), act
+  // `correct`. The result, its review and its accept or reject act are untouched.
+  router.post('/:id/note-corrections', requireSteward(pool), async (req, res) => {
+    const client = req.dbClient!;
+    const endpoint = 'POST /api/research-results/:id/note-corrections';
+    const resultId = req.params.id;
+    if (!isUuid(resultId)) {
+      res.status(400).json({ message: `invalid research result id: ${resultId}` });
+      return;
+    }
+    let refusalTenantId: string | null = null;
+    try {
+      const actorPersonId = req.actor?.personId;
+      if (!actorPersonId) {
+        throw new Error('req.actor missing on a request past requireActor');
+      }
+      const body = req.body;
+      if (!isRecord(body)) {
+        res.status(422).json({ message: 'body is required' });
+        return;
+      }
+      const note = body['note'];
+      const reason = body['reason'];
+      if (typeof note !== 'string' || note.trim() === '') {
+        res.status(422).json({ message: 'body.note is required: the corrected note' });
+        return;
+      }
+      if (typeof reason !== 'string' || reason.trim().length < 12) {
+        res.status(422).json({ message: 'body.reason must state why the note is being corrected, in at least 12 characters' });
+        return;
+      }
+      // FOR UPDATE: two corrections of one note serialize here; the second replaces the first.
+      const { rows: [r] } = await client.query<{ id: string; tenant_id: string; review_state: string; review_note: string | null }>(
+        'SELECT id, tenant_id, review_state::text, review_note FROM research_results WHERE id = $1 FOR UPDATE',
+        [resultId],
+      );
+      if (!r || isOtherTenant(req, r.tenant_id, { table: 'research_results', id: resultId })) {
+        res.status(404).json({ message: `research result ${resultId} not found` });
+        return;
+      }
+      refusalTenantId = r.tenant_id;
+      if (r.review_state === 'pending') {
+        res.status(409).json({ message: 'This result is not reviewed yet; its note is written when it is accepted or rejected.' });
+        return;
+      }
+      const { rows: [head] } = await client.query<{ id: string; note: string }>(
+        `SELECT x.id, x.note FROM research_result_note_corrections x
+          WHERE x.research_result_id = $1
+            AND NOT EXISTS (SELECT 1 FROM research_result_note_corrections y WHERE y.corrects_id = x.id)`,
+        [resultId],
+      );
+      const replaces = head ? head.note : r.review_note ?? '';
+      if (same(note, replaces)) {
+        res.status(422).json({ message: 'The corrected note is the same as the note it replaces.' });
+        return;
+      }
+      const { rows: [row] } = await client.query<{ id: string; corrected_at: string }>(
+        `INSERT INTO research_result_note_corrections
+           (tenant_id, research_result_id, corrects_id, note, replaces_note, reason, corrected_by_person_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         RETURNING id, corrected_at`,
+        [r.tenant_id, resultId, head?.id ?? null, note, replaces, reason, actorPersonId],
+      );
+      await recordAct(client, req, endpoint, {
+        act: 'correct', tenantId: r.tenant_id, subjectTable: 'research_results', subjectId: resultId,
+        resultTable: 'research_result_note_corrections', resultId: row.id, reason,
+      });
+      res.status(201).json({ correction_id: row.id, corrects_id: head?.id ?? null, corrected_at: row.corrected_at });
+    } catch (err) {
+      if (await handleGovernanceError(pool, err, req, res, {
+        endpoint, subjectTable: 'research_result_note_corrections', subjectId: resultId,
+        tenantId: refusalTenantId, institutionId: null, attemptedPayload: req.body,
       })) {
         return;
       }

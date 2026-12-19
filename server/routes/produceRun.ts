@@ -651,7 +651,8 @@ export function produceRunRouter(pool: Pool): Router {
       // from now on hashes differently than one produced before this change.
       // That is correct — a payload with more in it is a different payload —
       // not a sign that an older run's stored hash has been corrupted.
-      const { rows: [{ chain: caseChain }] } = await client.query<{ chain: unknown }>('SELECT lvrf_case_chain($1) AS chain', [vo.id]);
+      // §46 (D2): version 6 reads lvrf_case_chain_v6, the function the lock guard calls for a v6 run.
+      const { rows: [{ chain: caseChain }] } = await client.query<{ chain: unknown }>('SELECT lvrf_case_chain_v6($1) AS chain', [vo.id]);
       const runPayloadBase = {
         // P1-D4: version 2 seals each fact's and evidence item's form and figure
         // check. A run without this key is version 1 and keeps its bytes;
@@ -660,7 +661,10 @@ export function produceRunRouter(pool: Pool): Router {
         // §16 (CS-D1): version 4 seals the case chain, read by lvrf_case_chain(), the function the lock guard compares.
         // B3 (§19): version 5's chain also carries cost of delay (the figure or every refusal), the roadmap and the
         // solutioning; the lock guard compares only the keys a run sealed, so a v4 run locks as before.
-        payloadVersion: 5,
+        // §46 (items 7, 8): version 6's chain also seals case.measurement (the measured and verified dates) and reads each
+        // offering from its current version, with both ids (the forward walk); the guard reads a v6 run with
+        // lvrf_case_chain_v6 and a v4 or v5 run with lvrf_case_chain, so older runs lock as before.
+        payloadVersion: 6,
         // C3 (1.0.1; C3-D3): the committer and the verifier as they stood, so the run recomputes under 1.0.1.
         people: {
           committer: committerName === null ? null : { name: committerName, simulated: committerSynthetic, customer_side: committerSide.customer_side, reason: committerSide.reason, roles: committerSide.roles },

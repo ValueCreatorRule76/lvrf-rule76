@@ -83,6 +83,10 @@ export interface IndustryMeasure {
     reviewed_at: string;
     research_tool: string | null;
     parsed_at: string | null;
+    /** §46 item 3 (L54): the result reviewed; the note as accepted when a correction replaced it; the last correction. */
+    result_id?: string | null;
+    accepted_note?: string | null;
+    correction?: { id: string; note: string; reason: string; corrected_by: string; corrected_on: string; count: number } | null;
   } | null;
 }
 

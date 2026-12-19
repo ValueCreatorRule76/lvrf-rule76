@@ -150,3 +150,26 @@ export async function pointFactAtSuccessor(
   );
   return Boolean(updated);
 }
+
+/**
+ * §46 item 1 — the third write: a steward retires a current fact (0058). The four marks in one UPDATE
+ * (institution_facts_retirement_is_complete, and REC (b)'s institution_facts_retired_with_status); guarded on
+ * the fact being current, so of two retirements racing the second matches nothing. The row is kept: a run
+ * sealed before keeps the fact; a run produced after reads only current facts, so it no longer seals it.
+ * Returns the retirement's time, or null when the fact was no longer current.
+ */
+export async function retireFact(
+  client: PoolClient,
+  factId: string,
+  actorPersonId: string,
+  reason: string,
+): Promise<string | null> {
+  const { rows: [retired] } = await client.query<{ deleted_at: string }>(
+    `UPDATE institution_facts
+        SET deleted_at = now(), status = 'retired', retired_by_person_id = $2, retirement_reason = $3
+      WHERE id = $1 AND deleted_at IS NULL AND superseded_by_id IS NULL
+      RETURNING deleted_at`,
+    [factId, actorPersonId, reason],
+  );
+  return retired?.deleted_at ?? null;
+}

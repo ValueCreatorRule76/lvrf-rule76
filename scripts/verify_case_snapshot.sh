@@ -8,7 +8,7 @@
 # Clones `lvrf_prodcopy` to `lvrf_verifycase`, migrated and hardened, dropped on exit. Fixtures go through the
 # routes; the view and the curve are also read on the copy's own runs (Curia's 21-run reference engagement).
 # DELIBERATE BREAKS, every file restored byte-identical, every function restored by re-applying hardening.sql:
-#   B1  a chain item dropped from lvrf_case_chain(): the seal is caught missing it
+#   B1  a chain item dropped from lvrf_case_chain_v6() (§46: a new run seals v6): the seal is caught missing it
 #   B2  the lock guard removed: a superseded hypothesis, a new summary and a withdrawn lever each lock (caught)
 #   B3  (the guard on) the verdict moved after produce, by a verified actual: the lock is refused
 #   B4  produce-run sealing v3 again: that run still locks, and its bytes do not change
@@ -121,8 +121,8 @@ PY
   psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f "$W/fnbreak.sql" > /dev/null
 }
 reharden() {
-  psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/hardening.sql > "$W/hard2.log" 2>&1 && [ "$(trig)" = "237" ] \
-    && ok "  ...hardening.sql re-applied: every function as declared, 237 triggers" || bad "  ...re-harden: $(grep -m2 ERROR "$W/hard2.log")"
+  psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/hardening.sql > "$W/hard2.log" 2>&1 && [ "$(trig)" = "253" ] \
+    && ok "  ...hardening.sql re-applied: every function as declared, 253 triggers" || bad "  ...re-harden: $(grep -m2 ERROR "$W/hard2.log")"
 }
 
 step "1. Typecheck"
@@ -135,11 +135,11 @@ make_clone "$VERIFY_DB" lvrf_prodcopy || { bad "clone"; exit 1; }
 RUNS0="$(q "SELECT md5(string_agg(md5(r::text), '' ORDER BY id)) FROM value_runs r")"
 migrate_clone "$VERIFY_DB" > "$W/migrate.log" 2>&1 && ok "migrated" || { bad "migrate: $(tail -5 "$W/migrate.log")"; exit 1; }
 psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/hardening.sql > "$W/hard.log" 2>&1 && ok "hardened" || { bad "hardening: $(grep -m2 ERROR "$W/hard.log")"; exit 1; }
-[ "$(trig)" = "237" ] && ok "237 triggers (§43 section 40: +4) (S7b section 39: +4) (§32 section 38: +2) (S4 section 37: +1) (S2 section 36: +16) (S1 section 35: +1) (B4 section 34: +5) (B3 section 33: +18; before:: section 32 adds value_runs_case_current" || bad "triggers: $(trig)"
-[ "$(q "SELECT count(*) FROM information_schema.triggers WHERE trigger_schema = 'public'")" = "368" ] && ok "  ...368 (§43 section 40: +8) (S7b section 39: +7) (§32 section 38: +3, before it 350) information_schema rows (S2: +20) (S1: +1) (B4: +8) (B3: +32) (287 + 1)" || bad "  ...rows: $(q "SELECT count(*) FROM information_schema.triggers WHERE trigger_schema = 'public'")"
+[ "$(trig)" = "253" ] && ok "253 triggers (§46 section 41: +16) (§43 section 40: +4) (S7b section 39: +4) (§32 section 38: +2) (S4 section 37: +1) (S2 section 36: +16) (S1 section 35: +1) (B4 section 34: +5) (B3 section 33: +18; before:: section 32 adds value_runs_case_current" || bad "triggers: $(trig)"
+[ "$(q "SELECT count(*) FROM information_schema.triggers WHERE trigger_schema = 'public'")" = "390" ] && ok "  ...390 (§46 section 41: +22) (§43 section 40: +8) (S7b section 39: +7) (§32 section 38: +3, before it 350) information_schema rows (S2: +20) (S1: +1) (B4: +8) (B3: +32) (287 + 1)" || bad "  ...rows: $(q "SELECT count(*) FROM information_schema.triggers WHERE trigger_schema = 'public'")"
 [ "$(q "SELECT md5(string_agg(md5(r::text), '' ORDER BY id)) FROM value_runs r")" = "$RUNS0" ] && ok "  ...every run byte-identical: section 32 writes nothing" || bad "  ...a run changed"
 DRIFT="$(DATABASE_URL="$VERIFY_URL" node scripts/check_schema_drift.mjs 2>&1 | tail -1)"
-printf '%s' "$DRIFT" | has "schema drift: none (journal 58 migrations" && ok "drift: none, no migration ($DRIFT)" || bad "drift: $DRIFT"
+printf '%s' "$DRIFT" | has "schema drift: none (journal 59 migrations" && ok "drift: none, no migration ($DRIFT)" || bad "drift: $DRIFT"
 
 step "3. Fixtures, through the routes"
 TS="$(date +%s)"
@@ -217,10 +217,10 @@ expect POST "/api/institutions/$INST/hypotheses" "$(HB "$O2" "$L" baseline "$TOD
 produce() { state_hypothesis "$1" || bad "S1: no hypothesis stated on $1"; expect POST "/api/engagements/$1/produce-run" "$(J banner_title 'OUTSIDE-IN HYPOTHESIS' note "$2" source_fixture case_fixture)" 201 "  ...produced: $2"; RUN="$(rj b.value_run_id)"; }
 lock() { req POST "/api/value-runs/$1/lock" "$(J lock_reason "${2:-Verification: sealed.}")"; }
 
-step "4. The seal (payloadVersion 5 since B3: v4's case and B3's keys)"
+step "4. The seal (payloadVersion 6 since §46: v4's case, B3's keys, the measurement and the forward walk)"
 produce "$ENG1" "Verification: the first v4 run."; R1="$RUN"
-[ "$(q "SELECT payload->>'payloadVersion' FROM value_runs WHERE id = '$R1'")" = "5" ] && ok "payloadVersion 5 (B3; the case chain of §16 within it)" || bad "version"
-[ "$(q "SELECT (payload->'case') = lvrf_case_chain('$O1') FROM value_runs WHERE id = '$R1'")" = "t" ] && ok "  ...payload.case is lvrf_case_chain(), the function the guard reads" || bad "  ...case differs"
+[ "$(q "SELECT payload->>'payloadVersion' FROM value_runs WHERE id = '$R1'")" = "6" ] && ok "payloadVersion 6 (§46; B3's and §16's case chain within it)" || bad "version"
+[ "$(q "SELECT (payload->'case') = lvrf_case_chain_v6('$O1') FROM value_runs WHERE id = '$R1'")" = "t" ] && ok "  ...payload.case is lvrf_case_chain_v6(), the function the guard reads for a v6 run (§46)" || bad "  ...case differs"
 C() { q "SELECT $1 FROM value_runs r WHERE r.id = '$R1'"; }
 [ "$(C "jsonb_array_length(payload->'case'->'hypotheses') || '|' || (payload->'case'->'hypotheses'->0->>'verdict') || '|' || (payload->'case'->'hypotheses'->0->'lever'->'ratification'->>'by') || '|' || (payload->'case'->'hypotheses'->0->'falsifier'->>'value')")" = "1|open|$S_NAME|1.4" ] && ok "  ...the hypothesis, its verdict as it read, its lever's ratification and its falsifier" || bad "  ...hypothesis: $(C "payload->'case'->'hypotheses'")"
 [ "$(C "(payload->'case'->'offerings'->0->>'offering_key') || '|' || (payload->'case'->'hypotheses'->0->'lever'->>'status')")" = "skillsoft_compliance_suite|proposed" ] && ok "  ...the capability's offering; the lever's stored status beside its ratification (conflict 3)" || bad "  ...offerings"
@@ -232,11 +232,11 @@ printf '%s' "$(HASHES)" | has -E "differs 0; embedded payloadHash matches [0-9]+
 # hypothesis (a lever needs a pack entry), so its run is refused, in words, and nothing is sealed.
 N=$((N + 1)); req POST "/api/institutions/$INST/value-outcomes" "{\"engagement_name\":\"Case engagement no pack $TS\",\"engagement_owner_person_id\":\"$OWNER\",\"capability_name\":\"Hyp safety capability\",\"metric\":{\"name\":\"Case metric no pack\",\"unit\":\"incidents per 200,000 hours\",\"direction\":\"decrease\",\"source_system\":\"Fixture EHS system\"},\"baseline_value\":1.4,\"baseline_measured_at\":\"2025-09-30T00:00:00Z\"}"
 ONP="$(rj b.value_outcome_id)"; ENP="$(rj b.engagement_id)"
-[ "$(q "SELECT (lvrf_case_chain('$ONP')->'pack_entry') IS NULL OR jsonb_typeof(lvrf_case_chain('$ONP')->'pack_entry') = 'null'")|$(q "SELECT jsonb_array_length(lvrf_case_chain('$ONP')->'hypotheses')")" = "t|0" ] && ok "a metric on no pack entry: the chain reads pack_entry null and no hypotheses" || bad "no-pack chain: $(q "SELECT lvrf_case_chain('$ONP')")"
+[ "$(q "SELECT (lvrf_case_chain_v6('$ONP')->'pack_entry') IS NULL OR jsonb_typeof(lvrf_case_chain_v6('$ONP')->'pack_entry') = 'null'")|$(q "SELECT jsonb_array_length(lvrf_case_chain_v6('$ONP')->'hypotheses')")" = "t|0" ] && ok "a metric on no pack entry: the chain reads pack_entry null and no hypotheses" || bad "no-pack chain: $(q "SELECT lvrf_case_chain_v6('$ONP')")"
 expect POST "/api/engagements/$ENP/produce-run" "$(J banner_title 'OUTSIDE-IN HYPOTHESIS' note 'Verification: no pack entry.' source_fixture case_fixture)" 409 "  ...and its run is refused (S1): no hypothesis can be stated on it" "has no current hypothesis"
 [ "$(q "SELECT count(*) FROM value_runs WHERE engagement_id = '$ENP'")" = "0" ] && ok "  ...nothing sealed" || bad "  ...a run was sealed on the no-pack engagement"
 # B1 — a chain item dropped.
-fnbreak lvrf_case_chain "    'marker', (SELECT jsonb_build_object('kind', k.kind," "    'marker_dropped', (SELECT jsonb_build_object('kind', k.kind,"
+fnbreak lvrf_case_chain_v6 "    'marker', (SELECT jsonb_build_object('kind', k.kind," "    'marker_dropped', (SELECT jsonb_build_object('kind', k.kind,"
 produce "$ENG1" "Verification: B1."; RB1="$RUN"
 [ "$(q "SELECT payload->'case' ? 'marker' FROM value_runs WHERE id = '$RB1'")" = "f" ] && ok "B1: the marker dropped from the chain → caught: the seal no longer carries it" || bad "B1"
 reharden
@@ -265,7 +265,7 @@ measure "$O2" 1.1; verify "$O2"
 [ "$(verdict "$H2")" = "survived" ] && ok "  ...H2 now survived, by a verified actual" || bad "  ...H2: $(verdict "$H2")"
 lock "$R7"; [ "$CODE" = "422" ] && ok "B3: the verdict moved after produce → the lock is refused" || bad "B3: $CODE $(said)"
 # B4 — a v3 run still locks, its bytes unchanged.
-edit "$PRODUCE" "        payloadVersion: 5," "        payloadVersion: 3,"
+edit "$PRODUCE" "        payloadVersion: 6," "        payloadVersion: 3,"
 edit "$PRODUCE" "        case: caseChain,
 " ""
 stop_server; start_server

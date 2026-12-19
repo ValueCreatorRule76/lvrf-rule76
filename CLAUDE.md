@@ -266,13 +266,20 @@ spines happened because canonical values were restated with nothing declaring au
   whole text** (`innerText`, `textContent`, a clone's text) **where the change adds an element inside that container**,
   even when the walk strips some of the container's children first, and lists those too. (Brad, 8 Dec 2026: §42 put
   the erratum's sentence inside the span whose whole text `verify_accounts_home` reads; the search passed it as a
-  sibling, and only the regression found it.)
+  sibling, and only the regression found it.) **A walk that reads a page's root whole** (`main`, `body`, or a full DOM
+  dump) **counts as a reader of every container on that page,** so it is flagged for any change to that page and listed
+  in the Gate A record with the rest. (Brad, 19 Dec 2026: §46's search flagged `d1_walk.mjs` for the facts card but
+  checked only its readers of the card and a fact row; its DOM mode dumps all of `main`, which `verify_d1` compares with
+  main's, and only the trial regression found the new Retire button.)
 - **Gate B steps that ask Brad to act in the browser name every row the act writes,** and Gate C counts them: pressing
   the value case's Print writes a print request; signing in writes a session (Brad, 7 Dec 2026: deps-dec's Gate C found
   a print request the steps had not named).
 - **Every slice's Gate A adds or updates the refusal register's rows for the rules it touches, with their proof**
   (`docs/LVRF_REFUSAL_REGISTER.md`, the one list of refusals; LVRF_PLAN §38). A rule changed without its row is not done
   (Brad, 7 Dec 2026).
+- **Before a Gate A, `verify_story` runs alone whenever the slice touches anything it reads** (`server/lib/story.ts`,
+  the case chain, Compounding): the regression cannot run it (it reports it not run), so nothing else would. (Brad,
+  19 Dec 2026: §46's D4 changed Compounding in commit 2, and only Gate A's Test 4 found the fixture it broke.)
 - **No repo file changes while a gate's run is in progress, docs included.** Anything asked for mid-run waits in the
   scratchpad and is applied after the run, as its own commit. No script checks the whole tree yet, so until
   `run_regression.sh` does (3.1), each Gate A record says the tree check was done by hand (Brad, 7 Dec 2026: during §39's

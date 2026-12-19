@@ -1,4 +1,5 @@
 import { readFigureClass } from '../lib/figureClass.js';
+import { laterThanToday, NOT_FUTURE } from '../lib/walkDate.js';
 import { Router, type Request, type Response } from 'express';
 import { evidenceRepeat, reasonRepeats } from '../lib/repeatedFields.js';
 import type { Pool, PoolClient } from 'pg';
@@ -91,6 +92,8 @@ async function insertRecorded(client: PoolClient, body: Record<string, unknown>,
     if (typeof attestedBy !== 'string' || !isUuid(attestedBy) || typeof attestedAt !== 'string' || Number.isNaN(new Date(attestedAt).getTime())) {
       throw new Refusal(422, 'Name the attester by id, and the date it was attested.');
     }
+    // §46 item 5: not later than today (§31's rule; the database holds it too).
+    if (laterThanToday(new Date(attestedAt))) throw new Refusal(422, NOT_FUTURE.attested);
     const { rows: [who] } = await client.query(
       'SELECT id FROM persons WHERE id = $1 AND institution_id = $2 AND simulated = false AND deleted_at IS NULL', [attestedBy, institutionId]);
     if (!who) throw new Refusal(422, 'The attester must be a real person of this account.');

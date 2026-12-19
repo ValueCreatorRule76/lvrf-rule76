@@ -3,6 +3,7 @@ import { readWalk } from '../lib/sharedWalk';
 import { Card, Badge } from './workbench/Card';
 import { ClassifyAccount } from './CreateAccountCard';
 import { ClaimForm, PackBasisForm } from './OutsideInWalk';
+import { BasisNote } from './BasisNote';
 import type { WalkState } from '../lib/workspaceStatus';
 
 /**
@@ -58,7 +59,8 @@ export function TenantChain({ institutionId, onChanged }: { institutionId: strin
           return (
             <div key={o.id} className="mb-2" data-testid="tenant-basis" data-outcome={o.id}>
               {o.metric.industry_measure_id
-                ? <p className="m-0 text-[12.5px] text-ink">{o.metric.name} → {w.pack.find((m) => m.id === o.metric.industry_measure_id)?.name ?? o.metric.industry_measure_id} <span className="text-ink-45">(a basis is not amended)</span></p>
+                ? <><p className="m-0 text-[12.5px] text-ink">{o.metric.name} → {w.pack.find((m) => m.id === o.metric.industry_measure_id)?.name ?? o.metric.industry_measure_id} <span className="text-ink-45">(a basis is not amended)</span></p>
+                  <BasisNote note={w.basis_notes?.[o.metric.id]} metricId={o.metric.id} metricName={o.metric.name} onDone={reload} /></>
                 : claimed.length === 0
                   ? <p className="m-0 text-[12px] text-ink-45">{o.metric.name}: waits for its capability ({o.capability_name}) to claim a pack entry.</p>
                   : <><p className="m-0 text-[12.5px] text-ink">{o.metric.name}</p><PackBasisForm metric={o.metric} claimed={claimed} onDone={reload} /></>}

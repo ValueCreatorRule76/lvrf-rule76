@@ -147,7 +147,7 @@ N_RUNS0="$(q "SELECT count(*) FROM value_runs")"
 RUNS0="$(runs_md5)"
 migrate_clone "$VERIFY_DB" > "$W/migrate.log" 2>&1 && ok "migrated: 0051_s2_ai_research" || { bad "migrate: $(tail -5 "$W/migrate.log")"; exit 1; }
 psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/hardening.sql > "$W/hard.log" 2>&1 && ok "hardened" || { bad "hardening: $(grep -m2 ERROR "$W/hard.log")"; exit 1; }
-[ "$(trig)" = "237" ] && ok "237 triggers (§43 section 40: +4) by pg_trigger (§32 section 38: +2) (S4 section 37: +1) (S2 section 36: +16)" || bad "triggers: $(trig)"
+[ "$(trig)" = "253" ] && ok "253 triggers (§46 section 41: +16) (§43 section 40: +4) by pg_trigger (§32 section 38: +2) (S4 section 37: +1) (S2 section 36: +16)" || bad "triggers: $(trig)"
 for t in research_clearances_guard research_clearances_immutable research_clearances_audit research_clearances_no_delete research_clearances_act_present \
          research_calls_guard research_calls_immutable research_calls_audit research_calls_no_delete research_imports_call_matches \
          research_call_claims_guard research_call_claims_immutable research_call_claims_audit research_call_claims_no_delete \
@@ -156,9 +156,9 @@ for t in research_clearances_guard research_clearances_immutable research_cleara
 done; ok "  ...the sixteen new triggers, each in the hardening manifest"
 [ "$(runs_md5)" = "$RUNS0" ] && ok "every one of the $N_RUNS0 sealed runs byte-identical after 0051 and section 36" || bad "a sealed run changed"
 DRIFT="$(DATABASE_URL="$VERIFY_URL" node scripts/check_schema_drift.mjs 2>&1 | tail -1)"
-printf '%s' "$DRIFT" | has "schema drift: none (journal 58 migrations, newest 0057_s43_catalog" && ok "drift: $DRIFT" || bad "drift: $DRIFT"
+printf '%s' "$DRIFT" | has "schema drift: none (journal 59 migrations, newest 0058_d2_records" && ok "drift: $DRIFT" || bad "drift: $DRIFT"
 PLAIN="$(DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_plain_refusals.ts 2>&1 | tail -1)"
-printf '%s' "$PLAIN" | has -E "^175 CHECKs in the database: 175 with a plain sentence, 0 without; 0 stale" && ok "$PLAIN (S2: +18)" || bad "plain: $PLAIN"
+printf '%s' "$PLAIN" | has -E "^195 CHECKs in the database: 195 with a plain sentence, 0 without; 0 stale" && ok "$PLAIN (S2: +18; §46: +20)" || bad "plain: $PLAIN"
 OWN="$(DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_ownership.ts 2>&1 | tail -1)"
 printf '%s' "$OWN" | has "lvrf_app owns nothing" && ok "ownership: $OWN" || bad "ownership: $OWN"
 HASHES() { DATABASE_URL="$VERIFY_URL" npx tsx scripts/check_run_hashes.ts 2>&1 | tail -1; }
@@ -554,7 +554,7 @@ ACTS="$(q "SELECT string_agg(act::text, ' ' ORDER BY at, id) FROM governance_act
 step "13. Every sealed run as it was; hashes"
 [ "$(runs_md5)" = "$RUNS0" ] && ok "every one of the copy's $N_RUNS0 sealed runs byte-identical at the end" || bad "a sealed run changed"
 H1F="$(HASHES)"; printf '%s' "$H1F" | has -E "differs 0; embedded payloadHash matches [0-9]+, differs 0" && ok "check_run_hashes, all: $H1F" || bad "hashes: $H1F"
-[ "$(trig)" = "237" ] && ok "237 triggers (§43 section 40: +4) at the end" || bad "triggers: $(trig)"
+[ "$(trig)" = "253" ] && ok "253 triggers (§46 section 41: +16) (§43 section 40: +4) at the end" || bad "triggers: $(trig)"
 
 echo
 echo "==> $PASS passed, $FAIL failed"

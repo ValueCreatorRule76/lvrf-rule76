@@ -1,4 +1,5 @@
 import { readFigureClass } from '../lib/figureClass.js';
+import { laterThanToday, NOT_FUTURE } from '../lib/walkDate.js';
 import { Router } from 'express';
 import type { Pool } from 'pg';
 import { isUuid } from './params.js';
@@ -196,6 +197,8 @@ export function outcomeEvidenceRouter(pool: Pool): Router {
       if (attestedByGiven) {
         attestedByPersonId = requireUuidString(body, 'attested_by_person_id', 'body');
         attestedAt = requireTimestamp(body, 'attested_at', 'body');
+        // §46 item 5: not later than today (§31's rule; the database holds it too).
+        if (laterThanToday(attestedAt)) throw new ValidationError(NOT_FUTURE.attested);
       }
 
       const actorPersonId = req.actor?.personId;

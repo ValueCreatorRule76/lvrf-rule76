@@ -55,7 +55,7 @@ import { recordDocumentsWriteRouter, recordDocumentsReadRouter } from './routes/
 import { compareRunsRouter } from './routes/compareRuns.js';
 import { gapRegisterRouter } from './routes/gapRegister.js';
 import { researchPromptRouter } from './routes/researchPrompt.js';
-import { industryResearchRouter, researchResultsReviewRouter } from './routes/industryResearch.js';
+import { industryResearchRouter, researchResultNoteCorrectionsRouter, researchResultsReviewRouter } from './routes/industryResearch.js';
 import { industryPackRouter } from './routes/industryPack.js';
 import { capabilityClaimsRouter, claimActsRouter } from './routes/capabilityClaims.js';
 // §43 (LVRF_PLAN §43): the solution catalog.
@@ -179,6 +179,7 @@ app.use('/api/research-ai', aiResearchRouter(pool));
 app.use('/api/industries', industryPackRouter(pool));
 app.use('/api/industries', industryExclusionsRouter(pool));
 app.use('/api/research-results', researchResultsReviewRouter(pool));
+app.use('/api/research-results', researchResultNoteCorrectionsRouter(pool));
 app.use('/api/capabilities', capabilityClaimsRouter(pool));
 // §43: the catalog page and its research, an entry's acts, a claim's acts, and the panels an account executive reads.
 app.use('/api/catalog', catalogRouter(pool));

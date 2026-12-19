@@ -45,7 +45,7 @@ interface CostOfDelay {
     rate: { rate: string; currency: string; per_unit: string; kind: string; basis: string | null; attested_by: string | null; attested_on: string | null } | null };
   reasons: { code: string; text: string }[];
 }
-interface Solution { hypothesis_id: string; lever: string; lever_current: boolean; offerings: { offering: string; basis: string; evidence_class: string | null }[] }
+interface Solution { hypothesis_id: string; lever: string; lever_current: boolean; offerings: { offering: string; basis: string; evidence_class: string | null; withdrawn?: boolean }[] }
 interface Milestone { id: string; title: string; due_on: string; owner: string | null; planned_by: string | null; stage: string | null; status: string; slipped: boolean }
 interface Outcome {
   value_outcome_id: string | null; metric: string; unit: string | null; rate_unit_word: string; direction: string | null; baseline: number | null; target: number | null; actual: number | null;
@@ -61,6 +61,8 @@ interface ValueCase {
   account: { id: string; name: string; is_tenant_self: boolean };
   /** §41: the run's current errata, in the platform's words (story.ts's), in lvrf_run_erratum_line's order. */
   errata: { id: string; kind: string; line: string; recorded_on: string }[];
+  /** §46 item 9: the verified case's status line, from the seal; present only when the run is verified. */
+  status_line?: string;
   lens: 'cfo' | 'general'; banners: { outside_in: boolean; unverified: boolean; not_shown?: { summary: string; why: string }[] } | null; marker: { kind: MarkerKind } | null;
   case_sealed: boolean; v5: boolean; hypotheses: Hypothesis[]; summaries: Summary[];
   pack_entry: { name: string; status: string; version: number; sourced_at: number; threshold: number | null } | null;
@@ -227,6 +229,8 @@ export function ValueCasePage() {
       {d.marker && <div className="border-b border-rule px-1 py-1 font-mono text-ink-70" data-testid="banner-reference">{MARKER_KIND[d.marker.kind].banner}</div>}
       {d.banners?.outside_in && <div className="border-b border-rule px-1 py-1 font-mono text-ink-70" data-testid="banner-outside-in">{outsideInText}</div>}
       {d.banners?.unverified && <div className="border-b border-warning px-1 py-1 font-mono text-warning" data-testid="banner-unverified">UNVERIFIED — this case has no verified actual</div>}
+      {/* §46 item 9 (D7): a verified case says who verified it, when (from the seal) and against what, on every printed page. */}
+      {d.status_line && <div className="border-b border-healthy px-1 py-1 font-mono text-healthy [overflow-wrap:anywhere]" data-testid="banner-verified">{d.status_line}</div>}
       {/* §41 (D1): the run's current errata on every printed page and on screen; a sealed score never appears without them. */}
       {errata.length > 0 && <div className="border-b border-warning px-1 py-1 font-mono text-warning [overflow-wrap:anywhere]" data-testid="banner-errata">{errata.length === 1 ? 'ERRATUM' : `${errata.length} ERRATA`}, recorded after sealing; the sealed record is unchanged: {errata.map((x) => x.line).join(' · ')}</div>}
     </div>
@@ -423,7 +427,7 @@ export function ValueCasePage() {
                       <p className="m-0 text-[12.5px] font-semibold">{s.lever}</p>
                       {!s.lever_current ? <p className="m-0 text-[12px] text-ink-45">This lever has been withdrawn, so nothing is recommended through it.</p>
                         : s.offerings.length === 0 ? <p className="m-0 text-[12px] text-ink-45" data-testid="solutioning-none">No offering is linked to this lever.</p>
-                        : <ul className="m-0 list-disc pl-5 text-[12px]">{s.offerings.map((f) => <li key={f.offering} data-testid="solutioning-offering">{f.offering}: {f.basis}{f.evidence_class ? ` It can evidence: ${f.evidence_class.replace(/_/g, ' ')}.` : ''}</li>)}</ul>}
+                        : <ul className="m-0 list-disc pl-5 text-[12px]">{s.offerings.map((f) => <li key={f.offering} data-testid="solutioning-offering">{f.offering}{f.withdrawn ? ' (withdrawn from the catalog)' : ''}: {f.basis}{f.evidence_class ? ` It can evidence: ${f.evidence_class.replace(/_/g, ' ')}.` : ''}</li>)}</ul>}
                     </div>))}
               </Section>
 

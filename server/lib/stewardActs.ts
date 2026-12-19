@@ -135,6 +135,11 @@ export const MUTATING_ROUTE_CLASS: Record<string, 'steward' | 'authorized'> = {
   'POST /api/value-outcomes/:outcomeId/verify': 'authorized',
   'POST /api/value-runs/:runId/lock': 'authorized',
   'POST /api/value-runs/:runId/record-document': 'authorized',
+  // §46 (D2): retiring a fact and correcting a note are the steward's; printing an issued story is authorized.
+  'POST /api/institutions/:institutionId/facts/:factId/retire': 'steward',
+  'POST /api/business-metrics/:metricId/basis-note-corrections': 'steward',
+  'POST /api/research-results/:id/note-corrections': 'steward',
+  'POST /api/stories/:id/print-request': 'authorized',
 };
 
 /** What each steward-only route does, for the 403's sentence. */
@@ -184,6 +189,10 @@ const ACT_NAME: Record<string, string> = {
   'POST /api/offerings/:id/retire': 'Retiring a catalog entry',
   'POST /api/capability-claims/:id/approve': 'Approving a claim',
   'POST /api/capability-claims/:id/retire': 'Retiring a claim',
+  // §46
+  'POST /api/institutions/:institutionId/facts/:factId/retire': 'Retiring an account fact',
+  'POST /api/business-metrics/:metricId/basis-note-corrections': 'Correcting a pack-basis note',
+  'POST /api/research-results/:id/note-corrections': "Correcting a reviewer's note",
 };
 
 /** The actor's tenant's steward: { id, full_name }, or null if none is named. */

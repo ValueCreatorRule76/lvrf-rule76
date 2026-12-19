@@ -479,14 +479,18 @@ walk dom dom_main DOM_APP="http://localhost:$MAIN_PORT" DOM_PATH="/accounts/$SEL
 diff "$OUT/self_main.dom" "$OUT/self_branch.dom" > "$OUT/self_dom.diff" 2>&1 || true
 # Item 1 changes the frame band on every account page, this one included: each item and its separator in a
 # frame-meta-item wrapper, the separator marked frame-sep. The comparison takes those two out of the branch's tree
-# (the wrapper's children moved up a level; the separator's test id dropped), and the date spans (below), and nothing
-# else; the raw diff is kept.
+# (the wrapper's children moved up a level; the separator's test id dropped), and the date spans (below). §46 (D2) adds
+# a steward's Retire to each current account fact (fact-retire-*: the button, and its form when opened); those elements,
+# with their children, are taken out too, and nothing else; the raw diff is kept.
 python3 -I -c '
-import sys
-out, skip = [], []
+import re, sys
+out, skip, retire = [], [], []
 for line in open(sys.argv[1]).read().split("\n"):
     d = len(line) - len(line.lstrip(" "))
     while skip and d <= skip[-1]: skip.pop()
+    while retire and d <= retire[-1]: retire.pop()
+    if retire: continue
+    if re.fullmatch(r"[a-z0-9]+\[fact-retire(-[a-z-]+)?\]", line.strip()): retire.append(d); continue
     if line.strip() == "span[frame-meta-item]": skip.append(d); continue
     out.append(line[len(skip):].replace("span[frame-sep]", "span"))
 open(sys.argv[2], "w").write("\n".join(out))
@@ -497,7 +501,7 @@ open(sys.argv[2], "w").write("\n".join(out))
 ND_MAIN="$(grep -o 'dates: [0-9]* date span' "$W/dom_main.log" | grep -o '[0-9]*')"; ND_BR="$(grep -o 'dates: [0-9]* date span' "$W/dom_branch.log" | grep -o '[0-9]*')"
 [ "$ND_MAIN" = "0" ] && ok "main's own-company view has no date span; the branch's has $ND_BR, taken out for the comparison" || bad "date spans: main $ND_MAIN, branch $ND_BR"
 echo "  (the raw diff, item 1's frame band and the date spans: $(grep -c '^[<>]' "$OUT/self_dom.diff") lines in $OUT/self_dom.diff)"
-diff "$OUT/self_main.dom.nodates" "$OUT/self_branch.norm.dom" > "$OUT/self_dom.norm.diff" 2>&1 && ok "the own-company view's DOM (tags, test ids, text) is identical to main's, item 1's frame wrappers and the date spans aside: $(wc -l < "$OUT/self_branch.dom" | tr -d ' ') lines" \
+diff "$OUT/self_main.dom.nodates" "$OUT/self_branch.norm.dom" > "$OUT/self_dom.norm.diff" 2>&1 && ok "the own-company view's DOM (tags, test ids, text) is identical to main's, item 1's frame wrappers, the date spans and §46's Retire elements aside: $(wc -l < "$OUT/self_branch.dom" | tr -d ' ') lines" \
   || bad "the own-company DOM differs from main's ($(grep -c '^[<>]' "$OUT/self_dom.diff") lines; $OUT/self_dom.norm.diff): $(grep -m4 '^[<>]' "$OUT/self_dom.norm.diff" | tr '\n' ' ' | cut -c1-300)"
 
 step "12. Item 11: the same-name warning; account inputs refuse assessments"

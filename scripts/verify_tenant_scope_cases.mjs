@@ -103,6 +103,9 @@ const CASES = [
   { route: 'POST /api/stories/:id/withdraw', kind: 'id', path: `/api/stories/${E.STORY_A}/withdraw`,
     body: { reason: note('Verification: P3 tenant scope checks.') }, controlBody: { reason: 'short' },
     notFound: [404, `story ${E.STORY_A} not found`], target: ['story_records', E.STORY_A] },
+  // §46 (D2): a story's print request, a row of its tenant's alone.
+  { route: 'POST /api/stories/:id/print-request', kind: 'id', path: `/api/stories/${E.STORY_A}/print-request`, body: { form: 'full' },
+    notFound: [404, `story ${E.STORY_A} not found`], target: ['story_records', E.STORY_A] },
   // ---- S2 (§21): research with Claude
   // The month's spend is the actor's tenant's alone (a sum, no ids): nothing of A's to find in B's answer.
   { route: 'GET /api/research-ai/status', kind: 'special' },
@@ -282,6 +285,10 @@ const CASES = [
   { route: 'POST /api/business-metrics/:metricId/pack-basis', kind: 'id', path: `/api/business-metrics/${E.METRIC_A}/pack-basis`,
     body: { industry_measure_id: E.MEASURE_OTHER, basis_note: note('P3 verification') },
     notFound: [404, `business metric ${E.METRIC_A} not found`], target: ['business_metrics', E.METRIC_A] },
+  // §46 (D2): a steward's correction of a metric's basis note.
+  { route: 'POST /api/business-metrics/:metricId/basis-note-corrections', kind: 'id', path: `/api/business-metrics/${E.METRIC_A}/basis-note-corrections`,
+    body: { note: note('P3 verification: a corrected basis note'), reason: note('P3 verification of the basis-note correction route') },
+    notFound: [404, `business metric ${E.METRIC_A} not found`], target: ['business_metrics', E.METRIC_A] },
   { route: 'POST /api/business-metrics/:metricId/validate', kind: 'id', path: `/api/business-metrics/${E.METRIC_A}/validate`,
     body: { metric: { unit: 'count', direction: 'increase', source_system: 'verification system of record' }, baseline_value: 0,
             baseline_measured_at: T0, confirmed_by_person_id: E.CUST_A, supersession_reason: note('P3 verification') },
@@ -344,6 +351,10 @@ const CASES = [
     body: { value_text: note('Fact A corrected'), as_of: '2026-10-01', evidence_kind: 'observation', confidence: 'low',
             provenance: 'Verification run, not a real source', supersession_reason: note('P3 verification of the correction route') },
     notFound: [404, `fact ${E.FACT_A} not found on institution ${E.INST_A}`], target: ['institution_facts', E.FACT_A] },
+  // §46 (D2): a steward's retirement of an account fact.
+  { route: 'POST /api/institutions/:institutionId/facts/:factId/retire', kind: 'id', path: `/api/institutions/${E.INST_A}/facts/${E.FACT_A}/retire`,
+    body: { retirement_reason: note('P3 verification of the fact retirement route') },
+    notFound: [404, `fact ${E.FACT_A} not found on institution ${E.INST_A}`], target: ['institution_facts', E.FACT_A] },
   { route: 'POST /api/institutions/:institutionId/industry', kind: 'id', path: `/api/institutions/${E.INST_A_UNCLASSIFIED}/industry`,
     body: { industry_slug: 'no-such-slug-p3', classification_note: note('P3 verification') },
     notFound: [404, `institution ${E.INST_A_UNCLASSIFIED} not found`], target: ['institutions', E.INST_A_UNCLASSIFIED] },
@@ -364,6 +375,10 @@ const CASES = [
   { route: 'POST /api/research-results/:id/reject', kind: 'id', path: `/api/research-results/${E.RR_A2}/reject`,
     body: { review_note: note('P3 verification') },
     notFound: [404, `research result ${E.RR_A2} not found`], target: ['research_results', E.RR_A2] },
+  // §46 (D2): a steward's correction of an accepted result's note.
+  { route: 'POST /api/research-results/:id/note-corrections', kind: 'id', path: `/api/research-results/${E.RR_A}/note-corrections`,
+    body: { note: note('P3 verification: a corrected note'), reason: note('P3 verification of the note correction route') },
+    notFound: [404, `research result ${E.RR_A} not found`], target: ['research_results', E.RR_A] },
   { route: 'POST /api/value-outcomes/:outcomeId/commit', kind: 'id', path: `/api/value-outcomes/${E.OUTCOME_A}/commit`,
     body: { committed_by_person_id: E.CUST_A, committed_at: T0, promised_measured_on: '2026-07-01', target_value: 1, commitment_note: note('P3'), attribution_method: 'contribution_only', measure_class: 'capability_performance' },
     notFound: [404, `value outcome ${E.OUTCOME_A} not found`], target: ['value_outcomes', E.OUTCOME_A] },
