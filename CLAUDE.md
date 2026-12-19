@@ -277,6 +277,9 @@ spines happened because canonical values were restated with nothing declaring au
 - **Every slice's Gate A adds or updates the refusal register's rows for the rules it touches, with their proof**
   (`docs/LVRF_REFUSAL_REGISTER.md`, the one list of refusals; LVRF_PLAN §38). A rule changed without its row is not done
   (Brad, 7 Dec 2026).
+- **Before a Gate A, `verify_story` runs alone whenever the slice touches anything it reads** (`server/lib/story.ts`,
+  the case chain, Compounding): the regression cannot run it (it reports it not run), so nothing else would. (Brad,
+  19 Dec 2026: §46's D4 changed Compounding in commit 2, and only Gate A's Test 4 found the fixture it broke.)
 - **No repo file changes while a gate's run is in progress, docs included.** Anything asked for mid-run waits in the
   scratchpad and is applied after the run, as its own commit. No script checks the whole tree yet, so until
   `run_regression.sh` does (3.1), each Gate A record says the tree check was done by hand (Brad, 7 Dec 2026: during §39's

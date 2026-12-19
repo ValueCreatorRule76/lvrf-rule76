@@ -38,7 +38,7 @@
 #   Breaks: B1 the headline score printed without its adjacent errata; B2 "Results" (and its words) below Realization;
 #   B3 a figure with no ledger entry; B4 a reference example computed as Decision (the database refuses issuing it,
 #   its refusal recorded); B5 Print on a draft; B6 an erratum dropped; B7 a plan code on screen; B8 "Success story"
-#   below Realization; B9 a corrected row counted as a second measurement; S7b.1: P a finding printed after every
+#   below Realization; B9 a corrected row counted as a second measurement (on undated copies of A's runs, §46 D4); S7b.1: P a finding printed after every
 #   engagement, under none; R the ledger numbered findings-first (version 1's order); G the banners at 4 px; C the
 #   ledger # free to break.
 
@@ -370,7 +370,7 @@ INST="$(rj b.institution_id)"; OWNER="$(rj b.person_ids[0])"
 make_customer_side "$INST" "$OWNER"
 expect POST "/api/institutions/$INST/offerings" "$(J offering_key skillsoft_compliance_suite capability_name 'K7b capability' owner_person_id "$OWNER" is_primary false basis 'Verification: EHS solution.')" 201 "  ...an offering, with its capability"
 d() { q "SELECT to_char((now() AT TIME ZONE 'UTC')::date + ($1), 'YYYY-MM-DD')"; }
-DM="$(d -30)"; DV="$(d -1)"
+DM="$(d -30)"; DV="$(d -1)"; DVB="$(d -2)"   # §46 D4: B is measured on its own date, so A and B are two measurements
 outcome() {  # NAME -> stdout: outcome id, engagement id
   req POST "/api/institutions/$INST/value-outcomes" "$(J engagement_name "K7b engagement $1" engagement_owner_person_id "$OWNER" capability_name 'K7b capability' metric "$(J name "K7b TRIR $1" unit 'incidents per 200,000 hours' direction decrease source_system 'verification system of record' owner_person_id "$OWNER")" baseline_value 1.4 baseline_measured_at 2025-09-30T00:00:00Z)"
   [ "$CODE" = "201" ] && echo "$(rj b.value_outcome_id) $(rj b.engagement_id)" || { echo "ERR $CODE $(said)"; return 1; }
@@ -405,7 +405,7 @@ LAST="$(q "SELECT r.payload FROM value_runs r WHERE r.engagement_id = '$EA' ORDE
 stage_is "a row and its correction in two verified runs: one measurement" realization "Success story"
 expect POST "/api/value-outcomes/$OB/commit" "$(CB)" 201 "  ...B committed"
 expect POST "/api/value-outcomes/$OB/evidence" "$(EVA b)" 201 "  ...B's actual evidence, its own row b"
-expect POST "/api/value-outcomes/$OB/measure" "$(J actual_value 1.05 actual_measured_at "${DV}T12:00:00Z")" 200 "  ...B measured"
+expect POST "/api/value-outcomes/$OB/measure" "$(J actual_value 1.05 actual_measured_at "${DVB}T12:00:00Z")" 200 "  ...B measured, on its own date"
 expect POST "/api/value-outcomes/$OB/verify" "$(VB)" 200 "  ...B verified"
 seal "$EB" "Verification: B verified"
 stage_is "a second verified run on a separate measurement" compounding "Success story"
@@ -512,14 +512,38 @@ req POST "/api/institutions/$INST8/value-outcomes" "$(J engagement_name "K7b8 en
 E8="$(rj b.engagement_id)"; seal "$E8" "Verification: B8 Decision"
 walk draft "B8" "$W/b8.log" INST="$INST8" STAGE=decision TITLE="Story of record: decision"; broke "B8" "$W/b8.log" 'no "Success story"'
 restore "$COMP"; restart_server
-echo "  B9: a corrected row counted as a second measurement (read on engagement A alone: a row and its correction)"
+echo "  B9: a corrected row counted as a second measurement (read on undated copies of A's two verified runs: a row and its correction)"
+# §46 D4 (Brad's ruling, 19 Dec 2026): A's row and its correction share A's sealed measurement date, so on A's own v6 runs the
+# date rule alone keeps the story at Realization. The condition still decides runs that seal no date, so B9 reads copies of
+# A's two verified runs with case.measurement removed, by SQL on this clone (triggers off), on a fixture engagement of a
+# fixture account of their own (so the account above keeps its story).
+expect POST /api/account-inputs "$(J institution "$(J name "Torvane Mills (S7b fixture, invented)" industry_slug manufacturing classification_note 'Verification: classified for S7b B9.')" persons "[$(J full_name 'K7b9 owner (invented)' email "owner9.$TS@k7b.example" title Owner)]")" 201 "  ...a fixture account for B9"
+INST9="$(rj b.institution_id)"
+E9="$(psql -X -q -At -v ON_ERROR_STOP=1 -d "$VERIFY_DB" <<SQL | tail -1
+SET session_replication_role = replica;
+INSERT INTO engagements SELECT (jsonb_populate_record(NULL::engagements, to_jsonb(g) || jsonb_build_object('id', gen_random_uuid(), 'institution_id', '$INST9', 'name', g.name || ' (§46 B9 fixture: undated copies)'))).* FROM engagements g WHERE g.id = '$EA' RETURNING id;
+SQL
+)"
+psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" > /dev/null <<SQL
+SET session_replication_role = replica;
+INSERT INTO value_runs SELECT (jsonb_populate_record(NULL::value_runs, to_jsonb(r) || jsonb_build_object('id', gen_random_uuid(), 'engagement_id', '$E9',
+  'payload_hash', encode(sha256((r.payload_hash || ' B9 copy')::bytea), 'hex'),
+  'payload', jsonb_set(r.payload, '{case}', (r.payload->'case') - 'measurement')))).* FROM value_runs r
+ WHERE r.engagement_id = '$EA' AND r.payload->>'realization' = 'verified';
+SQL
+B9C="$(q "SELECT count(*) || ':' || count(*) FILTER (WHERE payload->'case' ? 'measurement') FROM value_runs WHERE engagement_id = '$E9'")"
+[ "$B9C" = "2:0" ] && ok "  ...A's two verified runs copied to ${E9:0:8}, neither sealing a measurement date" || bad "  ...B9 copies: $B9C (expected 2:0)"
+STAGE_9C="$(DATABASE_URL="$VERIFY_URL" npx tsx scripts/lib/story_stage.mts "$TEN" "$INST9" "$E9" 2>&1 | tail -1)"
+[ "$STAGE_9C" = realization ] && ok "  ...control: the undated copies of a row and its correction are one measurement (realization)" || bad "  ...control B9: the undated copies read $STAGE_9C"
 edit "$COMP" ".map((e) => rootOf.get(e.evidence_id as string) ?? (e.evidence_id as string))));" ".map((e) => (e.evidence_id as string))));"
 restart_server
+STAGE_9="$(DATABASE_URL="$VERIFY_URL" npx tsx scripts/lib/story_stage.mts "$TEN" "$INST9" "$E9" 2>&1 | tail -1)"
+[ "$STAGE_9" = compounding ] && ok "B9: caught — with the condition removed, the undated row and its correction read as two measurements (compounding)" || bad "B9: not caught — the undated copies read $STAGE_9"
 STAGE_A="$(DATABASE_URL="$VERIFY_URL" npx tsx scripts/lib/story_stage.mts "$TEN" "$INST" "$EA" 2>&1 | tail -1)"
-[ "$STAGE_A" = compounding ] && ok "B9: caught — with the condition removed, A's row and its correction read as two measurements (compounding)" || bad "B9: not caught — A alone reads $STAGE_A"
+[ "$STAGE_A" = realization ] && ok "  ...A's own v6 runs stay realization with the condition removed: their one sealed date holds them (D4)" || bad "  ...A's own runs with the condition removed read $STAGE_A"
 restore "$COMP"; restart_server
-STAGE_A2="$(DATABASE_URL="$VERIFY_URL" npx tsx scripts/lib/story_stage.mts "$TEN" "$INST" "$EA" 2>&1 | tail -1)"
-[ "$STAGE_A2" = realization ] && ok "  ...restored: A's row and its correction are one measurement (realization)" || bad "  ...restored, A alone reads $STAGE_A2"
+STAGE_A2="$(DATABASE_URL="$VERIFY_URL" npx tsx scripts/lib/story_stage.mts "$TEN" "$INST9" "$E9" 2>&1 | tail -1)"
+[ "$STAGE_A2" = realization ] && ok "  ...restored: the undated row and its correction are one measurement (realization)" || bad "  ...restored, the undated copies read $STAGE_A2"
 
 echo "  P: a finding printed after every engagement, under none (S7b.1)"
 edit "$PAGE" "  const placed = p.findings.filter((f) => f.engagement_id !== undefined" "  const placed = p.findings.filter((f) => false && f.engagement_id !== undefined"
