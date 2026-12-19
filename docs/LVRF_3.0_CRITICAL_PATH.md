@@ -563,6 +563,11 @@ cut line applied first.
     whole text it reads (`innerText`, `textContent`, a clone's text, with the children it strips first), and before the
     regression starts flag any page change that adds an element inside one of them;
   - a break: an element added inside a container a walk reads whole must be flagged before the run starts.
+  - **page roots** (Brad, 19 Dec 2026, from §46's trial regression, where `verify_d1` compared its DOM dump of `main`
+    with main's and the build's search had not counted it as a reader of the facts card): record which walks read a
+    page's root whole (`main`, `body`, or a full DOM dump), and count each as a reader of every container on that page,
+    so any change to that page flags it before the regression starts;
+  - a break: an element added anywhere on a page a walk reads from its root must be flagged before the run starts.
 - **Next, beside the `ports.sh` item: a break is walked only once it is served** (Brad, 7 Dec 2026, from §39's Gate A).
   In the regression at `35f25af`, `verify_steward_safety`'s break S2 (a muted row's acts shown without "Show actions")
   was not caught: its walk found nothing wrong and exited 0, as if the break had not been applied. It was caught in three reruns on fresh
@@ -811,7 +816,7 @@ Recording a ruling (Brad, 16 Dec 2026): the 3.1 close-out sequence.
      measurement date is the riskiest item; if it can't pass Gate A in time, it alone moves to January.
    - **27–30 Dec, H2, access and register tests (test-only, moved up from 4–15 Jan):** G-ACC-1, G-ACC-2, G-OUT-1 to 3;
      `verify_evidence_final`'s unrun branches; the LRF-DOC-48 test; `screenMessages`' prefix; U-20; the testid and
-     whole-text inventory; L39 state-dependent scripts with `verify_s1`'s 27 failures; the plain-words window; the
+     whole-text inventory, with the walks that read a page root (Brad, 19 Dec 2026); L39 state-dependent scripts with `verify_s1`'s 27 failures; the plain-words window; the
      pack-page timeout; the 32 scripts cloning dev `lvrf`; the refusal register version 2 (page layer).
    - **30–31 Dec:** Matt's brief and the demo refresh; 3.1 ratified; 3.2 recorded.
 

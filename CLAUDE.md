@@ -266,7 +266,11 @@ spines happened because canonical values were restated with nothing declaring au
   whole text** (`innerText`, `textContent`, a clone's text) **where the change adds an element inside that container**,
   even when the walk strips some of the container's children first, and lists those too. (Brad, 8 Dec 2026: §42 put
   the erratum's sentence inside the span whose whole text `verify_accounts_home` reads; the search passed it as a
-  sibling, and only the regression found it.)
+  sibling, and only the regression found it.) **A walk that reads a page's root whole** (`main`, `body`, or a full DOM
+  dump) **counts as a reader of every container on that page,** so it is flagged for any change to that page and listed
+  in the Gate A record with the rest. (Brad, 19 Dec 2026: §46's search flagged `d1_walk.mjs` for the facts card but
+  checked only its readers of the card and a fact row; its DOM mode dumps all of `main`, which `verify_d1` compares with
+  main's, and only the trial regression found the new Retire button.)
 - **Gate B steps that ask Brad to act in the browser name every row the act writes,** and Gate C counts them: pressing
   the value case's Print writes a print request; signing in writes a session (Brad, 7 Dec 2026: deps-dec's Gate C found
   a print request the steps had not named).
