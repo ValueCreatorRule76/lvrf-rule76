@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { apiFetch } from '../api/http';
@@ -362,6 +363,13 @@ export function IssuedStoryPage() {
   const [withdrawing, setWithdrawing] = useState(false);
   const [reason, setReason] = useState('');
   const [note, setNote] = useState<string | null>(null);
+  const [printNote, setPrintNote] = useState<string | null>(null);
+  const [printRequest, setPrintRequest] = useState<string | null>(null);
+  useEffect(() => {
+    const done = () => setPrintRequest(null);
+    window.addEventListener('afterprint', done);
+    return () => window.removeEventListener('afterprint', done);
+  }, []);
 
   const load = useCallback(async () => {
     const r = await apiFetch(`/api/stories/${id}`);
@@ -375,14 +383,25 @@ export function IssuedStoryPage() {
     if (r.status !== 'ok') { setNote('message' in r ? r.message : 'The story was not withdrawn.'); return; }
     setWithdrawing(false); setNote(null); void load();
   }
-  async function print() { await printFontsReady(); window.print(); }
+  // §46 item 6: the Print button records the print first (a story_print_requests row) and the record line names it;
+  // a request that is not recorded prints nothing. The request is cleared after the print, so the browser's own print
+  // (Cmd+P, File › Print) prints "not a recorded print", as the value case's does (§39 D1).
+  async function print() {
+    if (!s || typeof s === 'string') return;
+    const r = await postGoverned<{ print_request_id: string }>(`/api/stories/${id}/print-request`, { form });
+    if (r.status !== 'ok') { setPrintNote('The print request was not recorded, so the story was not printed.'); return; }
+    setPrintNote(null);
+    flushSync(() => setPrintRequest(r.data.print_request_id));
+    await printFontsReady();
+    window.print();
+  }
 
   if (s === null) return <Frame><p className="text-[13px] text-ink-45">Reading the story…</p></Frame>;
   if (typeof s === 'string') return <Frame><p className="text-[13px] text-ink-70" data-testid="story-missing">{s}</p></Frame>;
   const p = s.payload;
   const issuedOn = s.issued_at.slice(0, 10);
   const printedOn = new Date().toISOString().slice(0, 10);
-  const recordLine = `${preparedLine(p)} · ${p.account.name} · story, ${form === 'onepage' ? 'one page' : 'full'} · composer version ${p.storyVersion} · story record hash ${s.payload_hash} · printed ${printedOn} (UTC) · ${NOT_RECORDED}`;
+  const recordLine = `${preparedLine(p)} · ${p.account.name} · story, ${form === 'onepage' ? 'one page' : 'full'} · composer version ${p.storyVersion} · story record hash ${s.payload_hash} · ${printRequest ? `print request ${printRequest.slice(0, 8)} · printed ${printedOn} (UTC)` : `printed ${printedOn} (UTC) · ${NOT_RECORDED}`}`;
   const banners = <Banners p={p} withdrawn={Boolean(s.withdrawn)} draft={false} />;
   const stewardOnly = actor?.is_steward ? undefined : `Withdrawing a story of record is the steward's act — ${actor?.steward_name ?? 'the steward'}'s alone.`;
   const btn = 'border border-ink px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[.1em] text-ink hover:bg-ink hover:text-offwhite ' + FOCUS_RING;
@@ -403,10 +422,11 @@ export function IssuedStoryPage() {
                 <button key={f} type="button" onClick={() => setParams(f === 'onepage' ? { form: 'onepage' } : {})} aria-pressed={form === f}
                   className={'border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[.1em] ' + (form === f ? 'border-ink bg-ink text-offwhite' : 'border-silver text-ink-45 hover:border-ink hover:text-ink') + ' ' + FOCUS_RING}
                   data-testid={`form-${f}`}>{f === 'onepage' ? 'One page' : 'Full story'}</button>))}
-              <span className="ml-auto text-[11px] text-ink-45" data-testid="print-margins">{MARGINS_NOTE}</span>
+              <span className="ml-auto text-[11px] text-ink-45" data-testid="print-margins">Only this button records a print. {MARGINS_NOTE}</span>
               <button type="button" onClick={print} className={btn} data-testid="print-story">Print</button>
               <Link to={`/accounts/${p.account.id}/story`} className={'text-[11.5px] text-gold-ink underline ' + FOCUS_RING}>The account’s stories</Link>
             </div>
+            {printNote && <p className="mb-3 text-[12px] text-ink-70 print:hidden" data-testid="print-note">{printNote}</p>}
             {s.newer_evidence && <p className="mb-3 text-[12.5px] text-warning print:hidden" data-testid="newer-evidence">{s.newer_evidence.note}</p>}
             {s.withdrawn && <p className="mb-3 text-[12.5px] text-critical" data-testid="withdrawn-note">Withdrawn {s.withdrawn.at.slice(0, 10)} (UTC) by {s.withdrawn.by}: {s.withdrawn.reason}</p>}
             {!s.withdrawn && (

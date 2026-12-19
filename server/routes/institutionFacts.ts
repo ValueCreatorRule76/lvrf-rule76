@@ -5,7 +5,8 @@ import { isUuid } from './params.js';
 import { handleGovernanceError, recordRouteRefusal } from '../lib/refusal.js';
 import { EvidenceFormError, parseEvidenceForm } from '../lib/evidenceFormBody.js';
 import { isOtherTenant } from '../lib/tenantScope.js';
-import { type FactFields, insertFactWithEvidence, pointFactAtSuccessor } from '../lib/institutionFactWriter.js';
+import { type FactFields, insertFactWithEvidence, pointFactAtSuccessor, retireFact } from '../lib/institutionFactWriter.js';
+import { requireSteward } from '../lib/stewardActs.js';
 import { respondServerError } from '../lib/serverError.js';
 
 /**
@@ -384,6 +385,96 @@ export function institutionFactsRouter(pool: Pool): Router {
       if (await handleGovernanceError(pool, err, req, res, {
         endpoint: 'POST /api/institutions/:institutionId/facts/:factId/supersede',
         subjectTable: refusalSubjectTable,
+        subjectId: factId,
+        tenantId: refusalTenantId,
+        institutionId,
+        attemptedPayload: req.body,
+      })) {
+        return;
+      }
+      respondServerError(res, err);
+    }
+  });
+
+  // §46 item 1 — POST /api/institutions/:institutionId/facts/:factId/retire. A steward retires a current fact, with
+  // a reason; the write is institutionFactWriter.ts's retireFact (the one writer), the act a `withdraw`. The row is
+  // kept: retired, it leaves the card's current list for its "Retired" fold, and runs produced after no longer
+  // seal it. A superseded fact is not retired (its successor is the fact); a retired one is not retired again.
+  router.post('/:institutionId/facts/:factId/retire', requireSteward(pool), async (req, res) => {
+    const client = req.dbClient!;
+    const { institutionId, factId } = req.params;
+    if (!isUuid(institutionId)) {
+      res.status(400).json({ message: `invalid institution id: ${institutionId}` });
+      return;
+    }
+    if (!isUuid(factId)) {
+      res.status(400).json({ message: `invalid fact id: ${factId}` });
+      return;
+    }
+    let refusalTenantId: string | null = null;
+    try {
+      const body = requireObject(req.body, 'body');
+      const reason = body['retirement_reason'];
+      if (typeof reason !== 'string' || reason.trim().length < MIN_REASON_LENGTH) {
+        throw new ValidationError(
+          `body.retirement_reason must state why the fact is being retired, in at least ${MIN_REASON_LENGTH} characters`,
+        );
+      }
+      const actorPersonId = req.actor?.personId;
+      if (!actorPersonId) {
+        throw new Error('req.actor missing on a request past requireActor');
+      }
+      // FOR UPDATE: two retirements serialize here; the second sees the first's deleted_at.
+      const { rows: [fact] } = await client.query<{
+        id: string; kind: string; tenant_id: string; deleted_at: string | null; superseded_by_id: string | null;
+        retired_by: string | null; retirement_reason: string | null;
+      }>(
+        `SELECT f.id, f.kind::text, i.tenant_id, f.deleted_at, f.superseded_by_id,
+                rb.full_name AS retired_by, f.retirement_reason
+           FROM institution_facts f
+           JOIN institutions i ON i.id = f.institution_id
+           LEFT JOIN persons rb ON rb.id = f.retired_by_person_id
+          WHERE f.id = $1 AND f.institution_id = $2
+            AND i.deleted_at IS NULL AND i.superseded_by_id IS NULL
+          FOR UPDATE OF f`,
+        [factId, institutionId],
+      );
+      if (!fact || isOtherTenant(req, fact.tenant_id, { table: 'institution_facts', id: factId })) {
+        res.status(404).json({ message: `fact ${factId} not found on institution ${institutionId}` });
+        return;
+      }
+      refusalTenantId = fact.tenant_id;
+      if (fact.deleted_at !== null) {
+        const by = fact.retired_by ? ` by ${fact.retired_by}` : '';
+        const why = fact.retirement_reason ? `: "${fact.retirement_reason}"` : '';
+        res.status(409).json({
+          message: `This fact was already retired${by} on ${new Date(fact.deleted_at).toISOString().slice(0, 10)}${why}. A retirement is not repeated or amended.`,
+        });
+        return;
+      }
+      if (fact.superseded_by_id !== null) {
+        res.status(409).json({
+          message: `This fact was corrected by fact ${fact.superseded_by_id}; retire the current fact instead.`,
+        });
+        return;
+      }
+      const retiredAt = await retireFact(client, factId, actorPersonId, reason);
+      if (!retiredAt) {
+        res.status(409).json({ message: 'This fact was retired or corrected by another request just now; reload to see it.' });
+        return;
+      }
+      await recordAct(client, req, 'POST /api/institutions/:institutionId/facts/:factId/retire', {
+        act: 'withdraw', tenantId: fact.tenant_id, subjectTable: 'institution_facts', subjectId: factId, reason,
+      });
+      res.status(200).json({ fact_id: factId, retired_at: retiredAt });
+    } catch (err) {
+      if (err instanceof ValidationError) {
+        res.status(422).json({ message: err.message });
+        return;
+      }
+      if (await handleGovernanceError(pool, err, req, res, {
+        endpoint: 'POST /api/institutions/:institutionId/facts/:factId/retire',
+        subjectTable: 'institution_facts',
         subjectId: factId,
         tenantId: refusalTenantId,
         institutionId,

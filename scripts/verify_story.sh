@@ -162,13 +162,13 @@ migrate_clone "$VERIFY_DB" > "$W/migrate.log" 2>&1 && ok "migrated to 0057 (S7b.
 
 psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/ownership.sql > /dev/null 2>&1 && psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/hardening.sql > "$W/hard.log" 2>&1 \
   && ok "hardened (0 ERROR lines)" || { bad "hardening: $(grep -m2 ERROR "$W/hard.log")"; exit 1; }
-[ "$(trig)" = "237" ] && ok "237 triggers (§43 section 40: +4) (section 39: +4)" || bad "triggers: $(trig)"
+[ "$(trig)" = "253" ] && ok "253 triggers (§46 section 41: +16) (§43 section 40: +4) (section 39: +4)" || bad "triggers: $(trig)"
 [ "$(q "SELECT string_agg(tgname, ',' ORDER BY tgname) FROM pg_trigger WHERE tgrelid = 'story_records'::regclass AND NOT tgisinternal")" = "story_records_act_present,story_records_audit,story_records_guard,story_records_no_delete" ] \
   && ok "story_records: guard, audit, no_delete, act_present" || bad "story_records triggers: $(q "SELECT string_agg(tgname, ',') FROM pg_trigger WHERE tgrelid = 'story_records'::regclass AND NOT tgisinternal")"
 [ "$(q "SELECT has_table_privilege('lvrf_app','story_records','INSERT')::text || has_table_privilege('lvrf_app','story_records','UPDATE')::text || has_table_privilege('lvrf_app','story_records','DELETE')::text")" = "truetruefalse" ] \
   && ok "lvrf_app: insert and update on story_records, never delete" || bad "story_records grants"
 DRIFT="$(DATABASE_URL="$VERIFY_URL" node scripts/check_schema_drift.mjs 2>&1 | tail -1)"
-printf '%s' "$DRIFT" | has "schema drift: none (journal 58 migrations, newest 0057_s43_catalog" && ok "drift: none" || bad "drift: $DRIFT"
+printf '%s' "$DRIFT" | has "schema drift: none (journal 59 migrations, newest 0058_d2_records" && ok "drift: none" || bad "drift: $DRIFT"
 [ "$(q "SELECT md5(string_agg(md5(r::text), '' ORDER BY id)) FROM value_runs r")" = "$RUNS0" ] && ok "every run byte-identical" || bad "a run changed"
 [ "$(q "SELECT md5(string_agg(md5(e::text), '' ORDER BY id)) FROM evidence e")" = "$EV0" ] && ok "every evidence row byte-identical" || bad "an evidence row changed"
 
@@ -613,7 +613,8 @@ echo "  D2: \"a draft, not issued\" kept when the draft matches"
 edit "$PAGE" ' : sameAs ? ` · issued as ${sameAs.id.slice(0, 8)} on ${sameAs.issued_on} (UTC), unchanged`' ''
 cur "D2" "$W/d2.log"; broke "D2" "$W/d2.log" 'the stage line reads "issued as'; restore "$PAGE"
 echo "  SP: the story's record line without \"not a recorded print\""
-edit "$PAGE" '(UTC) · ${NOT_RECORDED}`;' '(UTC)`;'
+# §46 (Test 12): retargeted; the line names a print request when the Print button recorded one, and otherwise says this.
+edit "$PAGE" '(UTC) · ${NOT_RECORDED}`}`;' '(UTC)`}`;'
 walk issued "SP" "$W/sp.log" WIDTH=1280 STORY="$ST" HASH="$SH" "${CURIA[@]}"; broke "SP" "$W/sp.log" "not a recorded print"; restore "$PAGE"
 
 step "8. The code restored, and the page passes again"

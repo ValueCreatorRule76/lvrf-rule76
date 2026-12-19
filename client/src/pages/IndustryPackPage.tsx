@@ -177,11 +177,23 @@ function MeasureEntry({ measure, onRetired, offerings }: { measure: IndustryMeas
             Reviewer's note
           </span>
           {m.review.note && <p className="m-0 mt-1 text-[12.5px] text-ink">{m.review.note}</p>}
+          {/* §46 item 3 (L54 (b)): a corrected note shows who corrected it and why, and the note as accepted beside it. */}
+          {m.review.correction && (
+            <p className="m-0 mt-1 text-[11px] text-ink-45" data-testid="review-note-corrected">
+              Corrected by {m.review.correction.corrected_by} on {m.review.correction.corrected_on}: {m.review.correction.reason}
+            </p>
+          )}
+          {m.review.correction && m.review.accepted_note && (
+            <p className="m-0 mt-1 text-[11px] text-ink-45" data-testid="review-note-accepted">
+              As accepted: &ldquo;{m.review.accepted_note}&rdquo;
+            </p>
+          )}
           <p className="m-0 mt-1 text-[11px] text-ink-45">
             Accepted by {m.review.reviewed_by ?? 'an unnamed reviewer'} on{' '}
             {m.review.reviewed_at.slice(0, 10)}
             {m.review.research_tool ? ` · research: ${m.review.research_tool}` : ''}
           </p>
+          {m.review.result_id && <CorrectReviewNote resultId={m.review.result_id} measureName={m.name} current={m.review.note} onDone={onRetired} />}
         </div>
       ) : (
         <p className="m-0 mt-3 text-[11px] text-ink-45">No review on record for this entry.</p>
@@ -449,6 +461,53 @@ export function IndustryPackPage() {
       <PackClaimedContext.Provider value={claimed}><PackBody pack={pack} onRetired={refreshPack} /></PackClaimedContext.Provider>
 
       <PackResearch industry={pack.industry} onPackChanged={refreshPack} />
+    </div>
+  );
+}
+
+/**
+ * §46 item 3 (L54 (b)): "Correct the reviewer's note", the steward's act. A reviewed result's note is final; a correction
+ * is its own row with the note it replaces, frozen, and the reason. The result and its acceptance are untouched.
+ */
+function CorrectReviewNote({ resultId, measureName, current, onDone }: { resultId: string; measureName: string; current: string | null; onDone: () => void }) {
+  const { actor } = useActor();
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState('');
+  const [reason, setReason] = useState('');
+  const notSteward = actor?.is_steward ? undefined : `Correcting a reviewer's note is the steward's act — ${actor?.steward_name ?? 'the steward'}'s alone.`;
+  const input = 'w-full border border-rule bg-white px-2.5 py-1.5 text-[13px] text-ink ' + FOCUS_RING;
+  const lab = 'mb-1 block text-[10px] font-semibold uppercase tracking-[.16em] text-ink-45';
+  const unmet = [...(note.trim() === '' ? ['write the corrected note'] : []), ...(reason.trim().length < 12 ? ['say why, in at least 12 characters'] : [])];
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} data-testid="review-note-correct-open"
+        className={'mt-1.5 border border-silver px-3 py-1.5 text-[9.5px] font-semibold uppercase tracking-[.1em] text-ink-45 hover:border-ink hover:text-ink ' + FOCUS_RING}>
+        Correct the reviewer&apos;s note…
+      </button>
+    );
+  }
+  return (
+    <div className="mt-2" data-testid="review-note-correct">
+      <GovernedForm<{ correction_id: string }>
+        path={`/api/research-results/${resultId}/note-corrections`}
+        provenanceLabel="What this records"
+        provenance={<p className="m-0 text-[12.5px] text-ink">A correction of the reviewer&apos;s note on {measureName}. The note as it stands is kept with the correction, and the note as accepted stays on the result, final. The acceptance itself is unchanged.</p>}
+        fields={<div className="grid grid-cols-1 gap-3">
+          <label className="block"><span className={lab}>The corrected note</span>
+            <textarea rows={3} className={input} value={note} onChange={(e) => setNote(e.target.value)} data-testid="review-note-text" /></label>
+          <label className="block"><span className={lab}>Why it is corrected</span>
+            <textarea rows={2} className={input} value={reason} onChange={(e) => setReason(e.target.value)} data-testid="review-note-reason" /></label>
+        </div>}
+        canSubmit={unmet.length === 0}
+        unmet={unmet}
+        disabledReason={notSteward}
+        buildBody={() => ({ note, reason })}
+        confirm={<span data-testid="confirm-text">Correct the reviewer&apos;s note on {measureName} (result {resultId.slice(0, 8)}){current ? <> from &ldquo;{current}&rdquo;</> : ''} to &ldquo;{note.trim()}&rdquo;, because: &ldquo;{reason.trim()}&rdquo;.</span>}
+        submitLabel="Record the correction"
+        onSuccess={() => { setOpen(false); setNote(''); setReason(''); onDone(); }}
+        renderSuccess={() => <>Corrected.</>}
+      />
+      <button type="button" onClick={() => setOpen(false)} className={'mt-2 text-[11px] text-ink-45 hover:text-ink ' + FOCUS_RING}>Cancel</button>
     </div>
   );
 }

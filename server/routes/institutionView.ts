@@ -251,6 +251,21 @@ export function institutionViewRouter(pool: Pool): Router {
           ORDER BY c.current_id, c.depth`,
         [institutionId],
       );
+      // §46 item 1: retired facts, for the card's "Retired" fold, with who, when and why. A retired fact was current
+      // when it was retired (the route retires only the head), so its earlier values are not shown here again.
+      const { rows: retiredFacts } = await pool.query<{
+        id: string; kind: string; value_numeric: string | null; value_text: string | null; unit: string | null; as_of: string;
+        provenance: string; retired_by: string; retired_on: string; retirement_reason: string;
+      }>(
+        `SELECT f.id, f.kind, f.value_numeric, f.value_text, f.unit, to_char(f.as_of, 'YYYY-MM-DD') AS as_of, e.provenance,
+                rb.full_name AS retired_by, to_char(f.deleted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS retired_on, f.retirement_reason
+           FROM institution_facts f
+           JOIN evidence e ON e.id = f.evidence_id
+           JOIN persons rb ON rb.id = f.retired_by_person_id
+          WHERE f.institution_id = $1 AND f.deleted_at IS NOT NULL AND f.superseded_by_id IS NULL
+          ORDER BY f.deleted_at DESC`,
+        [institutionId],
+      );
       const historyOf = new Map<string, Omit<(typeof historyRows)[number], 'current_id' | 'depth'>[]>();
       for (const { current_id, depth: _depth, ...h } of historyRows) {
         const list = historyOf.get(current_id) ?? [];
@@ -303,6 +318,7 @@ export function institutionViewRouter(pool: Pool): Router {
           is_tenant_self: institution.is_tenant_self,
         },
         facts: facts.map((f) => ({ ...f, history: historyOf.get(f.id) ?? [] })),
+        retired_facts: retiredFacts,
         pack,
         metrics,
         gap,

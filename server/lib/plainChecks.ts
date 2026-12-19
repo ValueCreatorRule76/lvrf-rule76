@@ -194,6 +194,28 @@ export const PLAIN_CHECK: Record<string, string> = {
   roadmap_milestones_stage_known: "A milestone's stage is commit, measure or verify.",
   roadmap_milestones_owner_stated: "State the milestone's owner, a name and role, in at least 3 characters.",
   roadmap_milestones_title_stated: 'A milestone needs a title of at least 6 characters.',
+  // §46 (0058): REC (b), retirement is deleted_at and the status 'retired', together or neither.
+  assessments_retired_with_status: 'Retiring an assessment sets its status to retired and records when, together; neither is set alone.',
+  business_metrics_retired_with_status: 'Retiring a metric sets its status to retired and records when, together; neither is set alone.',
+  capabilities_retired_with_status: 'Retiring a capability sets its status to retired and records when, together; neither is set alone.',
+  engagements_retired_with_status: 'Retiring an engagement sets its status to retired and records when, together; neither is set alone.',
+  heartbeats_retired_with_status: 'Retiring a heartbeat sets its status to retired and records when, together; neither is set alone.',
+  institution_entities_retired_with_status: 'Retiring a legal entity sets its status to retired and records when, together; neither is set alone.',
+  institution_facts_retired_with_status: 'Retiring a fact sets its status to retired and records when, together; neither is set alone.',
+  institutions_retired_with_status: 'Retiring an account sets its status to retired and records when, together; neither is set alone.',
+  persons_retired_with_status: 'Retiring a person sets its status to retired and records when, together; neither is set alone.',
+  reflections_retired_with_status: 'Retiring a reflection sets its status to retired and records when, together; neither is set alone.',
+  stewardship_returns_retired_with_status: 'Retiring a stewardship return sets its status to retired and records when, together; neither is set alone.',
+  tenants_retired_with_status: 'Retiring a company sets its status to retired and records when, together; neither is set alone.',
+  value_outcomes_retired_with_status: 'Retiring an outcome sets its status to retired and records when, together; neither is set alone.',
+  value_runs_retired_with_status: 'Retiring a run sets its status to retired and records when, together; neither is set alone.',
+  // §46 (0058): a fact's retirement, the two note corrections and the story's print request.
+  institution_facts_retirement_is_complete: 'Retiring a fact records who retired it, when and why (at least 12 characters), with its status retired, together.',
+  pack_basis_note_corrections_note_stated: 'A corrected basis note says why this metric is an instance of the entry; it cannot be empty.',
+  pack_basis_note_corrections_reason_stated: 'Correcting a basis note says why, in at least 12 characters.',
+  research_result_note_corrections_note_stated: "A corrected reviewer's note cannot be empty.",
+  research_result_note_corrections_reason_stated: "Correcting a reviewer's note says why, in at least 12 characters.",
+  story_print_requests_form_known: "A story's print is of the full story or one page.",
 };
 
 export const NEUTRAL_CHECK = "That can't be recorded as entered; nothing was written.";

@@ -358,9 +358,27 @@ BEGIN
   ELSIF TG_TABLE_NAME = 'evidence' THEN
     attestor_id := NEW.attested_by_person_id;
     resolver_id := NEW.citation_resolved_by_person_id;
+    -- §46 item 5 (Brad, 24 Nov 2026, the later ruling's first dates): evidence cannot be dated after it was recorded.
+    -- §31's rule and margin: the UTC date no later than today's UTC date plus one day, read when set or changed only.
+    IF NEW.attested_at IS NOT NULL AND (TG_OP = 'INSERT' OR NEW.attested_at IS DISTINCT FROM OLD.attested_at)
+       AND (NEW.attested_at AT TIME ZONE 'UTC')::date > (now() AT TIME ZONE 'UTC')::date + 1 THEN
+      RAISE EXCEPTION 'LVRF: evidence: The attestation date can''t be later than today.'
+        USING ERRCODE = 'check_violation', CONSTRAINT = 'evidence_attested_not_future';
+    END IF;
+    IF NEW.captured_at IS NOT NULL AND (TG_OP = 'INSERT' OR NEW.captured_at IS DISTINCT FROM OLD.captured_at)
+       AND (NEW.captured_at AT TIME ZONE 'UTC')::date > (now() AT TIME ZONE 'UTC')::date + 1 THEN
+      RAISE EXCEPTION 'LVRF: evidence: The capture date can''t be later than today.'
+        USING ERRCODE = 'check_violation', CONSTRAINT = 'evidence_captured_not_future';
+    END IF;
   ELSIF TG_TABLE_NAME = 'value_outcomes' THEN
     verifier_id := NEW.verified_by_person_id;
     committer_id := NEW.committed_by_person_id;
+    -- §46 item 5: the baseline's date (W4), the same rule.
+    IF NEW.baseline_measured_at IS NOT NULL AND (TG_OP = 'INSERT' OR NEW.baseline_measured_at IS DISTINCT FROM OLD.baseline_measured_at)
+       AND (NEW.baseline_measured_at AT TIME ZONE 'UTC')::date > (now() AT TIME ZONE 'UTC')::date + 1 THEN
+      RAISE EXCEPTION 'LVRF: value_outcomes: The baseline date can''t be later than today.'
+        USING ERRCODE = 'check_violation', CONSTRAINT = 'value_outcomes_baseline_not_future';
+    END IF;
     -- §31 D1, D2, D4 (Brad, 24 Nov 2026): a walk date's UTC date is no later than today's UTC date plus one day (every
     -- local today on Earth, and nothing later). Checked when the date is set or changed; a row recorded earlier is
     -- never re-read.
@@ -784,7 +802,8 @@ BEGIN
     NEW.parsed_at := now();
   ELSE
     NEW.parsed_at := OLD.parsed_at;
-    NEW.reviewed_at := now();
+    -- §46 (L54 (a)): stamped when the review is made, never again (research_results_review_final, section 41).
+    NEW.reviewed_at := CASE WHEN OLD.review_state::text = 'pending' THEN now() ELSE OLD.reviewed_at END;
   END IF;
   RETURN NEW;
 END $$;
@@ -2000,7 +2019,9 @@ LANGUAGE sql STABLE AS $$
                       -- B3 (section 33): insert-only at the role, not only by their guards.
                       'policy_values', 'lens_policies', 'monetization_rates', 'roadmap_milestones', 'outcome_withdrawals',
                       -- S2 (section 36): insert-only.
-                      'research_clearances', 'research_calls', 'research_call_claims', 'research_process_refusals']) t
+                      'research_clearances', 'research_calls', 'research_call_claims', 'research_process_refusals',
+                      -- §46 (section 41): insert-only.
+                      'pack_basis_note_corrections', 'research_result_note_corrections', 'story_print_requests']) t
    WHERE to_regclass(format('public.%I', t)) IS NOT NULL AND has_table_privilege('lvrf_app', format('public.%I', t), 'UPDATE')
   UNION ALL
   SELECT format('lvrf_app holds CREATE on schema %s', s)
@@ -2509,7 +2530,9 @@ BEGIN
                -- S7b (§27, section 39)
                'story_records',
                -- §43 (section 40)
-               'offerings', 'capability_industry_measures') THEN
+               'offerings', 'capability_industry_measures',
+               -- §46 (section 41)
+               'pack_basis_note_corrections', 'research_result_note_corrections') THEN
     RETURN NULL;
   END IF;
   EXECUTE format('SELECT to_jsonb(x) FROM public.%I x WHERE x.id = $1', t) INTO j USING p_id;
@@ -2703,6 +2726,9 @@ BEGIN
       WHEN 'research_clearances' THEN what := CASE n->>'kind' WHEN 'clearance' THEN 'a clearance for research with Claude' ELSE 'a clearance withdrawn' END;
       -- S7b (section 39): a story of record issued.
       WHEN 'story_records' THEN what := 'a story issued';
+      -- §46 (section 41): a basis note or a reviewer's note corrected.
+      WHEN 'pack_basis_note_corrections' THEN what := 'a basis note corrected';
+      WHEN 'research_result_note_corrections' THEN what := 'a reviewer''s note corrected';
       WHEN 'record_documents' THEN
         IF n->>'kind' = 'share_for_review' THEN what := 'a share for review'; END IF;
       WHEN 'value_outcome_evidence' THEN
@@ -2745,7 +2771,9 @@ BEGIN
     'policy_values', 'lens_policies', 'monetization_rates', 'roadmap_milestones', 'record_documents', 'outcome_withdrawals',
     'research_clearances', 'story_records',
     -- §43 (section 40)
-    'offerings', 'capability_industry_measures']
+    'offerings', 'capability_industry_measures',
+    -- §46 (section 41)
+    'pack_basis_note_corrections', 'research_result_note_corrections']
   LOOP
     EXECUTE format('DROP TRIGGER IF EXISTS %I ON %I', t || '_act_present', t);
     EXECUTE format('CREATE CONSTRAINT TRIGGER %I AFTER INSERT OR UPDATE ON %I DEFERRABLE INITIALLY DEFERRED '
@@ -3187,6 +3215,12 @@ BEGIN
         USING ERRCODE = 'check_violation', CONSTRAINT = 'customer_role_grants_guard';
     END IF;
     RETURN NEW;
+  END IF;
+  -- §46 item 5: a role is not granted with a date later than today (§31's rule and margin; the grant's date is set
+  -- once, at INSERT, and never edited, above).
+  IF NEW.granted_at IS NOT NULL AND (NEW.granted_at AT TIME ZONE 'UTC')::date > (now() AT TIME ZONE 'UTC')::date + 1 THEN
+    RAISE EXCEPTION 'LVRF: customer_role_grants: A role can''t be granted later than today.'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'customer_role_grants_granted_not_future';
   END IF;
   SELECT tenant_id INTO inst_tenant FROM institutions WHERE id = NEW.institution_id;
   IF inst_tenant IS DISTINCT FROM NEW.tenant_id THEN
@@ -4863,6 +4897,235 @@ DROP TRIGGER IF EXISTS capability_industry_measures_guard ON capability_industry
 CREATE TRIGGER capability_industry_measures_guard BEFORE INSERT OR UPDATE ON capability_industry_measures
   FOR EACH ROW EXECUTE FUNCTION lvrf_capability_claim_guard();
 
+-- ------------------------------------------------------------------
+-- 41. §46 (D2, record and steward acts; 0058; LVRF_PLAN §46, approved by Brad 18 Dec 2026, D1–D8 as recommended)
+-- ------------------------------------------------------------------
+-- Retiring a fact (item 1) needs no trigger of its own: institution_facts_retirement_is_complete (0058) holds the four
+--   marks together, institution_facts_retired_with_status (REC (b), 0058) the status, and section 27's
+--   institution_facts_act_present the act ('withdraw', the route's), as for every retirement.
+-- pack_basis_note_corrections (item 2): _guard (I), _immutable (U), _audit (I+U), _no_delete (D); _act_present from
+--   section 27's loop ('correct').
+-- research_result_note_corrections (item 3, L54 (b)): the same five.
+-- research_results_review_final (U, item 3, L54 (a)): once a result is reviewed, its review_state, review_note,
+--   reviewed_by_person_id and reviewed_at never change; lvrf_research_results_stamps (section 10) no longer restamps
+--   reviewed_at on a reviewed result.
+-- story_print_requests (item 6): _guard (I), _immutable (U), _audit (I+U), _no_delete (D); create-only, no act.
+-- person_roles_granted_not_future (I+U, item 5): a role's granted_at, §31's rule; customer_role_grants' is in its guard
+--   (section 28), and the evidence and baseline dates in lvrf_block_simulated_attestor (section 5d).
+-- Every note is compared as section 37 compares: trimmed, whitespace collapsed, lower-cased.
+-- CONSEQUENCE: 237 -> 253 (5 + 5 + 4 + 1 + 1).
+
+CREATE OR REPLACE FUNCTION lvrf_norm_text(t text) RETURNS text
+LANGUAGE sql IMMUTABLE AS $$ SELECT coalesce(lower(regexp_replace(btrim(t), '[[:space:]]+', ' ', 'g')), '') $$;
+
+CREATE OR REPLACE FUNCTION lvrf_pack_basis_note_correction_guard() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+  m record;
+  e record;
+  prev record;
+  replaced text;
+  n text := lvrf_norm_text(NEW.note);
+BEGIN
+  SELECT bm.id, bm.institution_id, bm.industry_measure_id, bm.pack_basis_evidence_id, i.tenant_id INTO m
+    FROM business_metrics bm JOIN institutions i ON i.id = bm.institution_id
+   WHERE bm.id = NEW.business_metric_id AND bm.deleted_at IS NULL AND bm.superseded_by_id IS NULL;
+  IF NOT FOUND OR m.tenant_id IS DISTINCT FROM NEW.tenant_id OR m.institution_id IS DISTINCT FROM NEW.institution_id THEN
+    RAISE EXCEPTION 'LVRF: pack_basis_note_corrections: The metric is not a current metric of this account.'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'pack_basis_note_corrections_guard';
+  END IF;
+  IF m.industry_measure_id IS NULL THEN
+    RAISE EXCEPTION 'LVRF: pack_basis_note_corrections: This metric has no pack basis, so it has no basis note to correct.'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'pack_basis_note_corrections_guard';
+  END IF;
+  IF NOT lvrf_is_steward(NEW.tenant_id) OR NEW.corrected_by_person_id IS DISTINCT FROM lvrf_current_actor() THEN
+    RAISE EXCEPTION 'LVRF: pack_basis_note_corrections: Only the steward corrects a basis note, in their own name.'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'pack_basis_note_corrections_guard';
+  END IF;
+  -- D5: the note's row. After 0052 it is the metric's own pack_basis_evidence_id; before, the row the steward names,
+  -- which must be an observation of the metric's account recorded at a pack basis.
+  SELECT ev.id, ev.summary, ev.institution_id, ev.kind::text AS kind, ev.provenance INTO e FROM evidence ev WHERE ev.id = NEW.note_evidence_id;
+  IF NOT FOUND OR (m.pack_basis_evidence_id IS NOT NULL AND e.id IS DISTINCT FROM m.pack_basis_evidence_id)
+     OR e.institution_id IS DISTINCT FROM m.institution_id OR e.kind IS DISTINCT FROM 'observation'
+     OR e.provenance NOT LIKE 'Asserted at pack basis by %' THEN
+    RAISE EXCEPTION 'LVRF: pack_basis_note_corrections: That evidence row is not this metric''s basis note: the note is the observation recorded when the basis was set ("Asserted at pack basis by …").'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'pack_basis_note_corrections_guard';
+  END IF;
+  IF NEW.corrects_id IS NULL THEN
+    SELECT c.id INTO prev FROM pack_basis_note_corrections c WHERE c.business_metric_id = NEW.business_metric_id LIMIT 1;
+    IF FOUND THEN
+      RAISE EXCEPTION 'LVRF: pack_basis_note_corrections: This basis note was already corrected; correct the current note (correction %).', left(prev.id::text, 8)
+        USING ERRCODE = 'check_violation', CONSTRAINT = 'pack_basis_note_corrections_guard';
+    END IF;
+    replaced := e.summary;
+  ELSE
+    SELECT c.id, c.note, c.business_metric_id, c.note_evidence_id INTO prev FROM pack_basis_note_corrections c WHERE c.id = NEW.corrects_id;
+    IF NOT FOUND OR prev.business_metric_id IS DISTINCT FROM NEW.business_metric_id OR prev.note_evidence_id IS DISTINCT FROM NEW.note_evidence_id
+       OR EXISTS (SELECT 1 FROM pack_basis_note_corrections c WHERE c.corrects_id = NEW.corrects_id) THEN
+      RAISE EXCEPTION 'LVRF: pack_basis_note_corrections: A correction replaces the current note of the same metric; this one names another.'
+        USING ERRCODE = 'check_violation', CONSTRAINT = 'pack_basis_note_corrections_guard';
+    END IF;
+    replaced := prev.note;
+  END IF;
+  IF n = lvrf_norm_text(replaced) THEN
+    RAISE EXCEPTION 'LVRF: pack_basis_note_corrections: The corrected note is the same as the note it replaces.'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'pack_basis_note_corrections_guard';
+  END IF;
+  IF EXISTS (SELECT 1 FROM industry_measures im WHERE im.id = m.industry_measure_id AND lvrf_norm_text(im.name) = n) THEN
+    RAISE EXCEPTION 'LVRF: pack_basis_note_corrections: The corrected note repeats the entry''s name; say why this metric is an instance of the entry, in your own words.'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'pack_basis_note_corrections_guard';
+  END IF;
+  IF EXISTS (SELECT 1 FROM capability_industry_measures c JOIN capabilities cap ON cap.id = c.capability_id
+              WHERE c.industry_measure_id = m.industry_measure_id AND cap.institution_id = m.institution_id AND lvrf_norm_text(c.claim) = n) THEN
+    RAISE EXCEPTION 'LVRF: pack_basis_note_corrections: The corrected note repeats the capability''s claim on this entry; say why this metric is an instance of the entry, in your own words.'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'pack_basis_note_corrections_guard';
+  END IF;
+  NEW.corrected_at := now();
+  RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS pack_basis_note_corrections_guard ON pack_basis_note_corrections;
+CREATE TRIGGER pack_basis_note_corrections_guard BEFORE INSERT ON pack_basis_note_corrections
+  FOR EACH ROW EXECUTE FUNCTION lvrf_pack_basis_note_correction_guard();
+DROP TRIGGER IF EXISTS pack_basis_note_corrections_immutable ON pack_basis_note_corrections;
+CREATE TRIGGER pack_basis_note_corrections_immutable BEFORE UPDATE ON pack_basis_note_corrections
+  FOR EACH ROW EXECUTE FUNCTION lvrf_governance_act_is_final();
+DROP TRIGGER IF EXISTS pack_basis_note_corrections_audit ON pack_basis_note_corrections;
+CREATE TRIGGER pack_basis_note_corrections_audit AFTER INSERT OR UPDATE ON pack_basis_note_corrections
+  FOR EACH ROW EXECUTE FUNCTION lvrf_audit();
+DROP TRIGGER IF EXISTS pack_basis_note_corrections_no_delete ON pack_basis_note_corrections;
+CREATE TRIGGER pack_basis_note_corrections_no_delete BEFORE DELETE ON pack_basis_note_corrections
+  FOR EACH ROW EXECUTE FUNCTION lvrf_block_delete('A basis note''s correction is on the record; a later correction replaces it, it is never deleted.');
+
+CREATE OR REPLACE FUNCTION lvrf_research_result_note_correction_guard() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+  r record;
+  prev record;
+  cur text;
+BEGIN
+  SELECT rr.id, rr.tenant_id, rr.review_state::text AS review_state, rr.review_note INTO r FROM research_results rr WHERE rr.id = NEW.research_result_id;
+  IF NOT FOUND OR r.tenant_id IS DISTINCT FROM NEW.tenant_id THEN
+    RAISE EXCEPTION 'LVRF: research_result_note_corrections: The research result is not one of your company''s.'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'research_result_note_corrections_guard';
+  END IF;
+  IF r.review_state = 'pending' THEN
+    RAISE EXCEPTION 'LVRF: research_result_note_corrections: This result is not reviewed yet; its note is written when it is accepted or rejected.'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'research_result_note_corrections_guard';
+  END IF;
+  IF NOT lvrf_is_steward(NEW.tenant_id) OR NEW.corrected_by_person_id IS DISTINCT FROM lvrf_current_actor() THEN
+    RAISE EXCEPTION 'LVRF: research_result_note_corrections: Only the steward corrects a reviewer''s note, in their own name.'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'research_result_note_corrections_guard';
+  END IF;
+  IF NEW.corrects_id IS NULL THEN
+    SELECT c.id INTO prev FROM research_result_note_corrections c WHERE c.research_result_id = NEW.research_result_id LIMIT 1;
+    IF FOUND THEN
+      RAISE EXCEPTION 'LVRF: research_result_note_corrections: This note was already corrected; correct the current note (correction %).', left(prev.id::text, 8)
+        USING ERRCODE = 'check_violation', CONSTRAINT = 'research_result_note_corrections_guard';
+    END IF;
+    cur := r.review_note;
+  ELSE
+    SELECT c.id, c.note, c.research_result_id INTO prev FROM research_result_note_corrections c WHERE c.id = NEW.corrects_id;
+    IF NOT FOUND OR prev.research_result_id IS DISTINCT FROM NEW.research_result_id
+       OR EXISTS (SELECT 1 FROM research_result_note_corrections c WHERE c.corrects_id = NEW.corrects_id) THEN
+      RAISE EXCEPTION 'LVRF: research_result_note_corrections: A correction replaces the current note of the same result; this one names another.'
+        USING ERRCODE = 'check_violation', CONSTRAINT = 'research_result_note_corrections_guard';
+    END IF;
+    cur := prev.note;
+  END IF;
+  -- The frozen copy is the note as it stands, character for character.
+  IF NEW.replaces_note IS DISTINCT FROM coalesce(cur, '') THEN
+    RAISE EXCEPTION 'LVRF: research_result_note_corrections: The note it replaces is not the note as it stands now; reload and correct the current note.'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'research_result_note_corrections_guard';
+  END IF;
+  IF lvrf_norm_text(NEW.note) = lvrf_norm_text(cur) THEN
+    RAISE EXCEPTION 'LVRF: research_result_note_corrections: The corrected note is the same as the note it replaces.'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'research_result_note_corrections_guard';
+  END IF;
+  NEW.corrected_at := now();
+  RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS research_result_note_corrections_guard ON research_result_note_corrections;
+CREATE TRIGGER research_result_note_corrections_guard BEFORE INSERT ON research_result_note_corrections
+  FOR EACH ROW EXECUTE FUNCTION lvrf_research_result_note_correction_guard();
+DROP TRIGGER IF EXISTS research_result_note_corrections_immutable ON research_result_note_corrections;
+CREATE TRIGGER research_result_note_corrections_immutable BEFORE UPDATE ON research_result_note_corrections
+  FOR EACH ROW EXECUTE FUNCTION lvrf_governance_act_is_final();
+DROP TRIGGER IF EXISTS research_result_note_corrections_audit ON research_result_note_corrections;
+CREATE TRIGGER research_result_note_corrections_audit AFTER INSERT OR UPDATE ON research_result_note_corrections
+  FOR EACH ROW EXECUTE FUNCTION lvrf_audit();
+DROP TRIGGER IF EXISTS research_result_note_corrections_no_delete ON research_result_note_corrections;
+CREATE TRIGGER research_result_note_corrections_no_delete BEFORE DELETE ON research_result_note_corrections
+  FOR EACH ROW EXECUTE FUNCTION lvrf_block_delete('A reviewer''s note correction is on the record; a later correction replaces it, it is never deleted.');
+
+CREATE OR REPLACE FUNCTION lvrf_research_result_review_final() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF OLD.review_state::text <> 'pending'
+     AND (NEW.review_state IS DISTINCT FROM OLD.review_state OR NEW.review_note IS DISTINCT FROM OLD.review_note
+          OR NEW.reviewed_by_person_id IS DISTINCT FROM OLD.reviewed_by_person_id OR NEW.reviewed_at IS DISTINCT FROM OLD.reviewed_at) THEN
+    RAISE EXCEPTION 'LVRF: research_results: A reviewed result''s review is final; a wrong note is corrected by "Correct the reviewer''s note", never edited.'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'research_results_review_final';
+  END IF;
+  RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS research_results_review_final ON research_results;
+CREATE TRIGGER research_results_review_final BEFORE UPDATE ON research_results
+  FOR EACH ROW EXECUTE FUNCTION lvrf_research_result_review_final();
+
+CREATE OR REPLACE FUNCTION lvrf_story_print_request_guard() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+  s record;
+BEGIN
+  SELECT sr.tenant_id, sr.payload_hash INTO s FROM story_records sr WHERE sr.id = NEW.story_record_id;
+  IF NOT FOUND OR s.tenant_id IS DISTINCT FROM NEW.tenant_id THEN
+    RAISE EXCEPTION 'LVRF: story_print_requests: The story is not one of your company''s.'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'story_print_requests_guard';
+  END IF;
+  IF NEW.payload_hash IS DISTINCT FROM s.payload_hash THEN
+    RAISE EXCEPTION 'LVRF: story_print_requests: The print names a different hash from the story''s.'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'story_print_requests_guard';
+  END IF;
+  IF lvrf_current_actor() IS NULL OR NEW.requested_by_person_id IS DISTINCT FROM lvrf_current_actor() THEN
+    RAISE EXCEPTION 'LVRF: story_print_requests: A print is requested by the person printing, in their own name.'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'story_print_requests_guard';
+  END IF;
+  NEW.requested_at := now();
+  RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS story_print_requests_guard ON story_print_requests;
+CREATE TRIGGER story_print_requests_guard BEFORE INSERT ON story_print_requests
+  FOR EACH ROW EXECUTE FUNCTION lvrf_story_print_request_guard();
+DROP TRIGGER IF EXISTS story_print_requests_immutable ON story_print_requests;
+CREATE TRIGGER story_print_requests_immutable BEFORE UPDATE ON story_print_requests
+  FOR EACH ROW EXECUTE FUNCTION lvrf_governance_act_is_final();
+DROP TRIGGER IF EXISTS story_print_requests_audit ON story_print_requests;
+CREATE TRIGGER story_print_requests_audit AFTER INSERT OR UPDATE ON story_print_requests
+  FOR EACH ROW EXECUTE FUNCTION lvrf_audit();
+DROP TRIGGER IF EXISTS story_print_requests_no_delete ON story_print_requests;
+CREATE TRIGGER story_print_requests_no_delete BEFORE DELETE ON story_print_requests
+  FOR EACH ROW EXECUTE FUNCTION lvrf_block_delete('A print request is on the record; it is never deleted.');
+
+CREATE OR REPLACE FUNCTION lvrf_role_granted_not_future() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.granted_at IS NOT NULL AND (TG_OP = 'INSERT' OR NEW.granted_at IS DISTINCT FROM OLD.granted_at)
+     AND (NEW.granted_at AT TIME ZONE 'UTC')::date > (now() AT TIME ZONE 'UTC')::date + 1 THEN
+    RAISE EXCEPTION 'LVRF: person_roles: A role can''t be granted later than today.'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'person_roles_granted_not_future';
+  END IF;
+  RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS person_roles_granted_not_future ON person_roles;
+CREATE TRIGGER person_roles_granted_not_future BEFORE INSERT OR UPDATE ON person_roles
+  FOR EACH ROW EXECUTE FUNCTION lvrf_role_granted_not_future();
+
+-- ------------------------------------------------------------------
 -- 14. 2.0 item 4 — hardening manifest: what THIS run applied
 -- ------------------------------------------------------------------
 -- WHY: on 23 August five triggers sat DECLARED above and ABSENT from the
@@ -4980,7 +5243,10 @@ COMMIT;
 --   39: story_records_guard, _audit, _no_delete, _act_present (section 27's loop) — 4
 --   40: offerings_guard, capability_industry_measures_guard, and offerings_act_present and
 --   capability_industry_measures_act_present (section 27's loop) — 4
---   Total: 237 distinct triggers (233 before section 40: the catalog's two guards and two act checks, +4; 229 before section 39: story_records' four, +4; 227 before section 38: person_credentials_needs_email and persons_email_rules, +2; 226 before section 37: business_metrics_basis_note_own, +1; 210 before section 36: research_clearances' five, research_calls' four,
+--   41: pack_basis_note_corrections_guard, _immutable, _audit, _no_delete, _act_present (section 27's loop);
+--   research_result_note_corrections' same five; research_results_review_final; story_print_requests_guard,
+--   _immutable, _audit, _no_delete; person_roles_granted_not_future — 16
+--   Total: 253 distinct triggers (237 before section 41: the two note corrections' ten, the final review, the story print's four and the role's date, +16; 233 before section 40: the catalog's two guards and two act checks, +4; 229 before section 39: story_records' four, +4; 227 before section 38: person_credentials_needs_email and persons_email_rules, +2; 226 before section 37: business_metrics_basis_note_own, +1; 210 before section 36: research_clearances' five, research_calls' four,
 --   research_imports_call_matches, research_call_claims' four and research_process_refusals' two, +16; 209 before section 35: value_runs_hypothesis_current, +1; 204 before section 34: value_outcomes_spine_guard and outcome_withdrawals' four, +5;
 --   186 before section 33: four tables × audit, no_delete, guard, act_present, and
 --   record_documents guard and act_present, +18). (0024 took it 78 -> 82: institution_facts

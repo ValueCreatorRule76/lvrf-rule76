@@ -237,6 +237,8 @@ export const tenants = pgTable('tenants', {
   isSelfMeasuring: boolean('is_self_measuring').notNull().default(false),
   ...governance(),
 }, (t) => [
+  /** §46 (REC (b), 0058; CLAUDE.md rule 2): retirement is deleted_at AND the status 'retired', together or neither; IS DISTINCT FROM keeps the CHECK definite under a NULL status, NOT NULL aside. */
+  check('tenants_retired_with_status', sql`(${t.deletedAt} IS NULL) = (${t.status} IS DISTINCT FROM 'retired')`),
   foreignKey({ columns: [t.supersededById], foreignColumns: [t.id],
     name: 'tenants_superseded_by_fk' }).onDelete('restrict'),unique('tenants_name_key').on(t.name)]);
 
@@ -270,6 +272,8 @@ export const institutions = pgTable('institutions', {
   isTenantSelf: boolean('is_tenant_self').notNull().default(false),
   ...governance(),
 }, (t) => [
+  /** §46 (REC (b), 0058; CLAUDE.md rule 2): retirement is deleted_at AND the status 'retired', together or neither; IS DISTINCT FROM keeps the CHECK definite under a NULL status, NOT NULL aside. */
+  check('institutions_retired_with_status', sql`(${t.deletedAt} IS NULL) = (${t.status} IS DISTINCT FROM 'retired')`),
   foreignKey({ columns: [t.supersededById], foreignColumns: [t.id],
     name: 'institutions_superseded_by_fk' }).onDelete('restrict'),
   unique('institutions_tenant_name_key').on(t.tenantId, t.name),
@@ -317,6 +321,8 @@ export const persons = pgTable('persons', {
   confirmedDistinctFrom: uuid('confirmed_distinct_from').array(),
   ...governance(),
 }, (t) => [
+  /** §46 (REC (b), 0058; CLAUDE.md rule 2): retirement is deleted_at AND the status 'retired', together or neither; IS DISTINCT FROM keeps the CHECK definite under a NULL status, NOT NULL aside. */
+  check('persons_retired_with_status', sql`(${t.deletedAt} IS NULL) = (${t.status} IS DISTINCT FROM 'retired')`),
   foreignKey({ columns: [t.supersededById], foreignColumns: [t.id],
     name: 'persons_superseded_by_fk' }).onDelete('restrict'),
   check('persons_email_normalized', sql`${t.email} IS NULL OR ${t.email} = lower(btrim(${t.email}))`),
@@ -358,6 +364,8 @@ export const engagements = pgTable('engagements', {
   renewalDate: timestamp('renewal_date', { withTimezone: true }),
   ...governance(),
 }, (t) => [
+  /** §46 (REC (b), 0058; CLAUDE.md rule 2): retirement is deleted_at AND the status 'retired', together or neither; IS DISTINCT FROM keeps the CHECK definite under a NULL status, NOT NULL aside. */
+  check('engagements_retired_with_status', sql`(${t.deletedAt} IS NULL) = (${t.status} IS DISTINCT FROM 'retired')`),
   foreignKey({ columns: [t.supersededById], foreignColumns: [t.id],
     name: 'engagements_superseded_by_fk' }).onDelete('restrict'),
   index('engagements_tenant_idx').on(t.tenantId),
@@ -419,6 +427,8 @@ export const businessMetrics = pgTable('business_metrics', {
     .references((): AnyPgColumn => evidence.id, { onDelete: 'restrict' }),
   ...governance(),
 }, (t) => [
+  /** §46 (REC (b), 0058; CLAUDE.md rule 2): retirement is deleted_at AND the status 'retired', together or neither; IS DISTINCT FROM keeps the CHECK definite under a NULL status, NOT NULL aside. */
+  check('business_metrics_retired_with_status', sql`(${t.deletedAt} IS NULL) = (${t.status} IS DISTINCT FROM 'retired')`),
   foreignKey({ columns: [t.supersededById], foreignColumns: [t.id],
     name: 'business_metrics_superseded_by_fk' }).onDelete('restrict'),
   // No unique index on (institution_id, name) — 0014's partial version
@@ -654,6 +664,8 @@ export const capabilities = pgTable('capabilities', {
   ownerPersonId: uuid('owner_person_id').notNull().references(() => persons.id, { onDelete: 'restrict' }),
   ...governance(),
 }, (t) => [
+  /** §46 (REC (b), 0058; CLAUDE.md rule 2): retirement is deleted_at AND the status 'retired', together or neither; IS DISTINCT FROM keeps the CHECK definite under a NULL status, NOT NULL aside. */
+  check('capabilities_retired_with_status', sql`(${t.deletedAt} IS NULL) = (${t.status} IS DISTINCT FROM 'retired')`),
   foreignKey({ columns: [t.supersededById], foreignColumns: [t.id],
     name: 'capabilities_superseded_by_fk' }).onDelete('restrict'),index('capabilities_institution_idx').on(t.institutionId)]);
 
@@ -681,6 +693,8 @@ export const assessments = pgTable('assessments', {
   notes: text('notes'),
   ...governance(),
 }, (t) => [
+  /** §46 (REC (b), 0058; CLAUDE.md rule 2): retirement is deleted_at AND the status 'retired', together or neither; IS DISTINCT FROM keeps the CHECK definite under a NULL status, NOT NULL aside. */
+  check('assessments_retired_with_status', sql`(${t.deletedAt} IS NULL) = (${t.status} IS DISTINCT FROM 'retired')`),
   foreignKey({ columns: [t.supersededById], foreignColumns: [t.id],
     name: 'assessments_superseded_by_fk' }).onDelete('restrict'),
   check('assessments_score_in_range', sql`${t.score} >= ${t.scaleMin} AND ${t.score} <= ${t.scaleMax}`),
@@ -908,6 +922,8 @@ export const institutionEntities = pgTable('institution_entities', {
   supersessionReason: text('supersession_reason'),
   ...governance(),
 }, (t) => [
+  /** §46 (REC (b), 0058; CLAUDE.md rule 2): retirement is deleted_at AND the status 'retired', together or neither; IS DISTINCT FROM keeps the CHECK definite under a NULL status, NOT NULL aside. */
+  check('institution_entities_retired_with_status', sql`(${t.deletedAt} IS NULL) = (${t.status} IS DISTINCT FROM 'retired')`),
   foreignKey({ columns: [t.supersededById], foreignColumns: [t.id],
     name: 'institution_entities_superseded_by_fk' }).onDelete('restrict'),
   // ONE CURRENT ENTITY PER ACCOUNT is NOT a partial unique index: a
@@ -948,10 +964,23 @@ export const institutionFacts = pgTable('institution_facts', {
    * successor's captured_by / created_at; they are not restated here.
    */
   supersessionReason: text('supersession_reason'),
+  /**
+   * §46 (D2 item 1, 0058): a fact that should not stand is retired by the steward, never deleted (rule 2): deleted_at,
+   * the status 'retired', who and why (at least 12 characters), together or none
+   * (institution_facts_retirement_is_complete). Written by institutionFactWriter.ts's retireFact only.
+   */
+  retiredByPersonId: uuid('retired_by_person_id').references(() => persons.id, { onDelete: 'restrict' }),
+  retirementReason: text('retirement_reason'),
   ...governance(),
 }, (t) => [
+  /** §46 (REC (b), 0058; CLAUDE.md rule 2): retirement is deleted_at AND the status 'retired', together or neither; IS DISTINCT FROM keeps the CHECK definite under a NULL status, NOT NULL aside. */
+  check('institution_facts_retired_with_status', sql`(${t.deletedAt} IS NULL) = (${t.status} IS DISTINCT FROM 'retired')`),
   foreignKey({ columns: [t.supersededById], foreignColumns: [t.id],
     name: 'institution_facts_superseded_by_fk' }).onDelete('restrict'),
+  check('institution_facts_retirement_is_complete',
+    sql`(${t.deletedAt} IS NULL AND ${t.retiredByPersonId} IS NULL AND ${t.retirementReason} IS NULL AND ${t.status} IS DISTINCT FROM 'retired')
+        OR (${t.deletedAt} IS NOT NULL AND ${t.status} IS NOT DISTINCT FROM 'retired' AND ${t.retiredByPersonId} IS NOT NULL
+            AND coalesce(char_length(btrim(${t.retirementReason})), 0) >= 12)`),
   check('institution_facts_supersession_reason',
     sql`(${t.supersededById} IS NULL) = (${t.supersessionReason} IS NULL)
         AND (${t.supersessionReason} IS NULL OR length(btrim(${t.supersessionReason})) >= 12)`),
@@ -997,6 +1026,8 @@ export const reflections = pgTable('reflections', {
   reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
   ...governance(),
 }, (t) => [
+  /** §46 (REC (b), 0058; CLAUDE.md rule 2): retirement is deleted_at AND the status 'retired', together or neither; IS DISTINCT FROM keeps the CHECK definite under a NULL status, NOT NULL aside. */
+  check('reflections_retired_with_status', sql`(${t.deletedAt} IS NULL) = (${t.status} IS DISTINCT FROM 'retired')`),
   foreignKey({ columns: [t.supersededById], foreignColumns: [t.id],
     name: 'reflections_superseded_by_fk' }).onDelete('restrict'),
   check(
@@ -1085,6 +1116,8 @@ export const valueOutcomes = pgTable('value_outcomes', {
   verifiedAt: timestamp('verified_at', { withTimezone: true }),
   ...governance(),
 }, (t) => [
+  /** §46 (REC (b), 0058; CLAUDE.md rule 2): retirement is deleted_at AND the status 'retired', together or neither; IS DISTINCT FROM keeps the CHECK definite under a NULL status, NOT NULL aside. */
+  check('value_outcomes_retired_with_status', sql`(${t.deletedAt} IS NULL) = (${t.status} IS DISTINCT FROM 'retired')`),
   foreignKey({ columns: [t.supersededById], foreignColumns: [t.id],
     name: 'value_outcomes_superseded_by_fk' }).onDelete('restrict'),
   /** Cannot claim measurement without the measurement. */
@@ -1226,6 +1259,8 @@ export const valueRuns = pgTable('value_runs', {
   walkedAt: timestamp('walked_at', { withTimezone: true }).notNull().defaultNow(),
   ...governance(),
 }, (t) => [
+  /** §46 (REC (b), 0058; CLAUDE.md rule 2): retirement is deleted_at AND the status 'retired', together or neither; IS DISTINCT FROM keeps the CHECK definite under a NULL status, NOT NULL aside. */
+  check('value_runs_retired_with_status', sql`(${t.deletedAt} IS NULL) = (${t.status} IS DISTINCT FROM 'retired')`),
   foreignKey({ columns: [t.supersededById], foreignColumns: [t.id],
     name: 'value_runs_superseded_by_fk' }).onDelete('restrict'),
   foreignKey({ columns: [t.supersedesRunId], foreignColumns: [t.id],
@@ -1336,6 +1371,8 @@ export const stewardshipReturns = pgTable('stewardship_returns', {
   promotedAt: timestamp('promoted_at', { withTimezone: true }),
   ...governance(),
 }, (t) => [
+  /** §46 (REC (b), 0058; CLAUDE.md rule 2): retirement is deleted_at AND the status 'retired', together or neither; IS DISTINCT FROM keeps the CHECK definite under a NULL status, NOT NULL aside. */
+  check('stewardship_returns_retired_with_status', sql`(${t.deletedAt} IS NULL) = (${t.status} IS DISTINCT FROM 'retired')`),
   foreignKey({ columns: [t.supersededById], foreignColumns: [t.id],
     name: 'stewardship_returns_superseded_by_fk' }).onDelete('restrict'),
   check(
@@ -1382,6 +1419,8 @@ export const heartbeats = pgTable('heartbeats', {
   /** Override: heartbeats are keyed on register ID (text), not UUID. */
   supersededById: text('superseded_by_id'),
 }, (t) => [
+  /** §46 (REC (b), 0058; CLAUDE.md rule 2): retirement is deleted_at AND the status 'retired', together or neither; IS DISTINCT FROM keeps the CHECK definite under a NULL status, NOT NULL aside. */
+  check('heartbeats_retired_with_status', sql`(${t.deletedAt} IS NULL) = (${t.status} IS DISTINCT FROM 'retired')`),
   foreignKey({ columns: [t.supersededById], foreignColumns: [t.id],
     name: 'heartbeats_superseded_by_fk' }).onDelete('restrict'),
   /** Zero is a legitimate weight — a heartbeat may be informational. */
@@ -3343,4 +3382,81 @@ export const governanceActs = pgTable('governance_acts', {
   check('governance_acts_reason_stated', sql`${t.reason} IS NULL OR length(btrim(${t.reason})) > 0`),
   check('governance_acts_route_is_a_pattern',
     sql`${t.route} ~ '^(POST|PUT|PATCH|DELETE) /api/[A-Za-z0-9/:_-]+$' AND ${t.route} !~ '[0-9a-f]{8}-[0-9a-f]{4}'`),
+]);
+
+/* ================================================================== */
+/* §46 (D2, record and steward acts; LVRF_PLAN §46, Brad 18 Dec 2026)  */
+/* ================================================================== */
+
+/**
+ * §46 item 2 (Brad, 15 Nov 2026, from S1's Gate C): a pack basis note is corrected by an APPENDED row that points to
+ * the note it corrects, never by an edit. The note's evidence row (note_evidence_id: the metric's
+ * pack_basis_evidence_id, or for a metric given its basis before 0052, the row the steward names: an observation of
+ * the metric's account recorded "Asserted at pack basis by …", D5), its text and the metric stay exactly as recorded.
+ * A second correction names the one it replaces (corrects_id), so the current note is the head of one chain per
+ * metric. The steward's act ('correct'), insert-only (pack_basis_note_corrections_guard, _immutable, hardening 41).
+ */
+export const packBasisNoteCorrections = pgTable('pack_basis_note_corrections', {
+  id: id(),
+  tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'restrict' }),
+  institutionId: uuid('institution_id').notNull().references(() => institutions.id, { onDelete: 'restrict' }),
+  businessMetricId: uuid('business_metric_id').notNull().references(() => businessMetrics.id, { onDelete: 'restrict' }),
+  noteEvidenceId: uuid('note_evidence_id').notNull().references(() => evidence.id, { onDelete: 'restrict' }),
+  correctsId: uuid('corrects_id').references((): AnyPgColumn => packBasisNoteCorrections.id, { onDelete: 'restrict' }),
+  note: text('note').notNull(),
+  reason: text('reason').notNull(),
+  correctedByPersonId: uuid('corrected_by_person_id').notNull().references(() => persons.id, { onDelete: 'restrict' }),
+  correctedAt: timestamp('corrected_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  check('pack_basis_note_corrections_note_stated', sql`coalesce(char_length(btrim(${t.note})), 0) > 0`),
+  check('pack_basis_note_corrections_reason_stated', sql`coalesce(char_length(btrim(${t.reason})), 0) >= 12`),
+  /** One first correction per metric, and each correction corrected at most once: one chain, one head. */
+  uniqueIndex('pack_basis_note_corrections_first').on(t.businessMetricId).where(sql`${t.correctsId} IS NULL`),
+  uniqueIndex('pack_basis_note_corrections_once').on(t.correctsId).where(sql`${t.correctsId} IS NOT NULL`),
+  index('pack_basis_note_corrections_metric_idx').on(t.businessMetricId),
+]);
+
+/**
+ * §46 item 3, L54 (Brad, 5 Nov 2026): "Correct the reviewer's note". A reviewed research result's note is final
+ * (research_results_review_final, hardening 41); a wrong one is corrected by an appended row: the result, the new note,
+ * a frozen copy of the note it replaces (the result's own note, or the previous correction's), the reason, who and when,
+ * with its own 'correct' act. The accept act and the result are untouched. Not an edit in place (a silent rewrite of the
+ * act), not a successor result (no prompt produced it), not retire and re-propose (a different entry). Insert-only.
+ */
+export const researchResultNoteCorrections = pgTable('research_result_note_corrections', {
+  id: id(),
+  tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'restrict' }),
+  researchResultId: uuid('research_result_id').notNull().references(() => researchResults.id, { onDelete: 'restrict' }),
+  correctsId: uuid('corrects_id').references((): AnyPgColumn => researchResultNoteCorrections.id, { onDelete: 'restrict' }),
+  note: text('note').notNull(),
+  replacesNote: text('replaces_note').notNull(),
+  reason: text('reason').notNull(),
+  correctedByPersonId: uuid('corrected_by_person_id').notNull().references(() => persons.id, { onDelete: 'restrict' }),
+  correctedAt: timestamp('corrected_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  check('research_result_note_corrections_note_stated', sql`coalesce(char_length(btrim(${t.note})), 0) > 0`),
+  check('research_result_note_corrections_reason_stated', sql`coalesce(char_length(btrim(${t.reason})), 0) >= 12`),
+  uniqueIndex('research_result_note_corrections_first').on(t.researchResultId).where(sql`${t.correctsId} IS NULL`),
+  uniqueIndex('research_result_note_corrections_once').on(t.correctsId).where(sql`${t.correctsId} IS NOT NULL`),
+  index('research_result_note_corrections_result_idx').on(t.researchResultId),
+]);
+
+/**
+ * §46 item 6 (Brad, 7 Dec 2026, at §39's approval): an issued story's Print records a request, as a value case's does
+ * (O4). It claims the request only: the browser may cancel the dialog; the printed payload_hash is the trace. Not in
+ * record_documents, which names an engagement and an outcome and is provisional. Create-only: who and when are its own.
+ */
+export const storyPrintRequests = pgTable('story_print_requests', {
+  id: id(),
+  tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'restrict' }),
+  storyRecordId: uuid('story_record_id').notNull().references(() => storyRecords.id, { onDelete: 'restrict' }),
+  /** The story's own payload_hash, the hash every printed page carries (story_print_requests_guard holds them equal). */
+  payloadHash: text('payload_hash').notNull(),
+  /** 'onepage' or 'full': the form printed. */
+  form: text('form').notNull(),
+  requestedByPersonId: uuid('requested_by_person_id').notNull().references(() => persons.id, { onDelete: 'restrict' }),
+  requestedAt: timestamp('requested_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  check('story_print_requests_form_known', sql`coalesce(${t.form} IN ('onepage', 'full'), false)`),
+  index('story_print_requests_story_idx').on(t.storyRecordId),
 ]);

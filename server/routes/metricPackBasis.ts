@@ -5,6 +5,8 @@ import { handleGovernanceError, recordRouteRefusal } from '../lib/refusal.js';
 import { same } from '../lib/repeatedFields.js';
 import { isOtherTenant } from '../lib/tenantScope.js';
 import { respondServerError } from '../lib/serverError.js';
+import { recordAct } from '../lib/governanceAct.js';
+import { requireSteward } from '../lib/stewardActs.js';
 
 /**
  * All writes here go through req.dbClient, never the pool. actorContext has
@@ -280,6 +282,127 @@ export function metricPackBasisRouter(pool: Pool): Router {
         tenantId: refusalTenantId,
         institutionId: refusalInstitutionId,
         attemptedPayload: req.body,
+      })) {
+        return;
+      }
+      respondServerError(res, err);
+    }
+  });
+
+  // §46 item 2 — POST /api/business-metrics/:metricId/basis-note-corrections. The steward corrects a metric's
+  // pack-basis note: a new pack_basis_note_corrections row replacing the current note (the recorded note, or the last
+  // correction), with a reason; act `correct`. The evidence row holding the recorded note and the metric are never
+  // touched. A metric set before 0052 names no note row, so its first correction names it (D5): an observation on the
+  // metric's account, "Asserted at pack basis by …"; after 0052 it is the metric's own. The guard in hardening.sql
+  // section 41 is the database's half, with the same sentences.
+  router.post('/:metricId/basis-note-corrections', requireSteward(pool), async (req, res) => {
+    const client = req.dbClient!;
+    const endpoint = 'POST /api/business-metrics/:metricId/basis-note-corrections';
+    const metricId = req.params.metricId;
+    if (!isUuid(metricId)) {
+      res.status(400).json({ message: `invalid business metric id: ${metricId}` });
+      return;
+    }
+    let refusalTenantId: string | null = null;
+    let refusalInstitutionId: string | null = null;
+    try {
+      const body = requireObject(req.body, 'body');
+      const note = requireString(body, 'note', 'body');
+      const reason = requireString(body, 'reason', 'body');
+      if (reason.trim().length < 12) {
+        throw new ValidationError('body.reason must state why the note is being corrected, in at least 12 characters');
+      }
+      const named = body['note_evidence_id'];
+      if (named !== undefined && named !== null && (typeof named !== 'string' || !isUuid(named))) {
+        throw new ValidationError('body.note_evidence_id must be a valid UUID');
+      }
+      const actorPersonId = req.actor?.personId;
+      if (!actorPersonId) {
+        throw new Error('req.actor missing on a request past requireActor');
+      }
+      // FOR UPDATE on the metric: two corrections of one note serialize here, and the second replaces the first.
+      const { rows: [metric] } = await client.query<{
+        id: string; name: string; institution_id: string; tenant_id: string; industry_measure_id: string | null;
+        measure_name: string | null; pack_basis_evidence_id: string | null;
+      }>(
+        `SELECT bm.id, bm.name, bm.institution_id, i.tenant_id, bm.industry_measure_id, im.name AS measure_name,
+                bm.pack_basis_evidence_id
+           FROM business_metrics bm
+           JOIN institutions i ON i.id = bm.institution_id AND i.deleted_at IS NULL
+           LEFT JOIN industry_measures im ON im.id = bm.industry_measure_id
+          WHERE bm.id = $1 AND bm.deleted_at IS NULL AND bm.superseded_by_id IS NULL
+          FOR UPDATE OF bm`,
+        [metricId],
+      );
+      if (!metric || isOtherTenant(req, metric.tenant_id, { table: 'business_metrics', id: metricId })) {
+        res.status(404).json({ message: `business metric ${metricId} not found` });
+        return;
+      }
+      refusalTenantId = metric.tenant_id;
+      refusalInstitutionId = metric.institution_id;
+      if (metric.industry_measure_id === null) {
+        res.status(409).json({ message: 'This metric has no pack basis, so it has no basis note to correct.' });
+        return;
+      }
+      const { rows: [head] } = await client.query<{ id: string; note: string; note_evidence_id: string }>(
+        `SELECT x.id, x.note, x.note_evidence_id FROM pack_basis_note_corrections x
+          WHERE x.business_metric_id = $1
+            AND NOT EXISTS (SELECT 1 FROM pack_basis_note_corrections y WHERE y.corrects_id = x.id)`,
+        [metricId],
+      );
+      const noteEvidenceId = metric.pack_basis_evidence_id ?? head?.note_evidence_id ?? (typeof named === 'string' ? named : null);
+      if (!noteEvidenceId) {
+        throw new ValidationError(
+          'body.note_evidence_id is required: this metric\'s basis was set before the note was linked to it, so name the evidence row that holds its note',
+        );
+      }
+      if (typeof named === 'string' && named !== noteEvidenceId) {
+        throw new ValidationError('That evidence row is not this metric\'s basis note: the note is the observation recorded when the basis was set ("Asserted at pack basis by …").');
+      }
+      const { rows: [ev] } = await client.query<{ summary: string }>(
+        'SELECT summary FROM evidence WHERE id = $1',
+        [noteEvidenceId],
+      );
+      const replaced = head ? head.note : ev?.summary ?? '';
+      const { rows: claims } = await client.query<{ claim: string }>(
+        `SELECT c.claim FROM capability_industry_measures c JOIN capabilities cap ON cap.id = c.capability_id
+          WHERE c.industry_measure_id = $1 AND cap.institution_id = $2`,
+        [metric.industry_measure_id, metric.institution_id],
+      );
+      const refusal = same(note, replaced) ? 'The corrected note is the same as the note it replaces.'
+        : metric.measure_name !== null && same(note, metric.measure_name)
+          ? 'The corrected note repeats the entry\'s name; say why this metric is an instance of the entry, in your own words.'
+          : claims.some((c) => same(note, c.claim))
+            ? 'The corrected note repeats the capability\'s claim on this entry; say why this metric is an instance of the entry, in your own words.'
+            : null;
+      if (refusal) {
+        await recordRouteRefusal(pool, req, {
+          endpoint, subjectTable: 'business_metrics', subjectId: metricId,
+          tenantId: metric.tenant_id, institutionId: metric.institution_id, attemptedPayload: req.body,
+        }, refusal);
+        res.status(422).json({ message: refusal });
+        return;
+      }
+      const { rows: [row] } = await client.query<{ id: string; corrected_at: string }>(
+        `INSERT INTO pack_basis_note_corrections
+           (tenant_id, institution_id, business_metric_id, note_evidence_id, corrects_id, note, reason, corrected_by_person_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING id, corrected_at`,
+        [metric.tenant_id, metric.institution_id, metricId, noteEvidenceId, head?.id ?? null, note, reason, actorPersonId],
+      );
+      await recordAct(client, req, endpoint, {
+        act: 'correct', tenantId: metric.tenant_id, subjectTable: 'business_metrics', subjectId: metricId,
+        resultTable: 'pack_basis_note_corrections', resultId: row.id, evidenceIds: [noteEvidenceId], reason,
+      });
+      res.status(201).json({ correction_id: row.id, corrects_id: head?.id ?? null, note_evidence_id: noteEvidenceId, corrected_at: row.corrected_at });
+    } catch (err) {
+      if (err instanceof ValidationError) {
+        res.status(422).json({ message: err.message });
+        return;
+      }
+      if (await handleGovernanceError(pool, err, req, res, {
+        endpoint, subjectTable: 'pack_basis_note_corrections', subjectId: metricId,
+        tenantId: refusalTenantId, institutionId: refusalInstitutionId, attemptedPayload: req.body,
       })) {
         return;
       }

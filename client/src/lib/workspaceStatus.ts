@@ -27,6 +27,8 @@ export interface WalkState {
   offerings: { offering_key: string; name: string; family: string }[];
   pack: { id: string; name: string; unit: string; direction: string; definition: string; confounders: string; addressable: boolean }[];
   capabilities: { id: string; name: string; claims: { industry_measure_id: string; measure_name: string; claim: string; claimed_by: string | null }[] }[];
+  /** §46 item 2: each current metric's basis note, as recorded and as corrected, by metric id. */
+  basis_notes?: Record<string, BasisNoteShown>;
   engagements: {
     id: string; name: string; status: string; retired: boolean;
     outcomes: {
@@ -305,4 +307,17 @@ export async function loadAccountRow(id: string): Promise<AccountRow | { error: 
   }
   const last = lastRecorded(walk, pov);
   return { status, industry: view.institution.industry_name ?? (self ? 'Not classified: your own account' : 'Not classified'), standing, engagements, last };
+}
+
+/** §46 item 2 (server/lib/basisNote.ts): a metric's pack-basis note. */
+export interface BasisNoteCorrection { id: string; note: string; reason: string; corrected_by: string; corrected_on: string }
+export interface BasisNoteShown {
+  metric_id: string;
+  evidence_id: string | null;
+  recorded_note: string | null;
+  recorded_on: string | null;
+  recorded_by: string | null;
+  current: BasisNoteCorrection | null;
+  earlier: BasisNoteCorrection[];
+  candidates: { id: string; summary: string; provenance: string; recorded_on: string }[];
 }

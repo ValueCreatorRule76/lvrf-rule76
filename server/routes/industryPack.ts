@@ -105,11 +105,21 @@ export function industryPackRouter(pool: Pool): Router {
         confounders: string; citation: string; status: string;
         review_note: string | null; reviewed_at: string | null; reviewed_by: string | null;
         research_tool: string | null; parsed_at: string | null;
+        result_id: string | null;
+        note_correction: { id: string; note: string; reason: string; corrected_by: string; corrected_on: string; count: number } | null;
       }>(
+        // §46 item 3 (L54 (b)): the reviewer's note as it stands is the head of its corrections, if any; the note as
+        // accepted stays the result's own review_note, final (research_results_review_final), shown beside it.
         `SELECT im.id, im.name, im.unit, im.direction, im.definition, im.why_it_pays, im.addressable,
                 im.addressable_reasoning, im.confounders, im.citation, im.status,
                 rr.review_note, rr.reviewed_at, reviewer.full_name AS reviewed_by,
-                rr.research_tool, rr.parsed_at
+                rr.research_tool, rr.parsed_at, rr.id AS result_id,
+                (SELECT json_build_object('id', x.id, 'note', x.note, 'reason', x.reason, 'corrected_by', xp.full_name,
+                                          'corrected_on', to_char(x.corrected_at AT TIME ZONE 'UTC', 'YYYY-MM-DD'),
+                                          'count', (SELECT count(*) FROM research_result_note_corrections z WHERE z.research_result_id = rr.id))
+                   FROM research_result_note_corrections x JOIN persons xp ON xp.id = x.corrected_by_person_id
+                  WHERE x.research_result_id = rr.id
+                    AND NOT EXISTS (SELECT 1 FROM research_result_note_corrections y WHERE y.corrects_id = x.id)) AS note_correction
            FROM industry_measures im
            LEFT JOIN research_results rr
                   ON rr.industry_measures_id = im.id AND rr.review_state = 'accepted'
@@ -119,11 +129,15 @@ export function industryPackRouter(pool: Pool): Router {
         [industry.id],
       );
 
-      const measures = rows.map(({ review_note, reviewed_at, reviewed_by, research_tool, parsed_at, ...m }) => ({
+      const measures = rows.map(({ review_note, reviewed_at, reviewed_by, research_tool, parsed_at, result_id, note_correction, ...m }) => ({
         ...m,
+        // `note` is the note as it stands; `accepted_note` the note as accepted, set only when a correction replaced it.
         review: reviewed_at === null
           ? null
-          : { note: review_note, reviewed_by, reviewed_at, research_tool, parsed_at },
+          : {
+            note: note_correction ? note_correction.note : review_note, reviewed_by, reviewed_at, research_tool, parsed_at,
+            result_id, accepted_note: note_correction ? review_note : null, correction: note_correction,
+          },
       }));
 
       // Tested and excluded (industryExclusions.ts): measures a person

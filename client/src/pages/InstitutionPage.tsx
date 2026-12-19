@@ -479,7 +479,7 @@ function Workspace({ view, refresh }: { view: InstitutionView; refresh: () => vo
             </summary>
             <div className="px-4 pb-4 pt-2">
               <ClassificationSection view={view} />
-              <AccountFactsCard n="01" institutionId={id} facts={view.facts} onRecorded={refresh} />
+              <AccountFactsCard n="01" institutionId={id} facts={view.facts} retired={view.retired_facts ?? []} onRecorded={refresh} />
               {/* C3: customer-side roles, each named from a source. */}
               <Card n="01b" title="Customer-side roles">
                 <CustomerRoles institutionId={id} />
@@ -638,6 +638,7 @@ function SelfAccount({ view, refresh }: { view: InstitutionView; refresh: () => 
         n="01"
         institutionId={view.institution.id}
         facts={view.facts}
+        retired={view.retired_facts ?? []}
         onRecorded={refresh}
       />
 

@@ -6,7 +6,8 @@
 #   RI-D  a delete is refused, even as the owner (lvrf_owner): the table's _no_delete trigger raises
 #   RI-F  every foreign key in the catalog is RESTRICT on delete (and every one on a listed table)
 #   RI-R  a table with deleted_at and a status enforces its status change: deleted_at set without the status retired is
-#         refused by its CHECK (the triggers off, so the CHECK is what refuses)
+#         refused by its CHECK (the triggers off, so the CHECK is what refuses), and the status retired without
+#         deleted_at; on the four and, since §46 (REC (b), 0058), on 14 more tables
 #   RI-H  a write to hardening_manifest as lvrf_app is refused
 #
 # Each part has a break, made inside a transaction that is rolled back, caught, then its control passing again:
@@ -24,6 +25,9 @@ cd "$(dirname "$0")/.."
 psql -X -At -d lvrf_prodcopy -c "SELECT 1" > /dev/null 2>&1 || { echo "REFUSING: lvrf_prodcopy is missing (run scripts/restore_prod_copy.sh)"; exit 1; }
 VERIFY_DB=lvrf_verifyinvariants
 TABLES=(offerings offering_capabilities capability_industry_measures lever_offerings)
+# §46 (Test 5; REC (b), 0058): RI-R also runs on the 14 tables 0058 gave a <table>_retired_with_status CHECK.
+RR_TABLES=(assessments business_metrics capabilities engagements heartbeats institution_entities institution_facts
+  institutions persons reflections stewardship_returns tenants value_outcomes value_runs)
 PASS=0; FAIL=0
 step() { echo; echo "==> $*"; }
 # Each result is also appended to a file: lines_of runs at the end of a pipe, in a subshell, where PASS and FAIL do
@@ -68,10 +72,33 @@ check_fks() {  # [SETUP]
     [ "${o#*|}" = "0" ] && echo "PASS  RI-F $t: its ${o%%|*} foreign keys (from it and to it) are RESTRICT" || echo "FAIL  RI-F $t: ${o#*|} of ${o%%|*} are not RESTRICT"
   done
 }
+# §46 (Test 5): a table with no current row on this copy gets one, inside the same rolled-back transaction with the
+# triggers off (and so its foreign keys): every NOT NULL column without a default filled by a value of its type.
+fixture_row() {  # TABLE — an INSERT for a current row, or nothing when the table has one
+  q "SELECT CASE WHEN EXISTS (SELECT 1 FROM $1 WHERE deleted_at IS NULL) THEN '' ELSE
+       'INSERT INTO $1 (' || string_agg(quote_ident(a.attname), ', ' ORDER BY a.attnum) || ') VALUES (' || string_agg(
+         CASE WHEN t.typtype = 'e' THEN quote_literal((SELECT e.enumlabel FROM pg_enum e WHERE e.enumtypid = t.oid ORDER BY e.enumsortorder LIMIT 1)) || '::' || format_type(a.atttypid, NULL)
+              WHEN t.typname = 'uuid' THEN 'gen_random_uuid()'
+              WHEN t.typname IN ('text', 'varchar') THEN quote_literal('RI-R fixture, rolled back')
+              WHEN t.typname IN ('int2', 'int4', 'int8', 'numeric', 'float4', 'float8') THEN '0'
+              WHEN t.typname = 'bool' THEN 'false'
+              WHEN t.typname IN ('timestamptz', 'timestamp') THEN 'now()'
+              WHEN t.typname = 'date' THEN 'current_date'
+              WHEN t.typname IN ('json', 'jsonb') THEN quote_literal('{}')
+              ELSE 'NULL' END, ', ' ORDER BY a.attnum) || ');' END
+       FROM pg_attribute a JOIN pg_type t ON t.oid = a.atttypid
+       LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+      WHERE a.attrelid = '$1'::regclass AND a.attnum > 0 AND NOT a.attisdropped AND a.attnotnull AND d.adbin IS NULL"
+}
+# RI-R refuses both halves alone (§46, REC (b)): deleted_at without the status retired, and the status retired without
+# deleted_at. A refusal counts only when it names the table's CHECK, so a fixture refused for another reason fails.
 check_status() {  # TABLE [SETUP]
   local chk; chk="$(q "SELECT conname FROM pg_constraint WHERE conrelid = '$1'::regclass AND contype = 'c' AND pg_get_constraintdef(oid) ~ 'deleted_at' AND pg_get_constraintdef(oid) ~ 'status' ORDER BY conname LIMIT 1")"
-  local out; out="$(tx superuser "SET LOCAL session_replication_role = replica; UPDATE $1 SET deleted_at = now() WHERE ctid = (SELECT ctid FROM $1 WHERE deleted_at IS NULL LIMIT 1);" "${2:-}")"
-  refused "$out" && echo "PASS  RI-R $1: deleted_at set without the status retired is refused by its CHECK ($chk): $(first "$out")" || echo "FAIL  RI-R $1: deleted_at set without the status change went through"
+  local fx; fx="$(fixture_row "$1")"
+  local out; out="$(tx superuser "SET LOCAL session_replication_role = replica; $fx UPDATE $1 SET deleted_at = now() WHERE ctid = (SELECT ctid FROM $1 WHERE deleted_at IS NULL LIMIT 1);" "${2:-}")"
+  refused "$out" && [ -n "$chk" ] && printf '%s' "$out" | has -F "\"$chk\"" && echo "PASS  RI-R $1: deleted_at set without the status retired is refused by its CHECK ($chk)${fx:+, on a fixture row rolled back}: $(first "$out")" || echo "FAIL  RI-R $1: deleted_at set without the status change was not refused by its CHECK (${chk:-none}): $(first "$out")"
+  out="$(tx superuser "SET LOCAL session_replication_role = replica; $fx UPDATE $1 SET status = 'retired' WHERE ctid = (SELECT ctid FROM $1 WHERE deleted_at IS NULL LIMIT 1);" "${2:-}")"
+  refused "$out" && [ -n "$chk" ] && printf '%s' "$out" | has -F "\"$chk\"" && echo "PASS  RI-R $1: the status retired without deleted_at is refused by its CHECK ($chk): $(first "$out")" || echo "FAIL  RI-R $1: the status retired without deleted_at was not refused by its CHECK (${chk:-none}): $(first "$out")"
 }
 check_manifest() {  # [SETUP]
   local out; out="$(tx lvrf_app "INSERT INTO hardening_manifest (trigger_name, table_name) VALUES ('verify_ri_h', 'offerings');" "${1:-}")"
@@ -93,11 +120,14 @@ check_fks | lines_of
 
 step "4. RI-R: a table with deleted_at and a status enforces its status change"
 WITH_DA=()
-for t in "${TABLES[@]}"; do
+for t in "${TABLES[@]}" "${RR_TABLES[@]}"; do
   if [ "$(q "SELECT count(*) FROM information_schema.columns WHERE table_name = '$t' AND column_name IN ('deleted_at', 'status')")" = "2" ]; then WITH_DA+=("$t"); check_status "$t" | lines_of
   else echo "    ($t has no deleted_at with a status: $(q "SELECT coalesce(string_agg(column_name, ', '), 'neither') FROM information_schema.columns WHERE table_name = '$t' AND column_name IN ('deleted_at', 'status', 'retired_at')"); its retirement is covered by RI-D and its own guard)"; fi
 done
 [ "${#WITH_DA[@]}" -ge 1 ] && ok "RI-R ran on: ${WITH_DA[*]}" || bad "RI-R ran on no table"
+for t in "${RR_TABLES[@]}"; do printf ' %s ' "${WITH_DA[@]}" | has -F " $t " || bad "RI-R did not run on $t (REC (b))"; done
+[ "$(q "SELECT count(*) FROM pg_constraint WHERE contype = 'c' AND conname IN ($(printf "'%s_retired_with_status'," "${RR_TABLES[@]}" | sed 's/,$//'))")" = "${#RR_TABLES[@]}" ] \
+  && ok "RI-R: each of the ${#RR_TABLES[@]} tables carries its <table>_retired_with_status CHECK (0058)" || bad "RI-R: a <table>_retired_with_status CHECK is missing"
 
 step "5. RI-H: the manifest is not lvrf_app's to write"
 [ "$(q "SELECT has_table_privilege('lvrf_app', 'hardening_manifest', 'INSERT') OR has_table_privilege('lvrf_app', 'hardening_manifest', 'UPDATE') OR has_table_privilege('lvrf_app', 'hardening_manifest', 'DELETE')")" = "f" ] && ok "RI-H: lvrf_app holds no INSERT, UPDATE or DELETE on hardening_manifest" || bad "RI-H: lvrf_app holds a write privilege on hardening_manifest"

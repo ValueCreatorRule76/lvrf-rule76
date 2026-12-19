@@ -1,4 +1,6 @@
 import { AddPerson } from './AddPerson';
+import { BasisNote } from './BasisNote';
+import { localToday } from '../lib/localDate';
 import { scoreWords } from '../lib/score';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ConfirmFields } from './confirm/ConfirmFields';
@@ -411,10 +413,12 @@ export function OutsideInWalk({ institutionId, onChanged, onStatus, targets, pri
                   <option value="">— choose —</option><option value="increase">increase</option><option value="decrease">decrease</option></select>)}
                 {field('Source system (the publication)', <input className={INPUT_CLASS} value={p4.source_system} onChange={(e) => setP4({ ...p4, source_system: e.target.value })} />)}
                 {field('Baseline value', <input type="number" step="any" className={INPUT_CLASS} value={p4.baseline_value} onChange={(e) => setP4({ ...p4, baseline_value: e.target.value })} />, 'As published. 0 is a value.')}
-                {field('Baseline measured at (the period end)', <input type="date" className={INPUT_CLASS} value={p4.baseline_measured_at} onChange={(e) => setP4({ ...p4, baseline_measured_at: e.target.value })} />)}
+                {field('Baseline measured at (the period end)', <input type="date" className={INPUT_CLASS} value={p4.baseline_measured_at} max={localToday()} onChange={(e) => setP4({ ...p4, baseline_measured_at: e.target.value })} />)}
               </div>}
               canSubmit={p4.engagement_name.trim() !== '' && !!p4.owner && !!p4.capability_name && p4.metric_name.trim() !== '' && p4.unit.trim() !== ''
-                && !!p4.direction && p4.source_system.trim() !== '' && p4.baseline_value.trim() !== '' && Number.isFinite(Number(p4.baseline_value)) && !!p4.baseline_measured_at}
+                && !!p4.direction && p4.source_system.trim() !== '' && p4.baseline_value.trim() !== '' && Number.isFinite(Number(p4.baseline_value)) && !!p4.baseline_measured_at
+                && p4.baseline_measured_at <= localToday()}
+              unmet={p4.baseline_measured_at > localToday() ? ["the baseline date can't be later than today"] : undefined}
               buildBody={() => ({
                 engagement_name: p4.engagement_name, engagement_owner_person_id: p4.owner, capability_name: p4.capability_name,
                 metric: { name: p4.metric_name, unit: p4.unit, direction: p4.direction, source_system: p4.source_system, owner_person_id: p4.owner },
@@ -426,6 +430,7 @@ export function OutsideInWalk({ institutionId, onChanged, onStatus, targets, pri
 
         <Step id="W5" title="The metric's pack basis" state={s5} waitsFor="W4, an outcome and its metric" testId="w5">
           {outcome?.metric.industry_measure_id && <p className="m-0 mb-2 text-[12.5px] text-ink">{outcome.metric.name} → {w.pack.find((m) => m.id === outcome.metric.industry_measure_id)?.name ?? outcome.metric.industry_measure_id} <span className="text-ink-45">(a basis is not amended)</span></p>}
+          {outcome?.metric.industry_measure_id && <div className="mb-2"><BasisNote note={w.basis_notes?.[outcome.metric.id]} metricId={outcome.metric.id} metricName={outcome.metric.name} onDone={reload} /></div>}
           {s5 === 'next' && outcome && <PackBasisForm metric={outcome.metric} claimed={claimedForBasis} primary={pr('w5', s5)} onDone={reload} />}
         </Step>
 

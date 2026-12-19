@@ -194,7 +194,8 @@ for (const s of SECTIONS) {
     // §39, the addition to D1: a story's print is not recorded yet, and its record line says so; D3: the Margins note.
     check(line.endsWith(' · not a recorded print: only LVRF’s Print button records one'), 'issued: the record line says it is not a recorded print', line);
     const mn = await ev(`document.querySelector('[data-testid=print-margins]')?.textContent ?? ''`);
-    check(mn === 'Print with Margins: Default. With Margins: None the browser drops the banners and the record line from every page.', 'issued: beside Print, "Print with Margins: Default …"', mn);
+    // §46 item 6: the story's Print records a print, as the value case's does, and says so beside the button.
+    check(mn === 'Only this button records a print. Print with Margins: Default. With Margins: None the browser drops the banners and the record line from every page.', 'issued: beside Print, "Only this button records a print. Print with Margins: Default …"', mn);
     if (E.TENANT) {
       const meta = await ev(`document.querySelector('[data-testid=cover-meta]')?.textContent ?? ''`);
       check(meta.endsWith(`for ${E.TENANT}’s people`), `issued: the cover reads "for ${E.TENANT}’s people"`, meta);

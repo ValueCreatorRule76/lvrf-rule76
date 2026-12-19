@@ -3,6 +3,7 @@ import type { Pool } from 'pg';
 import { isUuid } from './params.js';
 import { isOtherTenant } from '../lib/tenantScope.js';
 import { respondServerError } from '../lib/serverError.js';
+import { basisNotes } from '../lib/basisNote.js';
 
 /**
  * Q4c2 — GET /api/institutions/:institutionId/walk: everything the account
@@ -171,6 +172,8 @@ export function outsideInWalkRouter(pool: Pool): Router {
       res.json({
         institution: { id: inst.id, name: inst.name, industry_slug: inst.industry_slug, industry_name: inst.industry_name },
         persons, analysts, staff, offerings, pack, capabilities, engagements,
+        // §46 item 2: each current metric's basis note, as recorded and as corrected, by metric id.
+        basis_notes: Object.fromEntries(await basisNotes(pool, institutionId)),
       });
     } catch (err) {
       respondServerError(res, err);

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { laterThanToday, NOT_FUTURE } from '../lib/walkDate.js';
 import type { Pool } from 'pg';
 import { isUuid } from './params.js';
 import { emitHeartbeat } from '../spine/emitHeartbeat.js';
@@ -172,6 +173,8 @@ export function valueOutcomesRouter(pool: Pool): Router {
       const capabilityName = requireString(body, 'capability_name', 'body');
       const baselineValue = requireNumber(body, 'baseline_value', 'body');
       const baselineMeasuredAt = requireTimestamp(body, 'baseline_measured_at', 'body');
+      // §46 item 5: not later than today (§31's rule; the database holds it too).
+      if (laterThanToday(baselineMeasuredAt)) throw new ValidationError(NOT_FUTURE.baseline);
       const targetValue = optionalNumber(body, 'target_value', 'body') ?? null;
 
       const actorPersonId = req.actor?.personId;

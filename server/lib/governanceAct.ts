@@ -134,6 +134,12 @@ export const ROUTE_ACTS: Readonly<Record<string, readonly GovernanceAct[] | 'cre
   'POST /api/institutions/:institutionId/offerings': 'create-only',
   'POST /api/institutions/:institutionId/value-outcomes': 'create-only',
   'POST /api/value-outcomes/:outcomeId/evidence': 'create-only',
+  // §46 (LVRF_PLAN §46): a story's print request claims the request only, as the value case's does.
+  'POST /api/stories/:id/print-request': 'create-only',
+  // §46: retiring a fact, and correcting a basis note or a reviewer's note.
+  'POST /api/institutions/:institutionId/facts/:factId/retire': ['withdraw'],
+  'POST /api/business-metrics/:metricId/basis-note-corrections': ['correct'],
+  'POST /api/research-results/:id/note-corrections': ['correct'],
   'POST /api/value-runs/:runId/record-document': 'create-only',
 };
 

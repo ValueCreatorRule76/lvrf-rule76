@@ -5,7 +5,8 @@ import { GovernedForm, FOCUS_RING } from './GovernedForm';
 import { ConfirmFields, type ConfirmField } from './confirm/ConfirmFields';
 import { EVIDENCE_FIELD_LABEL } from './confirm/repeats';
 import { shortId } from '../lib/shortId';
-import type { InstitutionFact, InstitutionFactHistoryEntry, InstitutionFactKind } from '../api/institution';
+import type { InstitutionFact, InstitutionFactHistoryEntry, InstitutionFactKind, RetiredFact } from '../api/institution';
+import { useActor } from '../actor/ActorContext';
 import { useEvidenceForm, type EvidenceFormChoice } from './EvidenceFormInput';
 import { EvidenceRestsOn, FigureCheckLine } from './EvidenceRestsOn';
 import { label, EVIDENCE_KIND } from '../lib/labels';
@@ -413,15 +414,18 @@ export function AccountFactsCard({
   n,
   institutionId,
   facts,
+  retired = [],
   onRecorded,
 }: {
   n: string;
   institutionId: string;
   facts: InstitutionFact[];
+  retired?: RetiredFact[];
   onRecorded: () => void;
 }) {
   const [adding, setAdding] = useState(false);
   const [correctingId, setCorrectingId] = useState<string | null>(null);
+  const [retiringId, setRetiringId] = useState<string | null>(null);
   const [openHistory, setOpenHistory] = useState<Set<string>>(new Set());
   const toggleHistory = (id: string) =>
     setOpenHistory((prev) => {
@@ -491,7 +495,16 @@ export function AccountFactsCard({
                           Correct…
                         </button>
                       )}
+                      {retiringId !== f.id && (
+                        <button type="button" onClick={() => setRetiringId(f.id)} className={BUTTON_CLASS + FOCUS_RING} data-testid="fact-retire-open">
+                          Retire…
+                        </button>
+                      )}
                     </span>
+                    {retiringId === f.id && (
+                      <RetireFact institutionId={institutionId} fact={f} onCancel={() => setRetiringId(null)}
+                        onDone={() => { setRetiringId(null); onRecorded(); }} />
+                    )}
                     {openHistory.has(f.id) && <FactHistory kind={f.kind} entries={f.history} />}
                     {correctingId === f.id && (
                       <div className="mt-3 border-l-2 border-rule pl-3">
@@ -533,6 +546,8 @@ export function AccountFactsCard({
         ))}
       </div>
 
+      {retired.length > 0 && <RetiredFacts rows={retired} />}
+
       <div className="mt-5 border-t border-rule-soft pt-4">
         {adding ? (
           // key remounts the form after each recorded fact, so the next one
@@ -549,5 +564,62 @@ export function AccountFactsCard({
         )}
       </div>
     </Card>
+  );
+}
+
+/**
+ * §46 item 1: retiring a fact, the steward's act. The confirmation states the whole fact and the reason before
+ * anything is sent; the fact is kept, retired, under "Retired" below, and runs sealed before keep it.
+ */
+function RetireFact({ institutionId, fact, onCancel, onDone }: {
+  institutionId: string; fact: InstitutionFact; onCancel: () => void; onDone: () => void;
+}) {
+  const { actor } = useActor();
+  const [reason, setReason] = useState('');
+  const notSteward = actor?.is_steward ? undefined : `Retiring a fact is the steward's act — ${actor?.steward_name ?? 'the steward'}'s alone.`;
+  return (
+    <div className="mt-3 border-l-2 border-rule pl-3" data-testid="fact-retire">
+      <GovernedForm<{ fact_id: string; retired_at: string }>
+        path={`/api/institutions/${institutionId}/facts/${fact.id}/retire`}
+        provenanceLabel="What this records"
+        provenance={<p className="m-0 text-[12.5px] text-ink">
+          The fact {shortId(fact.id)} is retired: it leaves this card for &ldquo;Retired&rdquo; and is not read by runs produced from now on.
+          Runs already sealed keep it as they sealed it. A retirement is not undone or amended.</p>}
+        fields={<label className="block">
+          <span className={LABEL_CLASS}>Why it is being retired</span>
+          <textarea rows={2} className={INPUT_CLASS} value={reason} onChange={(e) => setReason(e.target.value)} data-testid="fact-retire-reason" />
+          <span className={HELP_CLASS}>At least 12 characters.</span>
+        </label>}
+        canSubmit={reason.trim().length >= 12}
+        unmet={reason.trim().length >= 12 ? [] : ['say why the fact is being retired, in at least 12 characters']}
+        disabledReason={notSteward}
+        buildBody={() => ({ retirement_reason: reason })}
+        confirm={<span data-testid="confirm-text">Retire {shortId(fact.id)}, {KIND_LABEL[fact.kind].toLowerCase()} {factValue(fact.kind, fact)} as of {fact.as_of} ({fact.provenance}), because: &ldquo;{reason.trim()}&rdquo;. Runs produced from now on will not read it; runs already sealed keep it.</span>}
+        submitLabel="Retire the fact"
+        onSuccess={onDone}
+        renderSuccess={() => <>Retired.</>}
+      />
+      <button type="button" onClick={onCancel} className={'mt-2 text-[11px] text-ink-45 hover:text-ink ' + FOCUS_RING}>Cancel</button>
+    </div>
+  );
+}
+
+/** §46 item 1: retired facts, folded, each with who retired it, when and why. */
+function RetiredFacts({ rows }: { rows: RetiredFact[] }) {
+  return (
+    <details className="mt-4 border-t border-rule-soft pt-3" data-testid="facts-retired">
+      <summary className={'cursor-pointer text-[10px] font-semibold uppercase tracking-[.16em] text-ink-45 ' + FOCUS_RING}>
+        Retired ({rows.length})
+      </summary>
+      <ul className="m-0 mt-1.5 list-none p-0">
+        {rows.map((r) => (
+          <li key={r.id} className="border-b border-rule-soft py-2 text-ink-45 last:border-b-0" data-testid="fact-retired-row">
+            <span className="block text-[12.5px]"><s>{KIND_LABEL[r.kind]}: {factValue(r.kind, r)}</s> <span className="font-mono text-[11px]">{shortId(r.id)}</span></span>
+            <span className="block text-[11.5px]">As of {r.as_of} · {r.provenance}</span>
+            <span className="block text-[11.5px]">Retired by {r.retired_by} on {r.retired_on}: {r.retirement_reason}</span>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }

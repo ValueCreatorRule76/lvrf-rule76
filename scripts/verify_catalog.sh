@@ -208,7 +208,7 @@ migrate_clone "$VERIFY_DB" > "$W/migrate.log" 2>&1 && psql -X -q -v ON_ERROR_STO
 CHAIN_MD5_1="$(q "SELECT md5(pg_get_functiondef('lvrf_case_chain(uuid)'::regprocedure))")"
 [ "$CHAIN_MD5_0" = "$CHAIN_MD5_1" ] && ok "the md5 of lvrf_case_chain is unchanged by 0057 and this hardening: $CHAIN_MD5_1" || bad "lvrf_case_chain changed: $CHAIN_MD5_0 -> $CHAIN_MD5_1"
 TRIG_1="$(q "SELECT count(DISTINCT tgname) FROM pg_trigger WHERE NOT tgisinternal")"
-[ "$TRIG_1" = "237" ] && [ "$TRIG_0" = "233" ] && ok "distinct triggers: $TRIG_0 before, $TRIG_1 after (offerings_guard, capability_industry_measures_guard, offerings_act_present, capability_industry_measures_act_present)" || bad "triggers: $TRIG_0 -> $TRIG_1"
+[ "$TRIG_1" = "253" ] && [ "$TRIG_0" = "233" ] && ok "distinct triggers: $TRIG_0 before, $TRIG_1 after (offerings_guard, capability_industry_measures_guard, offerings_act_present, capability_industry_measures_act_present)" || bad "triggers: $TRIG_0 -> $TRIG_1"
 SEEDED="$(q "SELECT count(*) FILTER (WHERE status = 'draft' AND NOT jsonb_path_exists(source_refs, '\$[*].class')) || '/' || count(*) FROM offerings WHERE tenant_id = '$TENANT'")"
 [ "$SEEDED" = "12/12" ] && ok "the 12 seeded offerings are drafts with no source class, which the ratification check allows for drafts" || bad "seeded: $SEEDED"
 CLAIMS0="$(q "SELECT count(*) FILTER (WHERE status = 'draft' AND source_class IS NULL AND citation IS NULL) || '/' || count(*) FROM capability_industry_measures")"
@@ -573,8 +573,8 @@ CF="$(ACT_SQL approve capability_industry_measures "$FIG") UPDATE capability_ind
 D="$(refused_sql "CF" "$CF" capability_industry_measures_no_figure "ALTER TABLE capability_industry_measures DROP CONSTRAINT capability_industry_measures_no_figure;")"; case "$D" in FAIL*) ok "CF: the figure check off → caught: a claim with a figure approved" ;; *) bad "CF: not caught: $D" ;; esac
 refused_sql "CF control: a claim with a figure is not approved" "$CF" capability_industry_measures_no_figure | lines_of
 # The database breaks were rolled back: the constraints and triggers are as hardened.
-[ "$(q "SELECT count(DISTINCT tgname) FROM pg_trigger WHERE NOT tgisinternal")" = "237" ] && [ "$(q "SELECT count(*) FROM pg_constraint WHERE conname IN ('offerings_source_class_known','offerings_ratified_has_source','capability_industry_measures_approved_has_source','capability_industry_measures_no_figure')")" = "4" ] \
-  && [ "$(q "SELECT md5(prosrc) FROM pg_proc WHERE proname = 'lvrf_offerings_guard'")" = "$(q "SELECT md5(prosrc) FROM pg_proc WHERE proname = 'lvrf_offerings_guard'")" ] && ok "after the database breaks: 237 triggers and the four constraints in place (each break was rolled back)" || bad "after the database breaks: state differs"
+[ "$(q "SELECT count(DISTINCT tgname) FROM pg_trigger WHERE NOT tgisinternal")" = "253" ] && [ "$(q "SELECT count(*) FROM pg_constraint WHERE conname IN ('offerings_source_class_known','offerings_ratified_has_source','capability_industry_measures_approved_has_source','capability_industry_measures_no_figure')")" = "4" ] \
+  && [ "$(q "SELECT md5(prosrc) FROM pg_proc WHERE proname = 'lvrf_offerings_guard'")" = "$(q "SELECT md5(prosrc) FROM pg_proc WHERE proname = 'lvrf_offerings_guard'")" ] && ok "after the database breaks: 253 triggers and the four constraints in place (each break was rolled back)" || bad "after the database breaks: state differs"
 # CD — drafts shown to the account executive.
 edit "$ROUTE" "const SHOWN = \`o.status IN ('ratified', 'active')" "const SHOWN = \`o.status IN ('ratified', 'active', 'draft')"
 restart_server
