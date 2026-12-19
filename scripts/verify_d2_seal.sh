@@ -215,9 +215,11 @@ proofs() {  # DUMP LABEL — (a) to (f) on that dump
   stop_port "$API_A_PORT"; stop_port "$API_B_PORT"; sleep 1
 }
 
-step "2. The 18 Dec dump"
+# A part heading, not a section: its sections follow, and scripts/lib/sections.sh counts only "==> " lines.
+part() { echo; echo "--- $*"; }
+part "2. The 18 Dec dump"
 proofs "$D18" dec18
-step "3. The 14 Nov copy"
+part "3. The 14 Nov copy"
 proofs "$D14" nov14
 
 step "4. (e) on the 14 Nov copy: v5 runs produced on main's server, the copy then migrated, locked on the branch"

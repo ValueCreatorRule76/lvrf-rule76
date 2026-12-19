@@ -15,7 +15,8 @@
 #      another column, not re-read (D2).
 #   5. The forms, the clock pinned: each date's latest day is the local today in New York and in Auckland; the next day
 #      typed in is refused in words and the button stays disabled.
-#   Breaks, each caught by its own section: F1 the route's commit check (the database answers, its refusal recorded),
+#   Breaks, each caught by its own section: F1 the route's commit check, alone (the database's date clauses set aside
+#   on the clone, the same request accepted),
 #   F2 the database's commit clause (today + 2 accepted), F3 the form's max (the picker offers the next day).
 
 set -euo pipefail
@@ -210,13 +211,31 @@ walk future ny "$W/ny.log" TZ_ID=America/New_York EPOCH="$NY" WANT_CLOCK="2026-1
 walk future ak "$W/ak.log" TZ_ID=Pacific/Auckland EPOCH="$AK" WANT_CLOCK="2026-11-25 09:00 | UTC 2026-11-24T20:00" WANT_DAY=2026-11-25 NEXT_DAY=2026-11-26 "${FE[@]}"; tally "$W/ak.log"
 
 step "6. Breaks, each caught by its own section"
-# F1 — the route's commit check removed: the database answers, and its refusal is recorded.
+# F1 — the route's commit check, the layer F1 tests, alone. The commit route writes its attestation (evidence) before
+# the outcome, so since §46 item 5 a request past the route is refused by the database's evidence clause, not by the
+# commit clause F2 tests by SQL. F1 therefore sets the database's two date clauses aside on the clone, so the route is
+# the only layer the request meets: with its check, refused in the route's words and nothing written; with the check
+# removed, the same request is accepted. hardening.sql is then re-applied.
+F1_ATT="       AND (NEW.attested_at AT TIME ZONE 'UTC')::date > (now() AT TIME ZONE 'UTC')::date + 1 THEN"
+F1_COM="       AND (NEW.committed_at AT TIME ZONE 'UTC')::date > (now() AT TIME ZONE 'UTC')::date + 1 THEN"
+fnbreak lvrf_block_simulated_attestor "$F1_ATT" "       AND false THEN"
+python3 - "$W/fnbreak.sql" "$F1_COM" <<'PY2'
+import sys
+p, a = sys.argv[1:3]; s = open(p).read(); assert s.count(a) == 1, a
+open(p, 'w').write(s.replace(a, "       AND false THEN"))
+PY2
+psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f "$W/fnbreak.sql" > /dev/null
+[ "$(sqlaccepted "$(UC "$D2" "$(outcome f1db)")")" = "ACCEPTED" ] && ok "F1 setup: the database's attestation and commit date clauses set aside on the clone (a commitment dated $D2 accepted by SQL, rolled back)" || bad "F1 setup: the clauses are not set aside"
+O_F1R="$(outcome f1r)"; N0="$(DBR commit)"
+req POST "/api/value-outcomes/$O_F1R/commit" "$(CB "$D2" "$(d 200)")"
+[ "$CODE" = "422" ] && [ "$(said)" = "$SC" ] && [ "$(DBR commit)" = "$N0" ] && [ "$(state "$O_F1R")" = "-|-|-" ] && ok "F1 control: with the route's check, the route alone refuses a commitment dated $D2, in its words, nothing written ($(said))" || bad "F1 control: $CODE $(said) $(state "$O_F1R")"
 edit "$WALKR" "      if (laterThanToday(committedAt)) {" "      if (false && laterThanToday(committedAt)) {"
 restart_server
-O_F1="$(outcome f1)"; N0="$(DBR commit)"
-req POST "/api/value-outcomes/$O_F1/commit" "$(CB "$D2" "$(d 200)")"
-[ "$CODE" = "422" ] && [ "$(DBR commit)" -gt "$N0" ] && [ "$(state "$O_F1")" = "-|-|-" ] && ok "F1: the route's commit check removed → caught: the database refused it, its refusal recorded, nothing written ($(said))" || bad "F1: not caught: $CODE $(said)"
+req POST "/api/value-outcomes/$O_F1R/commit" "$(CB "$D2" "$(d 200)")"
+[ "$CODE" = "201" ] && [ "$(state "$O_F1R")" = "$D2|-|-" ] && ok "F1: the route's commit check removed → caught: with the database's date clauses set aside, the same request is accepted ($CODE) and a commitment dated $D2 is written" || bad "F1: not caught: $CODE $(said) $(state "$O_F1R")"
 restore "$WALKR"; restart_server
+reharden
+O_F1="$(outcome f1)"
 # F2 — the database's commit clause removed: today + 2 accepted by SQL.
 fnbreak lvrf_block_simulated_attestor "       AND (NEW.committed_at AT TIME ZONE 'UTC')::date > (now() AT TIME ZONE 'UTC')::date + 1 THEN" "       AND false THEN"
 [ "$(sqlaccepted "$(UC "$D2" "$O_F1")")" = "ACCEPTED" ] && ok "F2: the database's commit clause removed → caught: a commitment dated $D2 is accepted" || bad "F2: $(sqlaccepted "$(UC "$D2" "$O_F1")")"

@@ -77,7 +77,7 @@ Y="$(q "INSERT INTO persons (tenant_id, full_name, email) VALUES ('$TEN', 'Staff
 INST="$(q "INSERT INTO institutions (tenant_id, name) VALUES ('$TEN', 'Account (verification $TS)') RETURNING id" | head -1)"
 CUST="$(q "INSERT INTO persons (institution_id, full_name, email) VALUES ('$INST', 'Customer (verification)', 'cust.$TS@account.example') RETURNING id" | head -1)"
 RETIRED_EMAIL="retired.$TS@banda.example"
-q "INSERT INTO persons (tenant_id, full_name, email, deleted_at) VALUES ('$TEN', 'Retired R (verification)', '$RETIRED_EMAIL', now())" > /dev/null
+q "INSERT INTO persons (tenant_id, full_name, email, status, deleted_at) VALUES ('$TEN', 'Retired R (verification)', '$RETIRED_EMAIL', 'retired', now())" > /dev/null
 OTHER_TEN="$(q "INSERT INTO tenants (name) VALUES ('Other tenant ($TS)') RETURNING id" | head -1)"
 PW_S="steward-password-$TS"; PW_S2="steward-breakglass-$TS"; PW_X="x-password-$TS"; PW_Y="y-password-$TS"
 hash() { node -e "import('argon2').then(a=>a.default.hash(process.argv[1],{type:a.default.argon2id})).then(h=>console.log(h))" "$1"; }
