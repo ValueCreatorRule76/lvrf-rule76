@@ -891,6 +891,9 @@ Every open 3.1 item was checked against the blocks above; these place the ones n
       from its line (the printed text layer is in page order);
     - two catalog drafts, `codecademy_enterprise` and `skillsoft_leadership_development_program`, cite
       compliance-leaders as a second source: check it before either is approved.
+  - **From §46's Gate A** (Brad, 19 Dec 2026): `AccountEvidence.tsx:28`'s comment "Links are not moved" is wrong; the
+    route moves a superseded row's outcome links and its exercise mark to the new row (`accountEvidence.ts:137-141`),
+    as the page's own confirmation says.
 - **Shipped, never marked DONE:** S1's hypothesis rule with the tenant's path, the case links and "one point"; §43's
   catalog page and G-REC-1 (deployed 17 Dec 2026); B4's steward safety; S4's and §37's full-text confirmations and the
   repeated-value refusal; §32's Measure by's earliest day; deps-dec's dependency change; S3's printed case and POV in
