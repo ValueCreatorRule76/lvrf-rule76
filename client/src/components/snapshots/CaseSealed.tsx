@@ -11,7 +11,7 @@ export interface SealedCase {
       ratification: { by: string | null; on: string }; withdrawn: boolean;
       offerings: { offering_key: string; name: string; basis: string; withdrawn: boolean }[] } | null;
   }[];
-  offerings: { offering_key: string; name: string; primary: boolean; evidence_class: string; verification_source: string }[];
+  offerings: { offering_key: string; name: string; primary: boolean; evidence_class: string; verification_source: string; withdrawn?: boolean }[];
   summaries: { id: string; lens: string; body: string; version: number; author: string | null; drafted_with_ai: boolean; drafting_tool: string | null; written_on: string; value_run_id: string | null }[];
   pack_entry: { id: string; name: string; unit: string; direction: string; definition: string; confounders: string; status: string; version: number; fingerprint: string } | null;
   marker: { kind: string; source_citation: string; note: string; marked_by: string | null; marked_on: string } | null;
@@ -48,7 +48,7 @@ export function CaseSealed({ c, compact = false }: { c: SealedCase | null | unde
       </div>
       {!compact && <div>
         <p className="m-0 text-[12.5px] font-semibold text-ink">Offerings on the capability</p>
-        <p className={S}>{c.offerings.length ? c.offerings.map((o) => `${o.name}${o.primary ? ' (primary)' : ''}`).join(', ') : 'None.'}</p>
+        <p className={S}>{c.offerings.length ? c.offerings.map((o) => `${o.name}${o.primary ? ' (primary)' : ''}${o.withdrawn ? ' (withdrawn from the catalog)' : ''}`).join(', ') : 'None.'}</p>
       </div>}
       <div>
         <p className="m-0 text-[12.5px] font-semibold text-ink">Executive summaries</p>

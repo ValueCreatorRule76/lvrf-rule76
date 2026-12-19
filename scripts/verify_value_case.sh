@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # B3 (P6; LVRF_PLAN §19) — the value case: policies, the CFO lens, cost of delay, the roadmap, solutioning, the share for
-# review and the print request; payloadVersion 5. Local verification.
+# review and the print request; payloadVersion 6 (§46). Local verification.
 #
 #   ./scripts/verify_value_case.sh [screenshot_dir]
 #
@@ -145,7 +145,7 @@ migrate_clone "$VERIFY_DB" > "$W/migrate.log" 2>&1 && ok "migrated" || { bad "mi
 psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/ownership.sql > "$W/own.log" 2>&1 && ok "ownership.sql" || bad "ownership: $(grep -m2 ERROR "$W/own.log")"
 psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/hardening.sql > "$W/hard.log" 2>&1 && ok "hardened" || { bad "hardening: $(grep -m2 ERROR "$W/hard.log")"; exit 1; }
 [ "$(trig)" = "253" ] && ok "253 triggers (§46 section 41: +16) (§43 section 40: +4) (S7b section 39: +4) (§32 section 38: +2) (S4 section 37: +1) (S2 section 36: +16) (S1 section 35: +1) (B4 section 34: +5): section 33 adds 18" || bad "triggers: $(trig)"
-[ "$(q "SELECT count(*) FROM information_schema.triggers WHERE trigger_schema = 'public'")" = "368" ] && ok "  ...368 (§43 section 40: +8) (S7b section 39: +7) (§32 section 38: +3, before it 350) information_schema rows (S2: +20) (S1: +1) (B4: +8) (288 + 32)" || bad "  ...rows: $(q "SELECT count(*) FROM information_schema.triggers WHERE trigger_schema = 'public'")"
+[ "$(q "SELECT count(*) FROM information_schema.triggers WHERE trigger_schema = 'public'")" = "390" ] && ok "  ...390 (§46 section 41: +22) (§43 section 40: +8) (S7b section 39: +7) (§32 section 38: +3, before it 350) information_schema rows (S2: +20) (S1: +1) (B4: +8) (288 + 32)" || bad "  ...rows: $(q "SELECT count(*) FROM information_schema.triggers WHERE trigger_schema = 'public'")"
 [ "$(q "SELECT md5(string_agg(md5(r::text), '' ORDER BY id)) FROM value_runs r")" = "$RUNS0" ] && ok "  ...every run byte-identical: the migrations and section 33 write nothing to a run" || bad "  ...a run changed"
 # Gate A, 14 Nov 2026: a copy taken after B3 holds print requests too (Brad's act 7, 6 Nov); the migrations change no kind.
 [ "$(q "SELECT count(*) || '|' || coalesce(string_agg(DISTINCT kind, ','), '') || '|' || md5(coalesce(string_agg(id::text || ':' || kind, ',' ORDER BY id), '')) FROM record_documents")" = "$RD0" ] \
@@ -249,9 +249,9 @@ expect POST "/api/value-levers/$LW/retire" "$(J retirement_reason 'Verification:
 [ "$(q "SELECT count(*) FROM lever_offerings WHERE value_lever_id = '$LW' AND retired_at IS NULL")" = "1" ] && ok "  ...its link still reads current (a withdrawn lever keeps its links)" || bad "  ...LW link"
 # D unset: the first run refuses "no cost-of-delay months set" and says it is the vendor's to set.
 produce "$ENGA" "Verification: D not set yet."; R0="$RUN"
-[ "$(q "SELECT payload->>'payloadVersion' FROM value_runs WHERE id = '$R0'")" = "5" ] && ok "payloadVersion 5" || bad "version: $(q "SELECT payload->>'payloadVersion' FROM value_runs WHERE id = '$R0'")"
+[ "$(q "SELECT payload->>'payloadVersion' FROM value_runs WHERE id = '$R0'")" = "6" ] && ok "payloadVersion 6 (§46)" || bad "version: $(q "SELECT payload->>'payloadVersion' FROM value_runs WHERE id = '$R0'")"
 [ "$(q "SELECT (payload->'case') ?& ARRAY['cost_of_delay','roadmap','solutioning','hypotheses','pack_entry'] FROM value_runs WHERE id = '$R0'")" = "t" ] && ok "  ...the case seals cost of delay, the roadmap and solutioning beside §16's chain" || bad "  ...keys"
-[ "$(q "SELECT (payload->'case') = lvrf_case_chain('$OA') FROM value_runs WHERE id = '$R0'")" = "t" ] && ok "  ...payload.case is lvrf_case_chain(), the function the lock guard reads" || bad "  ...case differs"
+[ "$(q "SELECT (payload->'case') = lvrf_case_chain_v6('$OA') FROM value_runs WHERE id = '$R0'")" = "t" ] && ok "  ...payload.case is lvrf_case_chain_v6(), the function the lock guard reads for a v6 run (§46)" || bad "  ...case differs"
 [ "$(q "SELECT jsonb_path_query_array(payload->'case'->'cost_of_delay'->'reasons', '\$[*].code')::text FROM value_runs WHERE id = '$R0'")" = '["no_months", "no_commitment", "no_rate", "no_measure_class"]' ] && ok "D unset (C9): refused, never computed: no months, no commitment, no rate, no class" || bad "R0 reasons: $(q "SELECT payload->'case'->'cost_of_delay'->'reasons' FROM value_runs WHERE id = '$R0'")"
 req GET "/api/value-runs/$R0/case"; [ "$(rj "b.vendor_gaps.map(g=>g.code).join()")" = "no_months" ] && ok "  ...and the case lists it apart, as the vendor's to set" || bad "  ...vendor gaps: $(rj "JSON.stringify(b.vendor_gaps)")"
 
@@ -341,8 +341,8 @@ C() { q "SELECT $1 FROM value_runs WHERE id = '$RA'"; }
 [ "$(C "(SELECT string_agg((x->>'lever_current') || ':' || jsonb_array_length(x->'offerings'), ',' ORDER BY x->>'lever') FROM jsonb_array_elements(payload->'case'->'solutioning') x)")" = "true:1,false:0" ] && ok "  ...solutioning: one offering on the current lever, none through the withdrawn one (ruling 5)" || bad "  ...solutioning: $(C "payload->'case'->'solutioning'")"
 [ "$(C "payload->>'currencyCode'")" = "" ] && ok "  ...the outcome's currency sealed as recorded (none here, so the case says so)" || ok "  ...currency sealed: $(C "payload->>'currencyCode'")"
 lock "$RA"
-fnbreak lvrf_case_chain "'offerings', CASE WHEN l.deleted_at IS NULL AND l.superseded_by_id IS NULL THEN coalesce((" "'offerings', CASE WHEN true THEN coalesce(("
-[ "$(q "SELECT (SELECT string_agg((x->>'lever_current') || ':' || jsonb_array_length(x->'offerings'), ',' ORDER BY x->>'lever') FROM jsonb_array_elements(lvrf_case_chain('$OA')->'solutioning') x)")" = "true:1,false:1" ] && ok "C6: the current-lever condition removed → caught: the withdrawn lever's link would reach the case" || bad "C6"
+fnbreak lvrf_case_chain_v6 "'offerings', CASE WHEN l.deleted_at IS NULL AND l.superseded_by_id IS NULL THEN coalesce((" "'offerings', CASE WHEN true THEN coalesce(("
+[ "$(q "SELECT (SELECT string_agg((x->>'lever_current') || ':' || jsonb_array_length(x->'offerings'), ',' ORDER BY x->>'lever') FROM jsonb_array_elements(lvrf_case_chain_v6('$OA')->'solutioning') x)")" = "true:1,false:1" ] && ok "C6: the current-lever condition removed → caught: the withdrawn lever's link would reach the case" || bad "C6"
 reharden
 
 step "8. The case read, the CFO lens, and the reference example (C4, C5, C7)"

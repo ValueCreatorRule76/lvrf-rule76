@@ -86,7 +86,9 @@ rl = [nows(l) for l in (r.get('record_line') or '').split('\n') if l.strip()]
 for p in range(1, pages + 1):
     t = subprocess.run(['pdftotext', '-f', str(p), '-l', str(p), '-layout', pdf, '-'], capture_output=True, text=True).stdout; T = nows(t)
     if os.environ.get('NO_BANNERS') == '1':
-        if ban or 'UNVERIFIED' in T or 'OUTSIDE-IN' in T: fails['banners'].append(p)
+        # §46 item 9, declared: a verified case carries no disclosure banner, and its status line on every page.
+        if len(ban) != 1 or not ban[0].startswith('VERIFIED: measured result verified by ') or nows(ban[0]) not in T \
+           or 'UNVERIFIED' in T or 'OUTSIDE-IN' in T: fails['banners'].append(p)
     elif not ban or not all(nows(b) in T for b in ban): fails['banners'].append(p)
     if not all(h in T for h in hashes): fails['hash'].append(p)
     if nows(f'Page {p} of {pages}') not in T: fails['pageno'].append(p)
@@ -106,7 +108,7 @@ light = [y / 2 for y in range(int(h * 0.3), h) if min(px[y * w:(y + 1) * w]) > 2
 if light: fails['seam'].append(1)
 def line(k, what):
     print(('  PASS  ' if not fails[k] else '  FAIL  ') + f'{name}: {what} on every one of its {pages} pages' + (f' — missing on {fails[k]}' if fails[k] else ''))
-line('banners', 'no disclosure banner (verified, on customer-side evidence: nothing to disclose)' if os.environ.get('NO_BANNERS') == '1' else 'the disclosure banners'); line('hash', f'the full record hash{"es" if len(hashes) > 1 else ""} ({", ".join(h[:12] + "…" for h in hashes)}), as stored')
+line('banners', 'no disclosure banner (verified, on customer-side evidence: nothing to disclose), and the verified status line (§46)' if os.environ.get('NO_BANNERS') == '1' else 'the disclosure banners'); line('hash', f'the full record hash{"es" if len(hashes) > 1 else ""} ({", ".join(h[:12] + "…" for h in hashes)}), as stored')
 line('pageno', '"Page n of N"'); line('foot', 'the record line at the foot of the page'); line('whole', 'every line of the record line, whole (none clipped)'); line('browser', 'no browser header or footer')
 line('date', "the record line's date on one line (no date broken at a hyphen)")
 print(('  PASS  ' if not fails['seam'] else '  FAIL  ') + f'{name}: the cover\'s ink unbroken from its panel to the page foot' + (f' — light rows at {light[:3]}' if fails['seam'] else ''))
@@ -137,10 +139,14 @@ textcheck() {  # NAME
   # §39 (D1, D3, Brad 7 Dec 2026), declared: the value case gains one line beside Print. It is taken out of both texts
   # (this checkout's, and the deployed code's once §39 is deployed), at most once each; every other line must match.
   local d39='Only this button records a print. Print with Margins: Default. With Margins: None the browser drops the banners and the record line from every page.' f
+  # §46 item 9 (D7), declared the same way: a verified case's status line, at most once in each text.
+  local d46='^VERIFIED: measured result verified by '
   for f in "$OUT/$1.screen.txt" "$OUT/$1.main.txt"; do
     [ -f "$f" ] || continue
     [ "$(grep -cxF -- "$d39" "$f" || true)" -le 1 ] || bad "$1: §39's line more than once in $(basename "$f")"
     grep -vxF -- "$d39" "$f" > "$f.tmp" || true; mv "$f.tmp" "$f"
+    [ "$(grep -cE -- "$d46" "$f" || true)" -le 1 ] || bad "$1: §46's status line more than once in $(basename "$f")"
+    grep -vE -- "$d46" "$f" > "$f.tmp" || true; mv "$f.tmp" "$f"
   done
   local nl; nl="$(wc -l < "$OUT/$1.screen.txt" | tr -d ' ')"
   [ "$nl" -ge 20 ] || { bad "$1: its screen text is $nl line(s): flattened, not the rendered lines"; return; }

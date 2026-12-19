@@ -4236,10 +4236,14 @@ CREATE OR REPLACE FUNCTION lvrf_run_case_current() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
   -- B3: only the keys the run sealed are compared, so a v4 run (no cost of delay, roadmap or solutioning) locks as before.
+  -- §46 (D2): the chain read is the run's own version's: lvrf_case_chain_v6 for payloadVersion 6, lvrf_case_chain for 4 and 5.
   IF OLD.locked_at IS NULL AND NEW.locked_at IS NOT NULL AND NEW.payload ? 'case'
      AND (NEW.payload->'case') IS DISTINCT FROM (
        SELECT coalesce(jsonb_object_agg(k, c.chain->k), '{}'::jsonb)
-         FROM (SELECT lvrf_case_chain((NEW.payload->>'valueOutcomeId')::uuid) AS chain) c, jsonb_object_keys(NEW.payload->'case') k) THEN
+         FROM (SELECT CASE WHEN coalesce(NEW.payload->>'payloadVersion', '1')::int >= 6
+                           THEN lvrf_case_chain_v6((NEW.payload->>'valueOutcomeId')::uuid)
+                           ELSE lvrf_case_chain((NEW.payload->>'valueOutcomeId')::uuid) END AS chain) c,
+              jsonb_object_keys(NEW.payload->'case') k) THEN
     RAISE EXCEPTION 'LVRF: value_runs: the case changed after this run was produced; produce a new run and lock that.'
       USING ERRCODE = 'check_violation', CONSTRAINT = 'value_runs_case_current';
   END IF;
@@ -5124,6 +5128,118 @@ END $$;
 DROP TRIGGER IF EXISTS person_roles_granted_not_future ON person_roles;
 CREATE TRIGGER person_roles_granted_not_future BEFORE INSERT OR UPDATE ON person_roles
   FOR EACH ROW EXECUTE FUNCTION lvrf_role_granted_not_future();
+
+-- 42. §46 commit 2 (LVRF_PLAN §46 items 7–10, D2, D3) — what a new run seals: payloadVersion 6.
+-- ------------------------------------------------------------------
+--   lvrf_case_chain stays byte-identical (D2: the same md5(prosrc)); version 6 is lvrf_case_chain_v6, its copy with two
+--   changes: case.measurement (the outcome's actual_measured_at and verified_at, UTC dates, or null), and the forward
+--   walk (D3): every offering entry reads from the current version of the offering its link names (superseded_by_id
+--   followed to the head, lvrf_offering_head), with offering_id (the version read) and linked_offering_id (the row the
+--   link names); a head that is retired reads withdrawn. The lock guard (section 32) calls the function for the run's
+--   own payloadVersion, so a v4 or v5 run locks exactly as before.
+CREATE OR REPLACE FUNCTION lvrf_offering_head(p_offering uuid) RETURNS uuid
+LANGUAGE sql STABLE AS $$
+  WITH RECURSIVE w(id) AS (
+    SELECT p_offering
+    UNION ALL
+    SELECT o.superseded_by_id FROM w JOIN offerings o ON o.id = w.id WHERE o.superseded_by_id IS NOT NULL
+  )
+  SELECT w.id FROM w JOIN offerings o ON o.id = w.id WHERE o.superseded_by_id IS NULL LIMIT 1
+$$;
+
+CREATE OR REPLACE FUNCTION lvrf_case_chain_v6(p_outcome uuid) RETURNS jsonb
+LANGUAGE sql STABLE AS $$
+  WITH o AS (
+    SELECT vo.id, vo.institution_id, vo.capability_id, bm.industry_measure_id AS entry_id
+      FROM value_outcomes vo JOIN business_metrics bm ON bm.id = vo.business_metric_id WHERE vo.id = p_outcome
+  )
+  SELECT jsonb_build_object(
+    -- CS-D2: every version of every hypothesis on the outcome, with its verdict as it reads now.
+    'hypotheses', coalesce((SELECT jsonb_agg(jsonb_build_object(
+        'id', h.id, 'statement', h.statement, 'verdict', lvrf_hypothesis_verdict(h), 'post_hoc', h.post_hoc,
+        'falsifier', jsonb_build_object('reference', h.falsifier_reference, 'value', trim_scale(h.reference_value)::text,
+          'recorded_on', to_char(h.reference_recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD'), 'due', to_char(h.falsifier_due, 'YYYY-MM-DD'),
+          'conditions', h.falsifier_conditions),
+        'author', (SELECT full_name FROM persons WHERE id = h.author_person_id),
+        'stated_on', to_char(h.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD'),
+        'superseded_by', h.superseded_by_id, 'supersession_reason', h.supersession_reason,
+        'withdrawn', h.deleted_at IS NOT NULL, 'withdrawal_reason', h.retirement_reason,
+        'lever', (SELECT jsonb_build_object('id', l.id, 'name', l.name, 'mechanism', l.mechanism, 'leading_indicator', l.leading_indicator,
+            'citation', l.citation, 'status', l.status,
+            -- O-D2a: the steward's proposal is the ratification; sealed beside the stored status (conflict 3).
+            'ratification', jsonb_build_object('by', (SELECT full_name FROM persons WHERE id = l.proposed_by_person_id),
+                                               'on', to_char(l.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')),
+            'withdrawn', l.deleted_at IS NOT NULL,
+            -- §46 item 8 (D3): the forward walk. The entry reads from the current version of the offering its link names,
+            -- with both ids; the link withdrawn, or the current version retired, reads withdrawn.
+            'offerings', coalesce((SELECT jsonb_agg(jsonb_build_object('offering_key', f.offering_key, 'name', f.name, 'basis', lo.basis,
+                  'withdrawn', lo.retired_at IS NOT NULL OR f.deleted_at IS NOT NULL, 'offering_id', f.id, 'linked_offering_id', lo.offering_id)
+                  ORDER BY f.offering_key, lo.id)
+                FROM lever_offerings lo JOIN offerings f ON f.id = lvrf_offering_head(lo.offering_id) WHERE lo.value_lever_id = l.id), '[]'::jsonb))
+          FROM value_levers l WHERE l.id = h.value_lever_id)
+      ) ORDER BY h.created_at, h.id) FROM value_hypotheses h WHERE h.value_outcome_id = o.id), '[]'::jsonb),
+    -- The offerings on the outcome's capability.
+    'offerings', coalesce((SELECT jsonb_agg(jsonb_build_object('offering_key', f.offering_key, 'name', f.name, 'primary', oc.is_primary,
+          'evidence_class', f.evidence_class, 'verification_source', f.verification_source,
+          'withdrawn', f.deleted_at IS NOT NULL, 'offering_id', f.id, 'linked_offering_id', oc.offering_id) ORDER BY f.offering_key, oc.offering_id)
+        FROM offering_capabilities oc JOIN offerings f ON f.id = lvrf_offering_head(oc.offering_id) WHERE oc.capability_id = o.capability_id), '[]'::jsonb),
+    -- The current executive summary per lens on the account, with its place in its version chain (conflict 4).
+    'summaries', coalesce((SELECT jsonb_agg(jsonb_build_object('id', s.id, 'lens', s.lens, 'body', s.body,
+          'version', (WITH RECURSIVE back(id, sup) AS (SELECT s.id, s.supersedes_id UNION ALL SELECT p.id, p.supersedes_id FROM executive_summaries p JOIN back b ON p.id = b.sup)
+                      SELECT count(*) FROM back),
+          'author', (SELECT full_name FROM persons WHERE id = s.author_person_id), 'drafted_with_ai', s.drafted_with_ai, 'drafting_tool', s.drafting_tool,
+          'written_on', to_char(s.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD'), 'value_run_id', s.value_run_id) ORDER BY s.lens)
+        FROM executive_summaries s WHERE s.institution_id = o.institution_id
+         AND NOT EXISTS (SELECT 1 FROM executive_summaries n WHERE n.supersedes_id = s.id)), '[]'::jsonb),
+    -- CS-D3: the pack entry itself and a SHA-256 of its fields; null where the metric rests on no entry.
+    'pack_entry', (SELECT jsonb_build_object('id', m.id, 'name', m.name, 'unit', m.unit, 'direction', m.direction, 'definition', m.definition,
+          'confounders', m.confounders, 'status', m.status, 'version', m.version,
+          'fingerprint', encode(sha256(convert_to(jsonb_build_object('name', m.name, 'unit', m.unit, 'direction', m.direction, 'definition', m.definition,
+              'why_it_pays', m.why_it_pays, 'addressable', m.addressable, 'addressable_reasoning', m.addressable_reasoning, 'confounders', m.confounders,
+              'citation', m.citation, 'status', m.status, 'version', m.version)::text, 'UTF8')), 'hex'))
+        FROM industry_measures m WHERE m.id = o.entry_id),
+    -- CS-D4: the current reference-example marker, and every figure finding on the outcome.
+    'marker', (SELECT jsonb_build_object('kind', k.kind, 'source_citation', k.source_citation, 'note', k.note,
+          'marked_by', (SELECT full_name FROM persons WHERE id = k.marked_by_person_id), 'marked_on', to_char(k.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD'))
+        FROM reference_example_markers k WHERE k.institution_id = o.institution_id AND k.deleted_at IS NULL AND k.superseded_by_id IS NULL),
+    'findings', coalesce((SELECT jsonb_agg(jsonb_build_object('field', ff.field, 'value', trim_scale(ff.value)::text, 'finding_text', ff.finding_text,
+          'recorded_on', to_char(ff.recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')) ORDER BY ff.field, ff.id)
+        FROM figure_findings ff WHERE ff.value_outcome_id = o.id), '[]'::jsonb),
+    -- B3 (payloadVersion 5; §19): cost of delay as it reads now (the figure, or every reason it is refused).
+    'cost_of_delay', lvrf_cost_of_delay(o.id),
+    -- B4 (§14): the attribution method and the measure class, as stated at commit (null before B4, D1).
+    'attribution', (SELECT jsonb_build_object('method', vo.attribution_method, 'class', vo.measure_class) FROM value_outcomes vo WHERE vo.id = o.id),
+    -- §46 item 7: the measurement's dates, UTC, or null: the outcome's actual_measured_at and verified_at.
+    'measurement', (SELECT jsonb_build_object('measured_on', to_char(vo.actual_measured_at AT TIME ZONE 'UTC', 'YYYY-MM-DD'),
+                                              'verified_on', to_char(vo.verified_at AT TIME ZONE 'UTC', 'YYYY-MM-DD'))
+                      FROM value_outcomes vo WHERE vo.id = o.id),
+    -- B3: the plan to measure. The current head of each milestone of the engagement, on this outcome or on none, and the
+    -- outcome's own committed measurement date. Nothing generated.
+    'roadmap', jsonb_build_object(
+      'promised_measured_on', (SELECT to_char(vo.promised_measured_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') FROM value_outcomes vo WHERE vo.id = o.id),
+      'milestones', coalesce((SELECT jsonb_agg(jsonb_build_object('id', m.id, 'title', m.title, 'due_on', to_char(m.due_on, 'YYYY-MM-DD'),
+            'owner', m.owner_stated, 'planned_by', (SELECT full_name FROM persons WHERE id = m.planned_by_person_id), 'stage', m.stage, 'status', m.status,
+            'slipped', EXISTS (SELECT 1 FROM roadmap_milestones a WHERE a.id = m.supersedes_id AND a.due_on <> m.due_on))
+            ORDER BY m.due_on, m.id)
+          FROM roadmap_milestones m JOIN value_outcomes vo ON vo.engagement_id = m.engagement_id AND vo.id = o.id
+         WHERE (m.value_outcome_id IS NULL OR m.value_outcome_id = o.id)
+           AND NOT EXISTS (SELECT 1 FROM roadmap_milestones s WHERE s.supersedes_id = m.id)), '[]'::jsonb)),
+    -- B3 (§19 choice 1, ruling 5): per current hypothesis, the offerings linked to its lever, read only while the lever
+    -- is current. A link under a withdrawn lever never appears on a case.
+    'solutioning', coalesce((SELECT jsonb_agg(jsonb_build_object('hypothesis_id', h.id, 'lever_id', l.id, 'lever', l.name,
+          'lever_current', (l.deleted_at IS NULL AND l.superseded_by_id IS NULL),
+          'offerings', CASE WHEN l.deleted_at IS NULL AND l.superseded_by_id IS NULL THEN coalesce((
+            SELECT jsonb_agg(jsonb_build_object('link_id', lo.id, 'offering', f.name, 'offering_key', f.offering_key, 'basis', lo.basis,
+                     'evidence_class', f.evidence_class, 'verification_source', f.verification_source, 'evidence_access', f.evidence_access,
+                     'linked_by', (SELECT full_name FROM persons WHERE id = lo.linked_by_person_id),
+                     'linked_on', to_char(lo.linked_at AT TIME ZONE 'UTC', 'YYYY-MM-DD'),
+                     'withdrawn', f.deleted_at IS NOT NULL, 'offering_id', f.id, 'linked_offering_id', lo.offering_id) ORDER BY f.name, lo.id)
+              FROM lever_offerings lo JOIN offerings f ON f.id = lvrf_offering_head(lo.offering_id)
+             WHERE lo.value_lever_id = l.id AND lo.retired_at IS NULL), '[]'::jsonb) ELSE '[]'::jsonb END) ORDER BY h.created_at, h.id)
+        FROM value_hypotheses h JOIN value_levers l ON l.id = h.value_lever_id
+       WHERE h.value_outcome_id = o.id AND h.deleted_at IS NULL AND h.superseded_by_id IS NULL), '[]'::jsonb)
+  ) FROM o
+$$;
 
 -- ------------------------------------------------------------------
 -- 14. 2.0 item 4 — hardening manifest: what THIS run applied

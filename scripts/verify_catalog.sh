@@ -204,7 +204,7 @@ stop_port "$MAIN_PORT"
 step "3. 0057 and this branch's hardening; lvrf_case_chain unchanged; the trigger count; the seeded rows"
 migrate_clone "$VERIFY_DB" > "$W/migrate.log" 2>&1 && psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/hardening.sql > "$W/harden.log" 2>&1 \
   && ok "migrated to 0057 and hardened" || { bad "migrate: $(tail -5 "$W/migrate.log" "$W/harden.log")"; exit 1; }
-[ "$(q "SELECT count(*) FROM drizzle.__drizzle_migrations")" = "58" ] && ok "58 migrations" || bad "migrations: $(q "SELECT count(*) FROM drizzle.__drizzle_migrations")"
+[ "$(q "SELECT count(*) FROM drizzle.__drizzle_migrations")" = "59" ] && ok "59 migrations (§46: 0058)" || bad "migrations: $(q "SELECT count(*) FROM drizzle.__drizzle_migrations")"
 CHAIN_MD5_1="$(q "SELECT md5(pg_get_functiondef('lvrf_case_chain(uuid)'::regprocedure))")"
 [ "$CHAIN_MD5_0" = "$CHAIN_MD5_1" ] && ok "the md5 of lvrf_case_chain is unchanged by 0057 and this hardening: $CHAIN_MD5_1" || bad "lvrf_case_chain changed: $CHAIN_MD5_0 -> $CHAIN_MD5_1"
 TRIG_1="$(q "SELECT count(DISTINCT tgname) FROM pg_trigger WHERE NOT tgisinternal")"
@@ -403,7 +403,14 @@ const parts = (o, path = '$', acc = {}) => { if (o && typeof o === 'object') for
 const keysOf = (part) => JSON.stringify(Object.fromEntries(Object.entries(part).map(([p, v]) => [p, v.map((x) => Object.keys(x).sort())])));
 const [a, b, c] = P.map((p) => parts(p));
 const n = Object.values(a).reduce((s, v) => s + v.length, 0);
-console.log(`${keysOf(a) === keysOf(b) && keysOf(b) === keysOf(c) && n > 0 ? 'PASS' : 'FAIL'}  the offering parts of all three payloads have identical keys (${Object.keys(a).length} parts, ${n} entries in run 1: ${Object.keys(a).join(', ')})`);
+// §46 (payloadVersion 6): run 1 is sealed by main's code (v5), runs 2 and 3 by this branch (v6), whose forward walk adds
+// offering_id, linked_offering_id and withdrawn to every offering entry (LVRF_PLAN §46 item 8). Those three are taken
+// out of runs 2 and 3 before the comparison with run 1, and every entry of theirs must carry all three.
+const V6 = ['offering_id', 'linked_offering_id', 'withdrawn'];
+const strip = (part) => Object.fromEntries(Object.entries(part).map(([p, v]) => [p, v.map((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !V6.includes(k))))]));
+const v6all = [b, c].every((part) => Object.values(part).every((v) => v.every((x) => V6.every((k) => k in x))));
+const same = keysOf(a) === keysOf(strip(b)) && keysOf(b) === keysOf(c);
+console.log(`${same && v6all && n > 0 ? 'PASS' : 'FAIL'}  the offering parts of all three payloads have identical keys, apart from v6's three on runs 2 and 3 (${V6.join(', ')}; on every entry: ${v6all}) (${Object.keys(a).length} parts, ${n} entries in run 1: ${Object.keys(a).join(', ')})${same ? '' : ' — ' + [a, b, c].map(keysOf).join(' | ')}`);
 console.log(`${JSON.stringify(b) === JSON.stringify(c) ? 'PASS' : 'FAIL'}  runs 2 and 3 have identical offering values${JSON.stringify(b) === JSON.stringify(c) ? '' : ' — ' + JSON.stringify(b).slice(0, 200) + ' vs ' + JSON.stringify(c).slice(0, 200)}`);
 // §43's additions, by value and by key: the claim's sentence and recorded citation, the offering's source, the classes,
 // who approved or ratified and when, the heading and the label. "citation" and "status" are words the payload already
@@ -595,14 +602,14 @@ echo "  out: $OUT"
 
 step "13. A new version of an entry on the outcome's capability: no link copied; the panels follow the link to it; the case chain lists it once"
 LINKS0="$(q "SELECT count(*) FROM offering_capabilities")"
-CHAIN0="$(q "SELECT jsonb_array_length(jsonb_path_query_array(lvrf_case_chain('$OC'), '\$.offerings[*] ? (@.offering_key == \"$A_KEY\")'))")"
+CHAIN0="$(q "SELECT jsonb_array_length(jsonb_path_query_array(lvrf_case_chain_v6('$OC'), '\$.offerings[*] ? (@.offering_key == \"$A_KEY\")'))")"
 CODE="$(post "/api/offerings/$A/versions" '{"name":"Skillsoft Compliance Suite (verification version)"}' "$OTHER")"; A2="$(R b.id)"
 post "/api/offerings/$A2/ratify" '{}' > /dev/null
 [ "$CODE" = "201" ] && [ "$(q "SELECT status FROM offerings WHERE id = '$A'")|$(q "SELECT status FROM offerings WHERE id = '$A2'")" = "superseded|ratified" ] \
   && ok "A's new version drafted and ratified (${A2:0:8}); A superseded by it" || bad "version of A: $CODE $(head -c 300 "$W/r.json")"
 [ "$(q "SELECT count(*) FROM offering_capabilities")" = "$LINKS0" ] && [ "$(q "SELECT count(*) FROM offering_capabilities WHERE offering_id = '$A2'")" = "0" ] \
   && ok "no capability link copied: the link stays on the row it was made to ($LINKS0 links before and after)" || bad "links: $LINKS0 -> $(q "SELECT count(*) FROM offering_capabilities")"
-CHAIN1="$(q "SELECT jsonb_array_length(jsonb_path_query_array(lvrf_case_chain('$OC'), '\$.offerings[*] ? (@.offering_key == \"$A_KEY\")'))")"
+CHAIN1="$(q "SELECT jsonb_array_length(jsonb_path_query_array(lvrf_case_chain_v6('$OC'), '\$.offerings[*] ? (@.offering_key == \"$A_KEY\")'))")"
 [ "$CHAIN0|$CHAIN1" = "1|1" ] && ok "the outcome's case chain, as the next run would seal it, lists $A_KEY once before and after the version" || bad "the case chain lists it $CHAIN0 then $CHAIN1 times"
 get "/api/value-runs/$CURIA_RUN1/claimed-offerings" "$W/v_run.json" > /dev/null; get "/api/industries/$SLUG/claimed-offerings" "$W/v_pack.json" > /dev/null; get "/api/institutions/$CURIA/claimed-offerings" "$W/v_acct.json" > /dev/null
 node - "$W" "$A" "$A2" <<'JS' | lines_of
@@ -644,7 +651,7 @@ ROW0="$(q "SELECT md5(to_jsonb(x)::text) FROM capability_industry_measures x WHE
 migrate_clone "$VERIFY_DB" > "$W/migrate26.log" 2>&1 && psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/ownership.sql > /dev/null 2>&1 \
   && psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/hardening.sql > "$W/harden26.log" 2>&1 \
   && ok "0057 applied to the 26 Nov copy as lvrf_migrate, then ownership.sql and hardening.sql (at 154eda5 it stopped on this row)" || { bad "0057 on the 26 Nov copy: $(grep -m2 -E 'ERROR|error' "$W/migrate26.log" "$W/harden26.log")"; exit 1; }
-[ "$(q "SELECT count(*) FROM drizzle.__drizzle_migrations")" = "58" ] && ok "58 migrations" || bad "migrations: $(q "SELECT count(*) FROM drizzle.__drizzle_migrations")"
+[ "$(q "SELECT count(*) FROM drizzle.__drizzle_migrations")" = "59" ] && ok "59 migrations (§46: 0058)" || bad "migrations: $(q "SELECT count(*) FROM drizzle.__drizzle_migrations")"
 NEWC="ARRAY['citation','source_class','status','approved_by_person_id','approved_at','retired_by_person_id','retired_at','retirement_reason']"
 [ "$(q "SELECT md5((to_jsonb(x) - $NEWC)::text) FROM capability_industry_measures x WHERE id = '$FC'")" = "$ROW0" ] \
   && [ "$(q "SELECT status || '|' || (citation IS NULL) || '|' || (source_class IS NULL) || '|' || (approved_by_person_id IS NULL) FROM capability_industry_measures WHERE id = '$FC'")" = "draft|true|true|true" ] \

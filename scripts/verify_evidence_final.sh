@@ -136,7 +136,7 @@ POST="$([ "$(q "SELECT count(*) FROM evidence WHERE about_institution_id IS NULL
 [ -n "$POST" ] && ok "(a copy taken after L41's acts: the pre-act blocks read the state Gate C recorded)" || ok "(a copy taken before L41's acts: every block as written)"
 psql -X -q -v ON_ERROR_STOP=1 -d "$VERIFY_DB" -f db/hardening.sql > "$W/hard.log" 2>&1 && ok "hardened" || { bad "hardening: $(grep -m2 ERROR "$W/hard.log")"; exit 1; }
 [ "$(trig)" = "253" ] && ok "253 triggers (§46 section 41: +16) (§43 section 40: +4) (S7b section 39: +4) (§32 section 38: +2) (S4 section 37: +1) (S2 section 36: +16) (S1 section 35: +1) (B4 section 34: +5) (B3 section 33: +18) (181 + evidence_final, value_outcome_evidence_about_guard + industries_act_present, industries_steward_only)" || bad "triggers: $(trig)"
-[ "$(q "SELECT count(*) FROM information_schema.triggers WHERE trigger_schema = 'public'")" = "368" ] && ok "  ...368 (§43 section 40: +8) (S7b section 39: +7) (§32 section 38: +3, before it 350) information_schema rows (S2: +20) (S1: +1) (B4: +8) (B3: +32) (281 + 3)" || bad "  ...rows"
+[ "$(q "SELECT count(*) FROM information_schema.triggers WHERE trigger_schema = 'public'")" = "390" ] && ok "  ...390 (§46 section 41: +22) (§43 section 40: +8) (S7b section 39: +7) (§32 section 38: +3, before it 350) information_schema rows (S2: +20) (S1: +1) (B4: +8) (B3: +32) (281 + 3)" || bad "  ...rows"
 if [ -z "$POST" ]; then
 DRIFT="$(DATABASE_URL="$VERIFY_URL" node scripts/check_schema_drift.mjs 2>&1 | tail -1)"
 printf '%s' "$DRIFT" | has "schema drift: none (journal 59 migrations, newest 0058_d2_records" && ok "drift: none, with evidence_verified_opened waiting ($DRIFT)" || bad "drift: $DRIFT"
@@ -399,7 +399,7 @@ CZE="$(q "SELECT engagement_id FROM value_outcomes WHERE id = '$CZO'")"
 state_hypothesis "$CZE" || bad "S1: no hypothesis stated on $CZE"
 expect POST "/api/engagements/$CZE/produce-run" "$(J banner_title 'L41 V3' note 'Verification: sealed with a row verified and unopened.' source_fixture l41_fixture)" 201 "a run while a row is verified and unopened"; RV="$(rj b.value_run_id)"
 [ "$(q "SELECT x->>'verified_unopened' FROM value_runs r, jsonb_array_elements(r.payload->'evidence') x WHERE r.id = '$RV' AND x->>'evidence_id' LIKE '9765335f%'")" = "true" ] && ok "condition 3: the v3 seal carries \"verified without the source being opened\" beside it" || bad "condition 3"
-[ "$(q "SELECT payload->>'payloadVersion' FROM value_runs WHERE id = '$RV'")" = "5" ] && ok "  ...payloadVersion 5 (B3; §16: v3's keys, and the case)" || bad "  ...version"
+[ "$(q "SELECT payload->>'payloadVersion' FROM value_runs WHERE id = '$RV'")" = "6" ] && ok "  ...payloadVersion 6 (§46; B3; §16: v3's keys, and the case)" || bad "  ...version"
 RUN="$RV" cw seal
 R9="$(q "SELECT id FROM evidence WHERE id::text LIKE '9765335f%'")"; R2="$(q "SELECT id FROM evidence WHERE id::text LIKE '271a449a%'")"; R1="$(q "SELECT id FROM evidence WHERE id::text LIKE '1632a5e0%'")"; RF="$(q "SELECT id FROM evidence WHERE id::text LIKE 'f9775317%'")"
 expect POST "$(OC "$R9")" '{"source_verified":true}' 422 "opening a row from before forms with no reading: refused" "Say what this evidence rests on"
@@ -445,7 +445,7 @@ expect POST "/api/evidence/$R1/withdraw-verification" "$(J reason 'Verification:
 CZE="$(q "SELECT g.id FROM engagements g WHERE g.institution_id = '$SELF_INST' AND g.deleted_at IS NULL ORDER BY g.created_at LIMIT 1")"
 state_hypothesis "$CZE" || bad "S1: no hypothesis stated on $CZE"
 expect POST "/api/engagements/$CZE/produce-run" "$(J banner_title 'L41 V3' note 'Verification: sealed after the acts.' source_fixture l41_fixture)" 201 "a run on the tenant's own engagement"; RV="$(rj b.value_run_id)"
-[ "$(q "SELECT payload->>'payloadVersion' FROM value_runs WHERE id = '$RV'")|$(q "SELECT count(*) FROM value_runs r, jsonb_array_elements(r.payload->'evidence') x WHERE r.id = '$RV' AND x->>'verified_unopened' = 'true'")" = "5|0" ] && ok "  ...payloadVersion 5 (B3; §16), and no item sealed verified unopened" || bad "  ...seal"
+[ "$(q "SELECT payload->>'payloadVersion' FROM value_runs WHERE id = '$RV'")|$(q "SELECT count(*) FROM value_runs r, jsonb_array_elements(r.payload->'evidence') x WHERE r.id = '$RV' AND x->>'verified_unopened' = 'true'")" = "6|0" ] && ok "  ...payloadVersion 6 (§46; B3; §16), and no item sealed verified unopened" || bad "  ...seal"
 
 fi
 step "11. The re-run of hardening.sql completes both CHECKs (condition 4)"

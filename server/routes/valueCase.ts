@@ -126,12 +126,27 @@ export function valueCaseRouter(pool: Pool): Router {
         attribution: sealedCase?.attribution ?? null,
       }]);
 
+      // §46 item 9 (D7): the verified case's status line, from the seal, on every printed page. A v6 run seals the date
+      // (case.measurement.verified_on); a run sealed before says so, never a date read live. Only when verified; the key
+      // is absent otherwise, so an unverified case's answer is as it was.
+      let statusLine: string | null = null;
+      if (p.realization === 'verified') {
+        const v = p.people?.verifier ?? null;
+        const roles = typeof v?.roles === 'string' && v.roles !== '' ? [...new Set(v.roles.split('; ').map((x: string) => x.split(' per ')[0]))].join(', ') : null;
+        const who = v?.name ? `${v.name}${roles ? `, ${roles}` : ''}` : 'a person not recorded in this run';
+        const system = p.businessMetric?.sourceSystem ?? 'a system not recorded in this run';
+        const on: string | null = version >= 6 ? sealedCase?.measurement?.verified_on ?? null : null;
+        statusLine = on
+          ? `VERIFIED: measured result verified by ${who} on ${on} against ${system}`
+          : `VERIFIED: measured result verified by ${who} against ${system}; the date is not sealed in this run`;
+      }
+
       res.json({
         run: { id: r.id, run_number: r.run_number, locked_at: r.locked_at, locked_by: r.locked_by, lock_reason: r.lock_reason,
                payload_hash: r.payload_hash, payload_version: version, score: r.score, band: r.band, system_exercise: r.system_exercise },
         engagement: { id: r.engagement_id, name: r.engagement, retired: r.engagement_retired },
         account: { id: r.institution_id, name: r.account, is_tenant_self: r.is_tenant_self },
-        lens, banners: r.banners, marker, errata,
+        lens, banners: r.banners, marker, errata, ...(statusLine === null ? {} : { status_line: statusLine }),
         case_sealed: Boolean(sealedCase), v5: version >= 5,
         // B4 (stage-10 rehearsal, item 3): the falsifier in the POV's sentence, so it says which way.
         hypotheses: ((sealedCase?.hypotheses ?? []) as Record<string, any>[]).map((h) => ({ ...h,
